@@ -121,18 +121,20 @@ surface(12, 12, 0, 0, 1.5, (c) => {
 
 const stands = new T.TextureLoader().load('/grandstand.jpg')
 stands.colorSpace = T.SRGBColorSpace
-const backWall = new T.Mesh(new T.PlaneGeometry(17, 3.1), new T.MeshBasicMaterial({ map: stands }))
-backWall.position.set(0, 1.55, -4.5)
-scene.add(backWall)
+// 客席は一続きの弧にし、両端まで観客の縦方向を保つ。
+const bowl = new T.Mesh(
+  new T.CylinderGeometry(16, 16, 3.05, 64, 1, true, Math.PI - 0.59, 1.18),
+  new T.MeshBasicMaterial({ map: stands, side: T.BackSide, color: 0xabbdd2 }),
+)
+bowl.scale.x = -1
+bowl.position.set(0, 1.525, 10.65)
+scene.add(bowl)
+box(12, 0.06, 1.2, ink, 0, -0.031, -5)
+box(9.8, 0.53, 0.12, ink, 0, 0.265, -4.46)
 for (const s of [-1, 1]) {
-  const sideWall = backWall.clone()
-  sideWall.material = backWall.material.clone()
-  sideWall.material.color.set(0x7188a4)
-  // 客席はコートの端から外側へせり上がる。
-  sideWall.scale.set(12 / 17, 5 / 3.1, 1)
-  sideWall.position.set(s * 6.5, 1.5, 1.5)
-  sideWall.rotation.set(-Math.atan2(4, 3), -s * Math.PI / 2, 0, 'YXZ')
-  scene.add(sideWall)
+  box(0.12, 0.53, 12, ink, s * 4.84, 0.265, 1.6)
+  box(0.035, 0.015, 12, 0x47678f, s * 4.84, 0.535, 1.6)
+  box(3.6, 0.022, 0.02, 0x659bce, s * 2.92, 0.46, -4.39)
   for (const z of [-1, 1]) {
     box(0.105, 0.89, 0.135, 0x1d3547, s * 1.3, 0.49, z * 2.14)
     box(0.108, 0.025, 0.14, 0xafc3d0, s * 1.3, 0.15, z * 2.14)
@@ -364,7 +366,7 @@ function readyForServe(now) {
   const total = score + losses
   const firstServe = total < 20 ? total % 2 === 0 : total % 4 === 1
   cpuFront = !mine && firstServe ? 1 : 0
-  cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, 1.55, -toss.z)
+  cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, mine ? 1.23 : 1.55, -toss.z)
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
 function begin() {

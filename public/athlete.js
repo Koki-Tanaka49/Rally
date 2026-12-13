@@ -20,11 +20,11 @@ const face = profile([
 const hair = profile([
   [0, 0.111], [0.007, 0.148], [0.059, 0.156], [0.137, 0.129], [0.183, 0.071], [0.189, 0.001],
 ])
-const sleeve = new T.CylinderGeometry(0.082, 0.102, 1, 16)
-const arm = new T.CylinderGeometry(0.055, 0.067, 1, 16)
+const sleeve = profile([[-0.5, 0.09], [-0.22, 0.105], [0.38, 0.088], [0.5, 0.09], [0.5, 0.06]])
+const arm = profile([[-0.5, 0.076], [-0.15, 0.079], [0.36, 0.059], [0.5, 0.058]])
 const forearm = profile([[-0.5, 0.054], [-0.32, 0.063], [-0.12, 0.06], [0.32, 0.04], [0.5, 0.041]])
-const shorts = new T.CylinderGeometry(0.112, 0.132, 1, 16)
-const thigh = new T.CylinderGeometry(0.073, 0.097, 1, 16)
+const shorts = profile([[-0.5, 0.129], [-0.25, 0.145], [0.41, 0.131], [0.5, 0.134], [0.5, 0.09]])
+const thigh = profile([[-0.5, 0.113], [-0.22, 0.108], [0.32, 0.08], [0.5, 0.075]])
 const calf = profile([[-0.5, 0.071], [-0.3, 0.079], [-0.15, 0.08], [0.34, 0.049], [0.5, 0.047]])
 
 // 選手の正面をローカルの+Zに揃える。右手は-X側。
@@ -66,13 +66,14 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
         void main() {
           vec3 n = normalize(vNormal);
           float edge = pow(1.0 - clamp(dot(n, normalize(vEye)), 0.0, 1.0), 3.0);
-          float light = edge * (0.7 + 0.28 * n.y);
+          float light = edge * (0.34 + 0.29 * n.y);
           float key = dot(n, vec3(-0.56, 0.76, 0.33));
-          vec3 tone = fill * (0.56 + 0.58 * key) + rim * 0.1 * smoothstep(0.55, 1.0, key);
+          vec3 tone = fill * (0.63 + 0.48 * key) + rim * 0.052 * smoothstep(0.55, 1.0, key);
           if (jersey) {
-            float seam = local.y - 0.45 * abs(local.x);
+            float seam = abs(local.x) - 0.22 - 0.16 * local.y;
+            tone *= 1.0 - 0.64 * smoothstep(-0.01, 0.01, seam);
             tone *= 0.26 + 0.74 * smoothstep(-0.5, -0.2, local.y);
-            tone = mix(tone, rim, 0.5 * (1.0 - smoothstep(0.005, 0.017, abs(seam + 0.022))));
+            tone = mix(tone, rim, 0.65 * (1.0 - smoothstep(0.004, 0.012, abs(seam))));
           }
           gl_FragColor = vec4(mix(tone, rim, light), mix(alpha, 1.0, light * 0.7));
           #include <colorspace_fragment>
@@ -81,8 +82,8 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   }
   const teamColor = blue ? 0x1476ff : 0xff1c35
   const team = fabric(teamColor), jersey = fabric(teamColor, true)
-  const skin = fabric(blue ? 0x469bfa : 0xe54a46)
-  const dark = fabric(blue ? 0x0a244a : 0x471021)
+  const skin = fabric(blue ? 0x7498bc : 0xbd7962)
+  const dark = fabric(blue ? 0x09182d : 0x22192a)
   const trim = fabric(blue ? 0xa6f2ff : 0xffd2b5)
   function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
     const m = new T.Mesh(geometry, material)
@@ -102,15 +103,18 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   const body = new T.Group(), head = new T.Group()
   root.add(body)
   body.add(head)
-  head.position.set(0, 0.405, 0.081)
+  head.position.set(0, 0.362, 0.109)
+  head.scale.set(0.86, 0.91, 0.93)
   part(body, shirt, jersey, 0, 0, 0, 1, 1, 0.66)
-  oval(body, dark, 0, -0.545, 0, 0.228, 0.131, 0.155)
-  oval(body, skin, 0, 0.208, 0.032, 0.081, 0.16, 0.085).rotation.x = 0.28
+  oval(body, dark, 0, -0.545, 0, 0.242, 0.146, 0.162)
+  oval(body, skin, 0, 0.2, 0.052, 0.093, 0.154, 0.096).rotation.x = 0.28
   oval(body, dark, 0, 0.149, 0, 0.126, 0.037, 0.102)
   part(head, face, skin, 0, 0, 0, 1, 1, 1.11).rotation.x = -0.13
-  part(head, hair, dark, 0, 0.012, -0.015, 1, 1, 1.14).rotation.set(-0.52, 0, 0.09)
-  oval(head, dark, -0.01, 0.143, 0.039, 0.154, 0.059, 0.133).rotation.z = -0.24
+  part(head, hair, dark, 0, -0.007, -0.014, 1, 1, 1.11).rotation.set(-0.66, 0, 0.13)
+  oval(head, dark, -0.029, 0.12, 0.063, 0.134, 0.061, 0.121).rotation.z = -0.24
+  oval(head, skin, 0, -0.041, 0.142, 0.023, 0.044, 0.031)
   for (const side of [-1, 1]) {
+    oval(head, dark, side * 0.054, -0.005, 0.14, 0.041, 0.011, 0.009).rotation.z = side * 0.18
     oval(head, skin, side * 0.135, -0.031, -0.003, 0.02, 0.038, 0.025)
     // 肩から袖へ続く細いパイピング。
     oval(body, trim, side * 0.174, 0.136, 0, 0.088, 0.012, 0.032).rotation.z = -side * 0.36
@@ -162,7 +166,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       joint = new T.Vector3(),
       cuff = new T.Vector3()
     const sleevePart = limb(sleeve, team), upperArm = limb(arm, skin), lowerArm = limb(forearm, skin)
-    const cap = oval(root, team, 0, 0, 0, 0.102, 0.102, 0.102)
+    const cap = oval(root, team, 0, 0, 0, 0.098, 0.095, 0.102)
     const elbow = oval(root, skin, 0, 0, 0, 0.056, 0.056, 0.056)
     const hand = oval(root, skin, 0, 0, 0, 0.089, 0.11, 0.081)
     const thumb = oval(root, skin, 0, 0, 0, 0.046, 0.044, 0.053)
@@ -213,11 +217,11 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       shoe.position.set(foot.x, foot.y - 0.14, foot.z)
       shoe.rotation.x = -0.13 * rise
       hip
-        .set(side * 0.14, -0.54, 0)
+        .set(side * 0.119, -0.54, 0)
         .applyQuaternion(body.quaternion)
         .add(body.position)
       knee.lerpVectors(hip, foot, 0.5)
-      knee.x += side * 0.105
+      knee.x += side * 0.075
       knee.z += 0.23 + (1.46 - body.position.y) * 0.24 + 0.05 * rise
       kneecap.position.copy(knee)
       shortLeg(hip, cuff.lerpVectors(hip, knee, 0.53))
@@ -273,7 +277,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       T.MathUtils.damp(body.position.y || height, height + breath, 14, dt),
       0.09 + lean * 0.43,
     )
-    body.rotation.x = 0.25 + lean * 0.4 - 0.08 * stroke
+    body.rotation.x = 0.36 + lean * 0.32 - 0.08 * stroke
     // 右肩を引いて右足に乗り、インパクトから腰を左へ戻す。
     const forehandTurn = -0.34 + 0.28 * reach + 0.55 * stroke
     const turn = near
