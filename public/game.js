@@ -480,16 +480,25 @@ function feed(now, origin, service) {
   to = service ? service.at(service.impact).x : cpuAim(cpuLevel, from, Math.random())
   since = now
 }
+let soloStreak
+function soloOver() {
+  return soloStreak === undefined ? gameOver(score, losses) : score + losses > 0
+}
+function countReturn() {
+  if (soloStreak !== undefined) $('#score').textContent = ++soloStreak
+}
 function showScore() {
   const vs = mode === 'duel'
   const [a, b] = vs ? duel.score : [score, losses]
-  const over = vs ? duel.over : gameOver(a, b)
+  const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
   result.hidden = !over
-  if (duel.challenge) {
+  if (duel.challenge || soloStreak !== undefined) {
+    const streak = vs ? duel.streak : soloStreak
+    $('#score').textContent = streak
     points.dataset.server = points.dataset.winner = ''
     points.setAttribute('aria-label', '連続返球数・やり直し')
-    if (over) $('#outcome').textContent = duel.streak
+    if (over) $('#outcome').textContent = streak
     return
   }
   $('#score').textContent = a
@@ -533,6 +542,7 @@ function begin() {
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0
+    if (soloStreak !== undefined) soloStreak = 0
     readyForServe(performance.now())
   }
   showScore()
@@ -708,6 +718,7 @@ function outgoing(now, seconds) {
     if (['イン', '自陣に落下', 'レット'].includes(path.result)) tableHit(1.03)
     if (path.result === 'レット') return point(now, 'let')
     if (path.result !== 'イン') return point(now, 'cpu')
+    if (!firstBounce) countReturn()
     phase = 'bounce'
   }
   if (!receive) return
@@ -742,6 +753,7 @@ function positionIncoming(elapsed) {
   const t = elapsed / (cpuLevel.duration * 1000)
   if (!bounced && t >= bounceAt) {
     bounced = true
+    countReturn()
     tableHit()
   }
   // t=1で手元に到達。通過後も同じ軌道を延長する。
@@ -834,7 +846,8 @@ function pairing() {
   })
 }
 function choose(next, challenge = false) {
-  duel.challenge = challenge
+  duel.challenge = next === 'duel' && challenge
+  soloStreak = next === 'solo' && challenge ? 0 : undefined
   $('#losses').hidden = $('#final-score').hidden = challenge
   points.setAttribute('aria-describedby', challenge ? 'score' : 'hits-label score misses-label losses')
   mode = next
@@ -855,10 +868,23 @@ function choose(next, challenge = false) {
   resize()
   begin()
 }
-function menu() { choose('menu') }
-$('#solo').onclick = () => choose('solo')
-$('#versus').onclick = () => choose('duel')
-$('#challenge').onclick = () => choose('duel', true)
+function showOpponents(challenge) {
+  $('#challenge-title').hidden = !challenge
+  $('#challenge').hidden = challenge
+  $('#solo span').textContent = challenge ? 'CPU' : 'CPU戦'
+  $('#versus span').textContent = challenge ? '対人' : '対人戦'
+  $('#solo').onclick = () => choose('solo', challenge)
+  $('#versus').onclick = () => choose('duel', challenge)
+  $('#back').hidden = !challenge
+}
+function menu() {
+  choose('menu')
+  showOpponents(false)
+}
+$('#challenge').onclick = () => {
+  showOpponents(true)
+  $('#solo').focus({ preventScroll: true })
+}
 $('#back').onclick = menu
 
 const ws = new WebSocket('ws://' + location.host + '/ws')
@@ -910,7 +936,7 @@ function frame(now) {
   if (mode === 'duel') return drawDuel(now, dt)
   const elapsed = Math.max(0, now - since)
   if (phase === 'point') {
-    if (now - pointAt >= 1100 && !gameOver(score, losses)) {
+    if (now - pointAt >= 1100 && !soloOver()) {
       readyForServe(now)
     } else if (path) {
       ball.position.copy(path.at(Math.min(elapsed / 1000, path.impact + 0.75)))

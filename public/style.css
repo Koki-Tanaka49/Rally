@@ -302,6 +302,12 @@ canvas {
 }
 #menu h1 { margin: 0 0 6%; color: #f8fbff }
 #menu h1 svg { display: block; width: 100% }
+#challenge-title {
+  margin: 0 0 .4em 3%;
+  color: var(--accent-warm);
+  font-size: clamp(16px, 2.5vmin, 28px);
+  letter-spacing: .08em;
+}
 #menu button {
   position: relative;
   display: flex;
