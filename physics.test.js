@@ -254,9 +254,11 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
   for (const side of [-1, 1]) {
     const x = 1.4 * side
     const play = tilt => flight({ ...center, x }, x / 0.6, { ...shot, direction: side, sideTilt: tilt * side })
-    const inside = play(0.3), outside = play(0.4)
+    const inside = play(0.3), outside = play(0.9)
     assert.equal(inside.result, 'イン')
-    assert.ok(inside.at(inside.impact).x * side > 1.45)
+    const landing = inside.at(inside.impact).x * side
+    assert.ok(landing > 1.3 && landing < 1.45)
+    assert.equal(play(0.4).result, 'イン')
     assert.equal(outside.result, 'アウト')
     assert.ok(outside.at(outside.impact).x * side > 1.6)
     const cross = play(-0.5)
@@ -264,11 +266,19 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
     assert.ok(cross.at(cross.impact).x * side < 0)
     assert.equal(play(0).result, 'イン')
     assert.equal(flight(center, 0, { ...shot, direction: side, sideTilt: 0.4 * side }).result, 'イン')
-    for (const edge of [1.6, 1.98, 2.07]) {
+    let previous = Infinity
+    for (const edge of [1.4, 1.6, 1.98, 2.07]) {
       const origin = { ...center, x: side * edge }
       const vx = origin.x / cpuLevels.expert.duration
       assert.equal(flight(origin, vx, { ...shot, direction: side, power: 1, sideTilt: side * 0.1 }, 1).result, 'イン')
-      assert.equal(flight(origin, vx, { ...shot, direction: side, sideTilt: side * 0.4 }).result, 'アウト')
+      const outward = tilt => flight(origin, vx, { ...shot, direction: side, sideTilt: side * tilt })
+      assert.equal(outward(0.4).result, 'イン')
+      const safe = outward(0.85)
+      assert.equal(safe.result, 'イン')
+      const position = safe.at(safe.impact).x * side
+      assert.ok(position < previous)
+      previous = position
+      assert.equal(outward(0.9).result, 'アウト')
     }
   }
 })
@@ -367,7 +377,7 @@ test('台の後ろで落ちた球を打点からすくい、手前の縁を越�
   }
 })
 
-test('同じひねりでも速球だけが大きく曲がり、遅球・浮き球・後方からのカットは直進する', () => {
+test('同じひねりでも速球だけが大きく曲がり、遅球・浮き球・後方からのすくいは直進する', () => {
   for (const twist of [-1, 1]) {
     for (const [params, fast, point = center] of [
       [{ power: 1, lift: -0.2 }, true],
@@ -395,7 +405,7 @@ test('同じひねりでも速球だけが大きく曲がり、遅球・浮き�
   }
 })
 
-test('早打ちは速く振った側へ、遅い打点は正面寄りに返り、カットは変わらない', () => {
+test('早打ちは速く振った側へ、遅い打点は正面寄りに返り、すくいは変わらない', () => {
   for (const direction of [-1, 1]) {
     const paths = [1, 0, -1].map(timing => flight(center, 0, { ...shot, direction }, timing))
     for (const [a, b] of [[0, 1], [1, 2]]) {
@@ -440,6 +450,7 @@ test('振り下ろしはすくいより低く、強く切るほど着台時に�
     const z = t => p.at(p.impact + t).z
     return (z(0) - z(0.05)) / (z(-0.05) - z(0))
   }
+  assert.ok(strong.at(strong.impact / 2).y > 2.7)
   assert.ok(strong.at(strong.impact / 2).y < scoop.at(scoop.impact / 2).y)
   assert.ok(ratio(strong) < ratio(play(0.4)))
   assert.equal(strong.vx, 0)
@@ -447,7 +458,7 @@ test('振り下ろしはすくいより低く、強く切るほど着台時に�
     const p = play(1, side)
     assert.equal(p.result, 'イン')
     const curve = side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x)
-    assert.ok(curve > 0 && curve < 0.07)
+    assert.ok(curve > 0.12 && curve < 0.16)
     assert.ok(side * p.vx > 0)
   }
 })
@@ -459,4 +470,18 @@ test('斜め上はバウンド後に伸び、斜め下は減速し、横回転�
   assert.ok(speed(play(0.14)) > speed(flat))
   assert.ok(speed(flat) > speed(half) && speed(half) > speed(full))
   assert.ok(flat.spin > half.spin && half.spin > full.spin && full.spin > 0)
+})
+
+test('後ろの低い打点でもカットは台に届き、高く浮いた球もひねりに応じて曲がる', () => {
+  for (const side of [-1, 1]) {
+    const play = twist => flight({ x: 0, y: 0.7, z: 4.8 }, 0,
+      { ...shot, brush: -1, twist: side * twist, lift: 0.35 })
+    const full = play(1)
+    assert.equal(full.result, 'イン')
+    assert.ok(full.at(full.impact).z < -1.3)
+    assert.ok(full.at(full.impact / 2).y > 2.5)
+    assert.equal(Math.abs(play(0).spin), 0)
+    assert.ok(side * full.spin > side * play(0.5).spin)
+    assert.ok(side * play(0.5).spin > 0)
+  }
 })

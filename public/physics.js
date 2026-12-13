@@ -152,7 +152,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const cutTime = 0.83 + 0.09 * up + 0.08 * lift - 0.04 * aim
   const drive = driveSpeed * (1 + 0.06 * timing)
   // 切るほど前進を抑える。後ろで拾う時は台に届く速さを確保する。
-  const sliceSpeed = Math.max(drive * 0.86, (z + cutDepth) / cutTime)
+  const sliceSpeed = Math.max(drive * 0.78, (z + cutDepth) / Math.min(0.88, cutTime + 0.055))
   const speed = drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
   const netTime = z / speed
   const targetDepth = driveDepth * (1 - vertical) + cutDepth * vertical
@@ -176,14 +176,14 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const sweep = direction * (0.38 + 0.38 * power + 0.24 * timing * (1 - vertical)) * (0.85 - 0.5 * aim) * (1 - Math.abs(brush))
   // 低い速球だけ強く曲げる。遠くからすくった球は前進速度が速くても浮き球。
   const apex = height(Math.max(0, vy) / gravity)
-  const fast = Math.max(0, Math.min(1, (Math.min(speed, driveSpeed) - 4.9) / 0.48))
-  const low = Math.max(0, Math.min(1, (2.75 - apex) / 0.3))
-  // カットは下回転が主体。横にこすった分だけ小さく曲げる。
-  const spin = twist * low * (fast * (1 - vertical) + 0.24 * power * slice)
+  const fast = Math.max(0, Math.min(1, (Math.min(slice > 0 ? drive : speed, driveSpeed) - 4.9) / 0.48))
+  const low = Math.max(0, Math.min(1, (2.75 + 0.55 * slice - apex) / 0.3))
+  // 高く浮いたカットでも、横にこすった分は曲げる。
+  const spin = twist * (low * fast * (1 - vertical) + 0.56 * power * slice)
   const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1 + spin * 2.2
-  // 端からさらに外を狙うほど、台内への補正を弱める。逆サイドを狙うときは従来の幅を保つ。
-  const edge = Math.max(0, Math.min(1.6, x * Math.sign(rawX)) - 0.9)
-  const width = 1.54 + 0.6 * edge
+  // 端から同じ側を狙うときだけ幅を狭める。強い面の傾きは補正後に加える。
+  const edge = Math.max(0, Math.min(2.1, x * Math.sign(rawX)) - 0.9)
+  const width = 1.54 - 0.05 * edge
   const wide = Math.max(0, Math.abs(sideTilt) - 0.76)
   const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
   // 横回転で曲がりながら狙った点に着地。バウンド後も同じ方向に切れる。
