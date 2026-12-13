@@ -46,7 +46,7 @@ export class Duel {
     this.advance(now)
     const serving = this.phase === 'toss'
     if (serving) {
-      if (slot !== this.server || this.pending || shot.brush >= 0.85) return
+      if (slot !== this.server || this.pending || Math.abs(shot.brush) >= 0.85) return
     } else if (this.phase !== 'flight' || slot === this.source) return
     this.pending = undefined
     const correct = shot.direction === (shot.face === 'front' ? -1 : 1)

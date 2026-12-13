@@ -432,10 +432,10 @@ test('少し遅い横振りは持ち替えた面だけ届き、上振りの限�
 })
 
 test('振り下ろしはすくいより低く、強く切るほど着台時に減速し、手首で左右に切れる', () => {
-  const play = (power, twist = 0, chop = true) =>
-    flight(center, 0, { ...shot, brush: 1, chop, power, twist })
+  const play = (power, twist = 0, brush = -1) =>
+    flight(center, 0, { ...shot, brush, power, twist })
   const strong = play(1)
-  const scoop = play(1, 0, false)
+  const scoop = play(1, 0, 1)
   const ratio = p => {
     const z = t => p.at(p.impact + t).z
     return (z(0) - z(0.05)) / (z(-0.05) - z(0))
@@ -450,4 +450,13 @@ test('振り下ろしはすくいより低く、強く切るほど着台時に�
     assert.ok(curve > 0 && curve < 0.07)
     assert.ok(side * p.vx > 0)
   }
+})
+
+test('斜め上はバウンド後に伸び、斜め下は減速し、横回転も段階的に変わる', () => {
+  const play = brush => flight(center, 0, { ...shot, power: 1, twist: 1, brush })
+  const speed = p => (p.at(p.impact).z - p.at(p.impact + 0.1).z) / 0.1
+  const flat = play(0), half = play(-0.5), full = play(-1)
+  assert.ok(speed(play(0.14)) > speed(flat))
+  assert.ok(speed(flat) > speed(half) && speed(half) > speed(full))
+  assert.ok(flat.spin > half.spin && half.spin > full.spin && full.spin > 0)
 })

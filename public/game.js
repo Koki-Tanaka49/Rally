@@ -497,7 +497,7 @@ function swing(shot) {
   const serving = phase === 'toss'
   let tossAge
   if (serving) {
-    if (!playerServes(score, losses) || windup || shot.brush >= 0.85) return
+    if (!playerServes(score, losses) || windup || Math.abs(shot.brush) >= 0.85) return
     tossAge = positionToss(now)
     if (phase !== 'toss') return
     // 落下中に少し早く振ったら、引きから打点に合わせて振り抜く。
@@ -534,7 +534,7 @@ function strike(now, shot, rotation) {
 function animateSwing(rig, shot, now) {
   rig.strikeFace = shot.face
   rig.hitAt = now
-  rig.swingBrush = shot.chop ? -1 : shot.brush
+  rig.swingBrush = shot.brush
 }
 function contactPose(rig, now, shot, rotation, position) {
   animateSwing(rig, shot, now)
@@ -880,7 +880,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
   player.position.y =
     T.MathUtils.lerp(1.22 + 0.06 * ready, swingCenter.y - head.y, reach) +
-    stroke * (swingBrush < 0 ? -0.46 : 0.2 + 0.5 * swingBrush) + pull * 0.52
+    stroke * (0.2 + swingBrush * (swingBrush < 0 ? 0.66 : 0.5)) + pull * 0.52
   player.position.z =
     T.MathUtils.lerp(2.95, swingCenter.z - head.z, reach) - stroke * 0.35
   // 振り抜いて構えに戻る間も柄の下端を台の上に保つ。

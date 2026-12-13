@@ -25,8 +25,8 @@ export function detector(onToss) {
   let lastPullAt = -Infinity
   let liftSamples = 0, lastLift = -Infinity
   let quietSince, still = 0, braking = 0, impulse = 0
-  let peakTwist = 0, peakRise = 0
-  let lastUp = -Infinity, previousY = 0, previousTime = -Infinity
+  let peakTwist = 0, peakVertical = 0
+  let lastUp = -Infinity, previousToward = 0, previousY = 0, previousTime = -Infinity
   function measureTurn(time) {
     if (turning || settling) return 0
     const x = rubberSign(face) * normal.x
@@ -93,17 +93,28 @@ export function detector(onToss) {
       settling = false
     return { stance: face, pose: relative.toArray() }
   }
-  function shot(time, hitFace, direction, strength, push, tilt, twist, brush, chop = false) {
+  function shot(time, hitFace, direction, strength, push, tilt, twist, brush) {
     sentFace = hitFace
     sentAt = time
-    sentLift = !chop && brush === 1 && tilt.y >= screenUp
+    sentLift = brush === 1 && tilt.y >= screenUp
     still = braking = impulse = turnQuiet = turnBrake = 0
     const sign = rubberSign(hitFace)
     return {
       power: Math.min(1, strength / fullPower), face: hitFace, direction,
-      aim: push / Math.hypot(strength, push), twist, brush, ...(chop && { chop }),
+      aim: push / Math.hypot(strength, push), twist, brush,
       sideTilt: sign * tilt.x, lift: sign * tilt.y,
     }
+  }
+  // 横と下の合成加速度を強さに使い、下向きの割合を負の値で渡す。
+  function stroke(time, face, direction, lateral, vertical, push, tilt, twist) {
+    const strength = Math.hypot(lateral, vertical)
+    const ratio = vertical / strength
+    const brush = ratio < 0 ? -ratio * ratio : ratio * MathUtils.smoothstep(ratio, 0.3, 0.6)
+    return shot(time, face, direction, vertical < 0 ? strength : lateral, push, tilt, twist, brush)
+  }
+  // 逆向きの制動で、先に検出した縦振りの向きを変えない。
+  function verticalPeak(peak, value) {
+    return peak * value >= 0 && Math.abs(value) > Math.abs(peak) ? value : peak
   }
   function sample(a, time, includingGravity) {
     const linear = hasAxes(a)
@@ -198,11 +209,15 @@ export function detector(onToss) {
     const rise = rising ? Math.max(previousY, y) : 0
     // 持ち上げを止める反動は除き、前に押しながらでも鉛直が主ならカットを優先。
     if (y >= 5) lastUp = time
-    const descending = !turning && time - lastUp >= pullWindow &&
-      time - lastLift >= pullWindow && y <= -4 && -y > Math.hypot(acceleration.x, acceleration.z)
-    const fall = descending && previousY <= -4 && time > previousTime && time - previousTime <= 40
+    const falling = !turning && time - lastUp >= pullWindow && time - lastLift >= pullWindow && y < -0.25
+    const fall = falling && previousY < 0 && time > previousTime && time - previousTime <= 40
       ? -Math.min(previousY, y) : 0
-    previousY = y < 0 && !descending ? 0 : y
+    const vertical = rise - fall
+    const descending = falling && y <= -4 && -y > speed
+    const confirmedDown = descending && previousY <= -4 && fall > 0
+    const lateralPeak = Math.max(0, toward, previousToward)
+    previousToward = toward
+    previousY = y < 0 && !falling ? 0 : y
     previousTime = time
     if (sentFace && !peak) {
       const sameFace = !pull && face === sentFace
@@ -237,10 +252,10 @@ export function detector(onToss) {
         if (along >= 0) {
           pull.max = Math.max(pull.max, along)
           pull.impulse += along * dt
-          pull.drive = pull.peak = pull.rise = 0
+          pull.drive = pull.peak = pull.vertical = 0
         } else {
           pull.drive -= along * dt
-          pull.rise = Math.max(pull.rise, rise)
+          pull.vertical = verticalPeak(pull.vertical, vertical)
           if (speed > pull.peak) {
             pull.twist = twist
             pullNormal.copy(normal)
@@ -267,7 +282,7 @@ export function detector(onToss) {
         ) {
           direction = -direction
           peakTwist = pull.twist
-          peakRise = pull.rise
+          peakVertical = pull.vertical
           peakNormal.copy(pullNormal)
           peak = pull.peak
           forward = pull.forward
@@ -277,7 +292,7 @@ export function detector(onToss) {
         }
       }
       if (!peak) return
-      if (face === strikeFace && along > 0) peakRise = Math.max(peakRise, rise)
+      if (face === strikeFace && along > 0) peakVertical = verticalPeak(peakVertical, vertical)
       if (along > peak) {
         peakTwist = face === strikeFace ? twist : 0
         peakNormal.copy(normal)
@@ -286,17 +301,14 @@ export function detector(onToss) {
       }
       if (pull && peak < fullPower / 2 && time - last < pullWindow) return
       if (along >= peak && time - last < 50) return
-      // 振り始めの小さな持ち上げと、上方向が強いスイングを区別する。
-      const ratio = peakRise / Math.hypot(peakRise, peak)
-      const brush = ratio * MathUtils.smoothstep(ratio, 0.3, 0.6)
-      const hit = shot(time, strikeFace, direction, peak, forward, peakNormal, peakTwist, brush)
+      const hit = stroke(time, strikeFace, direction, peak, peakVertical, forward, peakNormal, peakTwist)
       peak = 0
       return hit
     }
     if (descending) {
-      if (fall < 6) return
+      if (!confirmedDown || Math.abs(acceleration.z) > fall || (fall < 6 && lateralPeak < lightThreshold)) return
       last = time
-      return shot(time, face, cross, fall, -acceleration.z, normal, twist, 1, true)
+      return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, normal, twist)
     }
     // ほぼ縦にすくう時は、わずかな横揺れで面を取り違えない。
     if (rise >= 7 && speed < threshold && Math.abs(normal.z) >= 0.2) {
@@ -315,10 +327,10 @@ export function detector(onToss) {
       peakNormal.copy(normal)
       strikeFace = face
       direction = Math.sign(acceleration.x)
-      peakRise = rise
+      peakVertical = vertical
       pull =
         direction !== cross
-          ? { time, initial: speed, max: speed, drive: 0, rise: 0, samples: 0, peak: 0 }
+          ? { time, initial: speed, max: speed, drive: 0, vertical: 0, samples: 0, peak: 0 }
           : undefined
       forward = -acceleration.z
       last = time

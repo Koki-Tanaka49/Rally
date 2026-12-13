@@ -954,8 +954,7 @@ test('軽く引き上げて真下に振り、止めても表裏それぞれカ�
     d.orient(upright(alpha))
     const hits = [3, 4, 0, -5, -10, -11, 0, 8, 9].map((y, i) => sample(y, 100 + i * 16)).filter(Boolean)
     assert.equal(hits.length, 1)
-    assert.equal(hits[0].chop, true)
-    assert.equal(hits[0].brush, 1)
+    assert.equal(hits[0].brush, -1)
     assert.equal(hits[0].face, alpha ? 'front' : 'back')
     assert.equal(hits[0].direction, alpha ? -1 : 1)
   }
@@ -967,7 +966,9 @@ test('単発の下振りや途切れた入力は無視し、斜め下のカッ�
   d.sample(idle, 216)
   const wave = { x: -5, y: -8, z: -3 }
   assert.equal(d.sample(wave, 232), undefined)
-  assert.equal(d.sample(wave, 248).chop, true)
+  const hit = d.sample(wave, 248)
+  assert.equal(hit.brush, -1)
+  assert.equal(hit.power, 0.5)
 })
 
 test('すくいの準備でゆっくり下げた場合は上振りだけを送る', () => {
@@ -976,5 +977,42 @@ test('すくいの準備でゆっくり下げた場合は上振りだけを送�
     d.sample({ ...idle, y }, 100 + i * 16)).filter(Boolean)
   assert.equal(hits.length, 1)
   assert.equal(hits[0].brush, 1)
-  assert.equal(hits[0].chop, undefined)
+})
+
+test('表裏とも前押しの有無によらず、横から真下まで1度ずつ切ると滑らかに減速する', () => {
+  for (const alpha of [350, 170]) for (const push of [0, 5]) {
+    let prev
+    for (let angle = 0; angle <= 90; angle++) {
+      const d = ready()
+      d.orient(upright(alpha))
+      const rad = angle * Math.PI / 180
+      const hits = [9, 12, 10, 0].map((v, i) => d.sample({
+        x: v * Math.cos(rad), y: -v * Math.sin(rad), z: alpha === 350 ? -push : push,
+      }, 100 + 16 * i)).filter(Boolean)
+      assert.equal(hits.length, 1)
+      const [hit] = hits
+      assert.ok(Math.abs(hit.power - 0.75) < 0.001)
+      assert.equal(hit.direction, alpha === 350 ? 1 : -1)
+      const path = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
+      assert.equal(path.result, 'イン')
+      const land = path.at(path.impact)
+      const speed = (land.z - path.at(path.impact + 0.05).z) / 0.05
+      if (prev) {
+        assert.ok(hit.brush <= prev.brush && prev.brush - hit.brush < 0.02)
+        assert.ok(Math.abs(land.x - prev.x) < 0.02)
+        assert.ok(speed <= prev.speed + 1e-8 && prev.speed - speed < 0.09)
+      }
+      prev = { brush: hit.brush, x: land.x, speed }
+    }
+  }
+})
+
+test('斜め下に引く準備や奥行きが主の動作で次のドライブを消費しない', () => {
+  for (const prep of [{ x: -4.5, y: -5.5, z: 0 }, { x: 3, y: -7, z: -12 }]) {
+    const d = ready()
+    for (const t of [100, 116]) assert.equal(d.sample(prep, t), undefined)
+    d.sample({ ...idle, x: 9, y: 6 }, 132)
+    d.sample({ ...idle, x: 12, y: 6 }, 148)
+    assert.ok(d.sample(idle, 164).brush > 0)
+  }
 })
