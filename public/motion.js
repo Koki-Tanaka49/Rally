@@ -1,0 +1,315 @@
+import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
+
+const fullPower = 16
+const pullWindow = 120
+const quiet = 2
+const screenUp = 0.7
+const twistDeadzone = 0.07
+const gravity = 9.81
+const hasAxes = v => v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
+// 画面の外向きが端末の +Z。赤は画面と同じ向き、黒はその反対。
+const rubberSign = (face) => face === 'front' ? 1 : -1
+
+export function detector(onToss) {
+  const attitude = new Quaternion()
+  const relative = new Quaternion()
+  const acceleration = new Vector3()
+  const earthToDevice = new Quaternion()
+  const estimated = new Vector3()
+  const normal = new Vector3(0, 0, 1)
+  // 打球直前の横向きの変化。持ち替えをひねりに含めない。
+  const turns = []
+  let turning = false, opening = false, settling = false
+  let turnQuiet = 0, turnBrake = 0, depthOnly = false, confirmSwing = false
+  let sentFace, sentAt, sentLift
+  let lastPullAt = -Infinity
+  let liftSamples = 0, lastLift = -Infinity
+  let quietSince, still = 0, braking = 0, impulse = 0
+  let peakTwist = 0, peakRise = 0
+  let previousY = 0, previousTime = -Infinity
+  function measureTurn(time) {
+    if (turning || settling) return 0
+    const x = rubberSign(face) * normal.x
+    while (turns.length && time - turns[0].time > 90) turns.shift()
+    turns.push({ time, x })
+    const delta = x - turns[0].x
+    return Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - twistDeadzone) / 0.38, 0, 1)
+  }
+  const peakNormal = new Vector3()
+  const pullNormal = new Vector3()
+  let calibrated = false,
+    reference,
+    count = 0,
+    gravitySum = 0,
+    accelerationSign = 1,
+    noiseFloor = 0
+  // 構え直しは画面を自分に向けるので、最初に球を受けるのは背面の黒。
+  let face = 'back',
+    strikeFace,
+    pull,
+    direction,
+    forward,
+    peak = 0,
+    last = -Infinity
+
+  function orient({ alpha, beta, gamma }) {
+    if (![alpha, beta, gamma].every(Number.isFinite)) return 'unsupported'
+    const rad = MathUtils.degToRad
+    attitude.setFromEuler(new Euler(rad(beta), rad(gamma), rad(alpha), 'ZXY'))
+    if (!calibrated) {
+      if (!reference || reference.angleTo(attitude) > rad(5)) {
+        reference = attitude.clone()
+        count = 0
+        noiseFloor = 0
+      }
+      return
+    }
+    // 初期姿勢では画面が自分側。右が +X、相手側が -Z。
+    relative.multiplyQuaternions(reference, attitude).normalize()
+    const previousX = normal.x, previousZ = normal.z
+    normal.set(0, 0, 1).applyQuaternion(relative)
+    const facing = Math.abs(normal.z)
+    const change = Math.abs(normal.z - previousZ)
+    const next = normal.z < 0 ? 'front' : 'back'
+    // 真横を通過して、新しい面が相手に向かって開いていく区間を区別する。
+    turning = facing < 0.2 || (facing < 0.65 && change > 0.06)
+    opening = facing >= 0.2 && (next !== face || facing > Math.abs(previousZ))
+    if (turning || next !== face) {
+      turns.length = 0
+      lastPullAt = -Infinity
+      previousY = 0
+      settling ||= turning || facing < 0.95
+      braking = impulse = 0
+      if (still < 2) still = 0
+      // まだ送っていない弱い引きだけ破棄し、本振りは開始面で確定させる。
+      if (pull && peak > 0 && peak < fullPower / 2) {
+        peak = 0
+      }
+      pull = undefined
+    }
+    if (facing >= 0.2) face = next
+    // 正面付近ではZがほとんど変化しない。横向きの変化も止まるまで持ち替えに含める。
+    if (!turning && (Math.abs(normal.x) <= twistDeadzone || Math.hypot(normal.x - previousX, change) < 0.015))
+      settling = false
+    return { stance: face, pose: relative.toArray() }
+  }
+  function shot(time, hitFace, direction, strength, push, tilt, twist, brush) {
+    sentFace = hitFace
+    sentAt = time
+    sentLift = brush === 1 && tilt.y >= screenUp
+    still = braking = impulse = turnQuiet = turnBrake = 0
+    const sign = rubberSign(hitFace)
+    return {
+      power: Math.min(1, strength / fullPower), face: hitFace, direction,
+      aim: push / Math.hypot(strength, push), twist, brush,
+      sideTilt: sign * tilt.x, lift: sign * tilt.y,
+    }
+  }
+  function sample(a, time, includingGravity) {
+    const linear = hasAxes(a)
+    if (!linear && !hasAxes(includingGravity)) return 'unsupported'
+    if (!reference) return
+    if (!linear) {
+      // 重力込みの値しか届かない場合、鉛直方向を端末座標に戻して重力を除く。
+      estimated.set(0, 0, 1).applyQuaternion(earthToDevice.copy(attitude).invert())
+      const sign = calibrated ? accelerationSign : (estimated.dot(includingGravity) < 0 ? -1 : 1)
+      a = estimated.multiplyScalar(-sign * gravity).add(includingGravity)
+    }
+    acceleration.copy(a).applyQuaternion(relative).multiplyScalar(accelerationSign)
+    const speed = Math.abs(acceleration.x)
+    if (!calibrated) {
+      if (acceleration.length() > 2) {
+        count = 0
+        noiseFloor = 0
+        return
+      }
+      noiseFloor = Math.max(noiseFloor, speed * 3)
+      // 静止中の重力を地球座標の鉛直軸で測る。端末を傾けて構えても符号は変わらない。
+      if (!count) gravitySum = 0
+      if (hasAxes(includingGravity)) {
+        gravitySum += acceleration.copy(includingGravity).sub(a).applyQuaternion(attitude).z
+      }
+      if (++count === 30) {
+        // 方位だけを合わせ、端末の傾きは残す。水平に寝かせると方位が決まらない。
+        normal.set(0, 0, 1).applyQuaternion(attitude)
+        if (Math.hypot(normal.x, normal.y) < 0.2) {
+          count = 0
+          return
+        }
+        const heading = Math.atan2(normal.x, -normal.y)
+        reference.setFromEuler(new Euler(Math.PI / 2, 0, heading, 'ZXY')).invert()
+        relative.multiplyQuaternions(reference, attitude).normalize()
+        normal.set(0, 0, 1).applyQuaternion(relative)
+        // iPhone等で重力が下向きに報告される場合、手の加速とセンサーの値は逆向き。
+        accelerationSign = gravitySum / count < -gravity / 2 ? -1 : 1
+        calibrated = true
+        return { ready: true, stance: face, pose: relative.toArray() }
+      }
+      return
+    }
+    // 赤い面が天井を向くと表裏の境界になる。持ち替え判定より先に鉛直の動きを拾う。
+    const y = acceleration.y
+    const lifting = normal.y >= screenUp && y >= 3 && y > Math.hypot(acceleration.x, acceleration.z)
+    if (!lifting || time - lastLift > 50) liftSamples = 0
+    if (lifting && time > lastLift) {
+      lastLift = time
+      if (++liftSamples === 2) onToss?.()
+    }
+    const cross = face === 'front' ? -1 : 1
+    const backhand = face === 'back' && acceleration.x > 0
+    const base = backhand ? 4 : 5
+    const threshold = Math.max(base, noiseFloor)
+    const plane = Math.hypot(a.x, a.y)
+    const toward = cross * acceleration.x
+    // 真横では端末の奥行きがゲーム内の左右になる。回転中から端末面内の静けさを数える。
+    if (sentFace) {
+      // 旧面での減速が横から端末の奥行き方向に移っても、ゲーム座標で追い続ける。
+      const brakingSpeed = rubberSign(sentFace) * acceleration.x
+      if (brakingSpeed <= quiet) turnBrake = 0
+      else if (face === sentFace && !settling) turnBrake = brakingSpeed
+      else if (settling && plane < quiet && (turnBrake || time - sentAt < pullWindow))
+        turnBrake = Math.max(turnBrake, brakingSpeed)
+
+      if (settling && plane < quiet) turnQuiet++
+      else if (face === sentFace || turnQuiet < 2) turnQuiet = 0
+      if (face !== sentFace && turnQuiet >= 2 && time - sentAt >= pullWindow &&
+          (!turnBrake || Math.abs(a.x) > turnBrake + quiet)) sentFace = undefined
+    }
+
+    // 回転中から続く奥行きの加速に小さな横揺れが乗っても、振り始めにしない。
+    depthOnly = (turning || depthOnly) && settling && Math.abs(a.z) >= threshold && plane < threshold
+    if (confirmSwing) {
+      confirmSwing = false
+      // 軽い振りはすぐに勢いが落ちる細かな揺れと区別する。
+      const minimum = peak < threshold ? base * 0.75 : quiet
+      if (face !== strikeFace || (turning && !opening) || time - last > 40 ||
+          toward < minimum || plane < quiet || depthOnly)
+        peak = 0
+      else peakNormal.copy(normal)
+    }
+    if (turning && !peak && !(opening && toward >= threshold && Math.abs(a.x) >= threshold)) return
+    const twist = measureTurn(time)
+    // 構え直しの一瞬の揺れを除き、画面座標の上向き加速を測る。
+    const interval = Math.min(time - previousTime, 32)
+    const rising = time > previousTime && time - previousTime <= 40 && previousY >= 5 && y >= 5
+    const rise = rising ? Math.max(previousY, y) : 0
+    previousY = y
+    previousTime = time
+    if (sentFace && !peak) {
+      const sameFace = !pull && face === sentFace
+      const drive = sameFace && toward >= threshold
+      // 戻した手を止めるだけでも打つ方向に加速する。制動分を超えてから次の振りとする。
+      if (sameFace && toward <= -threshold) braking++
+      else if (braking < 2) braking = 0
+      impulse = braking ? impulse + toward * interval : 0
+      // 加速から減速への移り目も一瞬静かになる。同じ面で制動と区別しにくい
+      // 動きだけは静けさが続いたか確認し、持ち替えや再加速はすぐ拾う。
+      const separate = !sameFace || rise >= 7 || (braking >= 2 ? toward <= -threshold : drive)
+      const rested = still >= 2 && time - (separate ? last : quietSince) >= pullWindow
+      // トスの制動中は横揺れを無視し、上下の加速が収まれば静止を挟まず横振りを通す。
+      const afterLift = sentLift && time - sentAt >= pullWindow && speed >= threshold && Math.abs(y) < quiet
+      if (rested || afterLift || (drive && braking >= 2 && impulse > 0)) {
+        sentFace = pull = undefined
+      } else {
+        if (speed < quiet && Math.abs(y) < quiet) {
+          if (!still) quietSince = time
+          still++
+        } else still = 0
+        if (!pull) return
+      }
+    }
+    if (peak > 0 || pull) {
+      let along = direction * acceleration.x
+      // 逆振りを送信した後も、静止するまで本振りへの切り返しを測る。
+      if (pull) {
+        const dt = Math.min(time - pull.time, 32)
+        if (pull.time === last) pull.impulse = pull.initial * dt
+        pull.time = time
+        if (along >= 0) {
+          pull.max = Math.max(pull.max, along)
+          pull.impulse += along * dt
+          pull.drive = pull.peak = pull.rise = 0
+        } else {
+          pull.drive -= along * dt
+          pull.rise = Math.max(pull.rise, rise)
+          if (speed > pull.peak) {
+            pull.twist = twist
+            pullNormal.copy(normal)
+            pull.peak = speed
+            pull.forward = -acceleration.z
+          }
+        }
+        const weak = peak > 0 && peak < fullPower / 2 && time - last <= pullWindow
+        // 強く引いた後でも、引きより強い加速が続き、減速分を超えたら振り直し。
+        const strongPull = !peak && pull.max >= fullPower / 2
+        // 裏で強く引いた後は、右振りのピーク前後も連続した加速に含める。
+        const driveThreshold = backhand && !peak
+          ? (strongPull ? 6 : threshold)
+          : fullPower / 2
+        pull.samples = -along >= (weak ? threshold : driveThreshold) ? pull.samples + 1 : 0
+        // 引き始めから120ms以内は、短い制動と区別できる連続した加速だけ拾う。
+        const retry = !peak && (time - last >= pullWindow || (strongPull && pull.samples >= 3))
+        const required = pull.impulse * (strongPull ? 1.35 : 2)
+        if (
+          (weak || retry) &&
+          pull.samples >= 2 &&
+          pull.peak > pull.max &&
+          pull.drive > required
+        ) {
+          direction = -direction
+          peakTwist = pull.twist
+          peakRise = pull.rise
+          peakNormal.copy(pullNormal)
+          peak = pull.peak
+          forward = pull.forward
+          pull = undefined
+          along = -along
+          last = time
+        }
+      }
+      if (!peak) return
+      if (face === strikeFace && along > 0) peakRise = Math.max(peakRise, rise)
+      if (along > peak) {
+        peakTwist = face === strikeFace ? twist : 0
+        peakNormal.copy(normal)
+        peak = along
+        forward = -acceleration.z
+      }
+      if (pull && peak < fullPower / 2 && time - last < pullWindow) return
+      if (along >= peak && time - last < 50) return
+      // 振り始めの小さな持ち上げと、上方向が強いスイングを区別する。
+      const ratio = peakRise / Math.hypot(peakRise, peak)
+      const brush = ratio * MathUtils.smoothstep(ratio, 0.3, 0.6)
+      const hit = shot(time, strikeFace, direction, peak, forward, peakNormal, peakTwist, brush)
+      peak = 0
+      return hit
+    }
+    // ほぼ縦にすくう時は、わずかな横揺れで面を取り違えない。
+    if (rise >= 7 && speed < threshold && Math.abs(normal.z) >= 0.2) {
+      last = time
+      return shot(time, face, cross, rise, -acceleration.z, normal, twist, 1)
+    }
+    if (y >= 7 && speed < 6 && !rising) return
+    // 面を返し終わる前は、端末の奥行きだけの加速も左右の動きに見える。
+    // 画面に沿った動きがあれば、前へ押しながらの横振りもその場で拾う。
+    // 引きを止めた反動を除き、正方向の軽い横振りも次の測定まで続いたら拾う。
+    if (toward <= -quiet) lastPullAt = time
+    const lightDrive = time - lastPullAt >= pullWindow && toward >= Math.max(base * 0.85, noiseFloor)
+    if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
+      confirmSwing = turning || speed < threshold
+      peakTwist = twist
+      peakNormal.copy(normal)
+      strikeFace = face
+      direction = Math.sign(acceleration.x)
+      peakRise = rise
+      pull =
+        direction !== cross
+          ? { time, initial: speed, max: speed, drive: 0, rise: 0, samples: 0, peak: 0 }
+          : undefined
+      forward = -acceleration.z
+      last = time
+      peak = speed
+    }
+  }
+  return { orient, sample }
+}

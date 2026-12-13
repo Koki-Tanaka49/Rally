@@ -1,0 +1,14 @@
+{
+  "name": "rally",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "three": "0.187.0",
+    "ws": "8.23.2"
+  }
+}
