@@ -27,6 +27,7 @@ const seats = await Promise.all(['qr.svg', 'qr2.svg'].map(async (file, slot) => 
 }))
 const types = {
   html: 'text/html',
+  json: 'application/json',
   jpg: 'image/jpeg',
   css: 'text/css',
   js: 'text/javascript',
@@ -63,7 +64,9 @@ const mac = http.createServer(
   pages(screen, [
     'index.html',
     'matchpoint.jpg',
-    'grandstand.jpg',
+    'player.json',
+    'spectator.json',
+    'arena.js',
     'game.js',
     'duel.js',
     'rally.mp3',

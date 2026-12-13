@@ -1,0 +1,65 @@
+import * as T from './three.module.js'
+
+const spectator = await new T.BufferGeometryLoader().loadAsync('/spectator.json').catch(error => {
+  document.querySelector('#menu').textContent = '会場を読み込めませんでした。再読み込みしてください。'
+  throw error
+})
+spectator.computeVertexNormals()
+
+// 段床、座席、観客、照明を形状ごとにまとめて描画する。
+export function arena(scene) {
+  const blocks = [], crowd = [], lights = []
+  const pose = new T.Object3D()
+  const random = () => T.MathUtils.seededRandom()
+  T.MathUtils.seededRandom(37)
+  for (let row = 0; row < 10; row++) {
+    const z = -5.35 - row * 0.57
+    const y = row * 0.29
+    for (let section = -2; section <= 2; section++) {
+      const x = section * 4.5
+      const front = z + Math.abs(section) * 0.45
+      blocks.push([x, y - 0.17, front, 4.5, 0.34, 0.61, 0x0a101c])
+      for (const side of [-1, 1])
+        lights.push([x + side * 2.04, y, front + 0.28, 0.32, 0.013, 0.035, 0x6381aa])
+      for (let seat = -4; seat <= 4; seat++) {
+        const sx = x + seat * 0.414
+        blocks.push([sx, y + 0.33, front - 0.14, 0.36, 0.54, 0.09, 0x102038])
+        blocks.push([sx, y + 0.28, front, 0.36, 0.06, 0.33, 0x102038])
+        if (random() < 0.12) continue
+        const h = 0.88 + random() * 0.22
+        const shirt = [0x273b59, 0x384963, 0x522b37, 0x21293a, 0x566177][Math.floor(random() * 5)]
+        crowd.push([sx, y + 0.32, front, 1, h, 1, shirt, -sx * 0.08 + random() * 0.5 - 0.25])
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    blocks.push([side * 5.28, 0.23, 0, 0.7, 0.46, 11, 0x091323])
+    for (let i = 0; i < 10; i++) {
+      const z = -4.7 + i * 1.08
+      blocks.push([side * 5.48, 0.59, z, 0.32, 0.34, 1.04, 0x111d30])
+      lights.push([side * 5.3, 0.69, z, 0.024, 0.018, 0.96, 0x4b80a4])
+    }
+    const x = side * 4.05
+    for (const offset of [-1.18, 1.18])
+      blocks.push([x + offset, 3.36, -5.55, 0.045, 2, 0.045, 0x242e40])
+    blocks.push([x, 2.36, -5.55, 2.89, 0.32, 0.28, 0x101828])
+    for (let i = 0; i < 12; i++) {
+      lights.push([x + (i - 5.5) * 0.235, 2.36, -5.39, 0.168, 0.127, 0.04, 0xe0f3ff])
+    }
+  }
+  function batch(items, geometry, material) {
+    const mesh = new T.InstancedMesh(geometry, material, items.length)
+    items.forEach(([x, y, z, w, h, d, color, turn = 0], i) => {
+      pose.position.set(x, y, z)
+      pose.rotation.y = turn
+      pose.scale.set(w, h, d)
+      pose.updateMatrix()
+      mesh.setMatrixAt(i, pose.matrix)
+      mesh.setColorAt(i, new T.Color(color))
+    })
+    scene.add(mesh)
+  }
+  batch(blocks, new T.BoxGeometry(), new T.MeshStandardMaterial({ color: 0x6381a9 }))
+  batch(crowd, spectator, new T.MeshStandardMaterial({ vertexColors: true, color: 0x677b9e }))
+  batch(lights, new T.BoxGeometry(), new T.MeshBasicMaterial())
+}

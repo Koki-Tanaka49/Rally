@@ -1,3 +1,4 @@
+import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle } from './equipment.js'
 import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
@@ -119,16 +120,18 @@ surface(12, 12, 0, 0, 1.5, (c) => {
   grain(c, 12)
 }).rotation.x = -Math.PI / 2
 
-const stands = new T.TextureLoader().load('/grandstand.jpg')
-stands.colorSpace = T.SRGBColorSpace
-// 客席は一続きの弧にし、両端まで観客の縦方向を保つ。
-const bowl = new T.Mesh(
-  new T.CylinderGeometry(16, 16, 3.05, 64, 1, true, Math.PI - 0.59, 1.18),
-  new T.MeshBasicMaterial({ map: stands, side: T.BackSide, color: 0xabbdd2 }),
-)
-bowl.scale.x = -1
-bowl.position.set(0, 1.525, 10.65)
-scene.add(bowl)
+arena(scene)
+for (const side of [-1, 1]) {
+  const halo = surface(6, 3, side * 4.05, 2.36, -5.34, c => {
+    for (let i = -2; i <= 2; i++) {
+      glow(c, 3 + i * 0.53, 1.5, 1.48, '#6babfa42')
+      glow(c, 3 + i * 0.53, 1.5, 0.41, '#c0e7ff99')
+    }
+  })
+  halo.material.transparent = true
+  halo.material.blending = T.AdditiveBlending
+  halo.material.depthWrite = false
+}
 box(12, 0.06, 1.2, ink, 0, -0.031, -5)
 box(9.8, 0.53, 0.12, ink, 0, 0.265, -4.46)
 for (const s of [-1, 1]) {
@@ -686,7 +689,7 @@ function choose(next) {
   $('#misses-label').textContent = split ? '2P' : 'CPU'
   cpuSide.visible = !split
   players[1].side.visible = split
-  home.body.opacity.value = 0.38
+  home.body.material.opacity = 0.38
   court.rotation.y = 0
   renderer.setScissorTest(split)
   shiftHeld = false
@@ -885,8 +888,8 @@ function drawDuel(now, dt) {
     renderer.setViewport(slot * half, 0, width, innerHeight)
     renderer.setScissor(slot * half, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
-    players[slot].body.opacity.value = 0.38
-    players[1 - slot].body.opacity.value = 1
+    players[slot].body.material.opacity = 0.38
+    players[1 - slot].body.material.opacity = 1
     const follow = source !== slot && phase === 'toss' ? Math.sin(Math.PI * age) ** 2 : 0
     camera.lookAt(0, 0.52 + 1.18 * follow, 0)
     renderer.render(scene, camera)
