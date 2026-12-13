@@ -27,6 +27,7 @@ const seats = await Promise.all(['qr.svg', 'qr2.svg'].map(async (file, slot) => 
 }))
 const types = {
   html: 'text/html',
+  jpg: 'image/jpeg',
   css: 'text/css',
   js: 'text/javascript',
   svg: 'image/svg+xml',
@@ -50,7 +51,7 @@ function pages(origin, files) {
       return res.writeHead(404).end()
     res
       .writeHead(200, {
-        'Content-Type': entry[0].startsWith('audio/') ? entry[0] : entry[0] + '; charset=utf-8',
+        'Content-Type': entry[0].startsWith('text/') ? entry[0] + '; charset=utf-8' : entry[0],
         'Cache-Control': 'no-store',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
@@ -61,6 +62,8 @@ function pages(origin, files) {
 const mac = http.createServer(
   pages(screen, [
     'index.html',
+    'matchpoint.jpg',
+    'grandstand.jpg',
     'game.js',
     'duel.js',
     'rally.mp3',

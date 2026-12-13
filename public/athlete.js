@@ -66,12 +66,12 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
         void main() {
           vec3 n = normalize(vNormal);
           float edge = pow(1.0 - clamp(dot(n, normalize(vEye)), 0.0, 1.0), 3.0);
-          float light = edge * (0.54 + 0.38 * n.y);
+          float light = edge * (0.7 + 0.28 * n.y);
           float key = dot(n, vec3(-0.56, 0.76, 0.33));
-          vec3 tone = fill * (0.8 + 0.4 * key) + rim * 0.1 * smoothstep(0.55, 1.0, key);
+          vec3 tone = fill * (0.56 + 0.58 * key) + rim * 0.1 * smoothstep(0.55, 1.0, key);
           if (jersey) {
             float seam = local.y - 0.45 * abs(local.x);
-            tone *= 0.5 + 0.5 * smoothstep(-0.5, -0.2, local.y);
+            tone *= 0.26 + 0.74 * smoothstep(-0.5, -0.2, local.y);
             tone = mix(tone, rim, 0.5 * (1.0 - smoothstep(0.005, 0.017, abs(seam + 0.022))));
           }
           gl_FragColor = vec4(mix(tone, rim, light), mix(alpha, 1.0, light * 0.7));
@@ -79,10 +79,10 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
         }`,
     })
   }
-  const teamColor = blue ? 0x1684ff : 0xff3547
+  const teamColor = blue ? 0x1476ff : 0xff1c35
   const team = fabric(teamColor), jersey = fabric(teamColor, true)
-  const skin = fabric(blue ? 0x56baff : 0xff6c60)
-  const dark = fabric(blue ? 0x133f8e : 0x80163a)
+  const skin = fabric(blue ? 0x469bfa : 0xe54a46)
+  const dark = fabric(blue ? 0x0a244a : 0x471021)
   const trim = fabric(blue ? 0xa6f2ff : 0xffd2b5)
   function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
     const m = new T.Mesh(geometry, material)

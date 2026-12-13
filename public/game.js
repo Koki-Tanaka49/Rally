@@ -1,4 +1,4 @@
-import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, titleArt } from './equipment.js'
+import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle } from './equipment.js'
 import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
@@ -10,14 +10,13 @@ const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(20, 1, 0.1, 80)
 const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, alpha: true })
-const title = titleArt()
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 scene.background = new T.Color(0x050b18)
-scene.add(new T.HemisphereLight(0xffffff, 0x7d97d2, 1.6))
+scene.add(new T.HemisphereLight(0xeff6ff, 0x485d92, 1.15))
 const sun = new T.DirectionalLight(0xfff5eb, 2.25)
 sun.position.set(-3, 8, 4)
 scene.add(sun)
-const rim = new T.DirectionalLight(0x82eaff, 3)
+const rim = new T.DirectionalLight(0xb6ddff, 3.5)
 rim.position.set(2, 3, -5)
 scene.add(rim)
 function mesh(geometry, color, x, y, z, parent = scene, alpha = 1) {
@@ -43,7 +42,7 @@ function oval(w, h, d, ...args) {
 }
 const ink = 0x061320,
   white = 0xe9ffff
-// グリッドと照明の反射は静止した室内のテクスチャにまとめる。
+// 床と照明の反射は静止した室内のテクスチャにまとめる。
 function surface(w, h, x, y, z, draw) {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
@@ -66,162 +65,110 @@ function glow(ctx, x, y, size, color) {
   ctx.fillStyle = g
   ctx.fillRect(x - size, y - size, 2 * size, 2 * size)
 }
-function grid(ctx) {
-  ctx.fillStyle = '#91d5fe22'
-  for (let i = 0; i < 12; i += 0.75) {
-    ctx.fillRect(i, 0, 0.008, 12)
-    ctx.fillRect(0, i, 12, 0.008)
+// コートの微細な凹凸と照明の映り込みは、起動時に一度だけ描く。
+function grain(c, amount) {
+  const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height)
+  const data = pixels.data
+  for (let i = 0; i < data.length; i += 4) {
+    const value = (Math.random() - 0.5) * amount
+    data[i] += value
+    data[i + 1] += value
+    data[i + 2] += value
   }
-}
-function strip(ctx, x, y, w, h, color) {
-  ctx.shadowBlur = 24
-  ctx.shadowColor = color
-  ctx.fillStyle = color
-  ctx.fillRect(x, y, w, h)
-  ctx.shadowBlur = 0
-}
-// コート外周の光帯。台と選手の近くは光量を落とす。
-function track(c, radius, width, color, segments = []) {
-  c.save()
-  c.strokeStyle = color
-  c.lineWidth = width
-  c.setLineDash(segments)
-  c.beginPath()
-  c.arc(6, 4.5, radius, 0, 2 * Math.PI)
-  c.stroke()
-  c.restore()
+  c.putImageData(pixels, 0, 0)
 }
 surface(12, 12, 0, 0, 1.5, (c) => {
-  c.fillStyle = '#050918'
+  c.fillStyle = '#050b16'
   c.fillRect(0, 0, 12, 12)
-  glow(c, 6, 4.5, 6, '#204974')
-  track(c, 3.89, 0.23, '#020817aa')
-  track(c, 3.76, 0.012, '#8fb5ed4f')
-  track(c, 4.05, 0.014, '#739eef6b')
-  track(c, 3.82, 0.03, '#87cbff73', [0.011, 0.06])
-  c.shadowBlur = 14
-  c.shadowColor = '#00cfff'
-  track(c, 3.93, 0.027, '#73edff', [1.76, 0.1, 0.12, 0.078])
-  c.shadowBlur = 0
-  grid(c)
-  for (const s of [-1, 1]) {
-    const x = 6 + s * 3.1
+  glow(c, 6, 4.5, 6.1, '#274462')
+  for (const side of [-1, 1]) {
     c.save()
-    c.translate(x, 0.05)
-    c.scale(0.5, 1)
-    glow(c, 0, 0, 3.65, '#0869ffe0')
-    glow(c, -s * 0.4, 0, 2.2, '#2edcffe6')
-    c.restore()
-    for (const z of [2.25, 4.5, 6.75]) {
-      glow(c, 6 + s * 4.38, z, 1.25, '#2653f27a')
-      strip(c, 6 + s * 4.22, z, s * 0.27, 0.018, '#86f8ff')
+    c.translate(6 + side * 3.25, 0)
+    c.scale(0.36, 1)
+    glow(c, 0, 0, 5.8, '#4788c588')
+    for (let i = -2; i <= 2; i++) {
+      c.save()
+      c.translate(i * 0.95, 0)
+      c.scale(0.11, 1)
+      glow(c, 0, 0, 3.8, '#b5e5ff4a')
+      c.restore()
     }
-    for (const z of [2.36, 6.64])
-      glow(c, 6 + s * 1.3, z, 0.42, '#020717e8')
+    c.restore()
   }
+  c.strokeStyle = '#a1ceff50'
+  c.lineWidth = 0.015
+  c.strokeRect(1.72, 0.16, 8.56, 9.35)
   c.save()
   c.translate(6, 4.5)
-  c.scale(1, 1.5)
-  glow(c, 0, 0, 2.8, '#000715')
+  c.scale(1, 1.55)
+  glow(c, 0, 0, 2.7, '#00040bf5')
   c.restore()
+  for (const side of [-1, 1]) {
+    for (const z of [2.36, 6.64]) glow(c, 6 + side * 1.3, z, 0.5, '#00040bf0')
+    c.save()
+    c.translate(6 + side * 3.35, 4.5)
+    c.rotate(-side * Math.PI / 2)
+    c.transform(1, 0, -0.18, 1, 0, 0)
+    c.font = '900 50px Arial'
+    c.scale(0.009, 0.009)
+    c.textAlign = 'center'
+    c.fillStyle = '#c0e1ff42'
+    c.fillText('RALLY', 0, 17)
+    c.restore()
+  }
+  grain(c, 12)
 }).rotation.x = -Math.PI / 2
-function wall(c) {
-  c.fillStyle = '#060b1b'
-  c.fillRect(0, 0, 12, 12)
-  glow(c, 6, 12, 4.8, '#142746')
-  grid(c)
-  // 遠い客席を三段の暗い帯にし、間接照明の点を間引いて置く。
-  for (let row = 0; row < 3; row++) {
-    const y = 10.09 + row * 0.47
-    const band = c.createLinearGradient(0, y, 0, y + 0.45)
-    band.addColorStop(0, '#030718ad')
-    band.addColorStop(1, '#23337694')
-    c.fillStyle = band
-    c.fillRect(0, y, 12, 0.45)
-    for (let i = 0; i < 185; i++) {
-      const x = i * 0.065
-      if (Math.abs(x - 6) < 1.49 + (11.56 - y) * 0.38) continue
-      for (let j = 0; j < 4; j++) {
-        const a = Math.sin(i * 127.1 + j * 293.5 + row * 17.1)
-        if (a < -0.12) continue
-        c.fillStyle = a > 0.997 ? '#acfafa' : a > 0.85 ? '#478ced8a' : '#4682ee38'
-        c.fillRect(x, y + 0.08 + j * 0.082, 0.022, 0.029)
-      }
-    }
-    c.fillStyle = '#34598a'
-    c.fillRect(0, y + 0.444, 12, 0.008)
-  }
-  for (const s of [-1, 1]) {
-    c.save()
-    c.translate(6, 11.56)
-    c.scale(s, 1)
-    glow(c, 3.15, -1.8, 2.35, '#155aff9c')
-    c.save()
-    c.transform(1, 0, -0.38, 1, 0, 0)
-    for (const x of [1.48, 3.58]) {
-      c.fillStyle = '#071228'
-      c.fillRect(x - 0.075, -5, 0.15, 5)
-      strip(c, x, -4, 0.026, 3.96, '#4b85fe')
-      strip(c, x - 0.052, -0.93, 0.016, 0.89, '#46ebed')
-    }
-    c.restore()
-    strip(c, 1.5, -0.04, 2.09, 0.025, '#49dffa')
-    for (let i = 0; i < 6; i++) {
-      const x = 2.54 + i * 0.218
-      strip(c, x, -1.88, 0.165, 0.055, '#d2faff')
-      c.fillStyle = '#7deafb'
-      c.fillRect(x, -1.78, 0.165, 0.026)
-      glow(c, x + 0.08, -1.85, 0.56, '#2587ff62')
-    }
-    c.restore()
-  }
-  c.fillStyle = '#080f23'
-  c.fillRect(0, 11.57, 12, 0.43)
-  strip(c, 0, 11.97, 12, 0.023, '#2778da')
-  for (const s of [-1, 1]) {
-    glow(c, 6 + s * 3, 11.98, 1.8, '#0c99ff88')
-    strip(c, 6 + s * 1.9, 11.947, s * 2.3, 0.033, '#73efff')
-  }
-}
-const backWall = surface(12, 12, 0, 6, -4.5, wall)
+
+const stands = new T.TextureLoader().load('/grandstand.jpg')
+stands.colorSpace = T.SRGBColorSpace
+const backWall = new T.Mesh(new T.PlaneGeometry(17, 3.1), new T.MeshBasicMaterial({ map: stands }))
+backWall.position.set(0, 1.55, -4.5)
+scene.add(backWall)
 for (const s of [-1, 1]) {
   const sideWall = backWall.clone()
-  sideWall.position.set(s * 4.5, 6, 1.5)
-  sideWall.rotation.y = (-s * Math.PI) / 2
+  sideWall.material = backWall.material.clone()
+  sideWall.material.color.set(0x7188a4)
+  // 客席はコートの端から外側へせり上がる。
+  sideWall.scale.set(12 / 17, 5 / 3.1, 1)
+  sideWall.position.set(s * 6.5, 1.5, 1.5)
+  sideWall.rotation.set(-Math.atan2(4, 3), -s * Math.PI / 2, 0, 'YXZ')
   scene.add(sideWall)
   for (const z of [-1, 1]) {
     box(0.105, 0.89, 0.135, 0x1d3547, s * 1.3, 0.49, z * 2.14)
-    box(0.108, 0.025, 0.14, 0x72ecdf, s * 1.3, 0.15, z * 2.14)
+    box(0.108, 0.025, 0.14, 0xafc3d0, s * 1.3, 0.15, z * 2.14)
     box(0.2, 0.08, 0.23, ink, s * 1.3, 0.04, z * 2.14)
     box(0.065, 0.62, 0.08, 0x172e40, s * 1.083, 0.665, z * 2.14).rotation.z = s * 0.79
   }
   box(0.075, 0.072, 4.26, ink, s * 1.3, 0.43, 0)
 }
 box(3.2, 0.135, 5, 0x0b202f, 0, 0.91, 0)
-box(3.21, 0.015, 5.01, 0x5cefd4, 0, 0.962, 0)
-box(3.2, 0.045, 5, 0x087892, 0, 0.997, 0)
+box(3.21, 0.015, 5.01, 0xb4cbe0, 0, 0.962, 0)
+box(3.2, 0.045, 5, 0x143974, 0, 0.997, 0)
 surface(3.2, 5, 0, 1.021, 0, (c) => {
   const g = c.createLinearGradient(0, 0, 0, 5)
-  g.addColorStop(0, '#139ea7')
-  g.addColorStop(0.48, '#075c81')
-  g.addColorStop(0.5, '#05374f')
-  g.addColorStop(0.58, '#055075')
-  g.addColorStop(1, '#097f9c')
+  g.addColorStop(0, '#3478bc')
+  g.addColorStop(0.48, '#164e94')
+  g.addColorStop(0.5, '#092553')
+  g.addColorStop(0.58, '#103c7a')
+  g.addColorStop(1, '#1e5798')
   c.fillStyle = g
   c.fillRect(0, 0, 3.2, 5)
-  glow(c, 1.3, 4.5, 2, '#2fced63d')
+  glow(c, 1.3, 4.5, 2, '#92d8ff30')
+  glow(c, 0.15, 0.15, 2.1, '#caeaff44')
+  glow(c, 3.05, 0.15, 2.1, '#caeaff44')
+  grain(c, 10)
 }).rotation.x = -Math.PI / 2
 for (const s of [-1, 1]) {
   box(0.029, 0.004, 5, white, 1.576 * s, 1.022, 0)
   box(3.18, 0.004, 0.03, white, 0, 1.022, 2.476 * s)
   box(0.063, 0.47, 0.085, ink, 1.73 * s, 1.16, 0)
-  box(0.074, 0.025, 0.09, 0x72ecdf, 1.73 * s, 1.31, 0)
+  box(0.074, 0.025, 0.09, 0xafc3d0, 1.73 * s, 1.31, 0)
   box(0.185, 0.06, 0.085, ink, 1.64 * s, 0.96, 0)
 }
 box(0.012, 0.004, 5, white, 0, 1.022, 0)
 // ネットの縦糸と横糸を1枚にまとめる。
 const net = surface(3.46, 0.34, 0, 1.195, 0, (c) => {
-  c.fillStyle = '#03152699'
+  c.fillStyle = '#02081270'
   c.fillRect(0, 0, 3.46, 0.34)
   c.fillStyle = '#020a12'
   for (let i = 0; i < 77; i++) c.fillRect(i * 0.045, 0, 0.007, 0.34)
@@ -268,12 +215,11 @@ const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
 const ball = oval(0.093, 0.093, 0.093, 0xff8d06, 0, 1.6, -2.35)
-ball.material.emissive.setHex(0xff7300)
+ball.material.emissive.setHex(0xe54c00)
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 court.add(ball, shadow)
 function resize() {
   const split = mode === 'duel'
-  if (mode === 'menu') title.resize(innerWidth, innerHeight)
   camera.aspect = innerWidth / innerHeight / (split ? 2 : 1)
   // 奥に飛ぶ球が画面中央へ戻って見えないよう、遠くから狭い画角で撮る。
   camera.position.set(0, 10.5, 20)
@@ -795,7 +741,7 @@ let previousFrame = performance.now()
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
-  if (mode === 'menu') return title.draw(renderer, now)
+  if (mode === 'menu') return
   if (mode === 'duel') return drawDuel(now, dt)
   const elapsed = Math.max(0, now - since)
   if (phase === 'point') {
