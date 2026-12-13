@@ -6,12 +6,13 @@ const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
+export const turnLeadMs = 130
 
 // 通常の横振りは裏の方が体の近くまで引きつけられる。持ち替え時は面の端でも拾う。
 export function withinReach(shot, z, switchedFace, scoopFar) {
   if (shot.brush >= scoopThreshold) return z <= scoopFar
   const far = shot.face === 'front' ? 3.05 + paddleRadius : 3.7 + paddleRadius / 2
-  const extra = shot.face === switchedFace ? paddleRadius + radius : 0
+  const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : 0
   return z <= Math.min(far + extra, scoopFar)
 }
 
@@ -147,20 +148,23 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const cutTime = 0.83 + 0.09 * brush + 0.08 * lift - 0.04 * aim
   // 早い打点は振り方向へ速く、遅い打点は正面寄りに。カットは従来の滞空時間を保つ。
   const speed = driveSpeed * (1 + 0.06 * timing) * (1 - cut) + (z + cutDepth) / cutTime * cut
-  const net = z / speed
+  const netTime = z / speed
   const targetDepth = driveDepth * (1 - cut) + cutDepth * cut
   const time = (z + targetDepth) / speed
   // 台より低い位置からは、持ち上げる高さの分だけ初速に余裕を持たせる。
   const launchLimit = 6.95 + (0.65 + Math.max(0, tableY - y) * 3) * cut
   const launch = Math.min(launchLimit, (tableY - y) / time + gravity * time / 2)
-  const clearance = (netY + 0.055 - y) / net + gravity * net / 2
+  const clearance = (netY + 0.055 - y) / netTime + gravity * netTime / 2
   // 大きく伏せたときだけ徐々に補助を外す。
   const closed = Math.max(0, -shot.lift - 0.5)
   const vy = Math.max(launch, clearance) - 9 * closed * closed
   const height = (t) => y + vy * t - gravity * t * t / 2
   const down = Math.sqrt(vy * vy + 2 * gravity * (y - tableY))
   const land = (vy + down) / gravity
-  const depth = speed * land - z
+  // 奥に出る球だけ前進速度を抑える。高さと横回転は打ったときのまま。
+  const forwardSpeed = Math.min(speed, (z + 2.48) / land)
+  const net = z / forwardSpeed
+  const depth = forwardSpeed * land - z
 
   // 狙うコースは面を基準にする。打点の左右や滞空時間で狙いがずれすぎないようにする。
   const sweep = direction * (0.38 + 0.38 * power + 0.24 * timing * (1 - cut)) * (0.85 - 0.5 * aim) * (1 - brush)
@@ -189,7 +193,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const result = netHit ? 'ネット' : inside ? 'イン' : onTable ? '自陣に落下' : 'アウト'
   const impact = netHit ? net : land
   // 一度弾んだ球をCPUが迎える。浅い球は前に出て取る。
-  const reboundSpeed = speed * (1 - 0.36 * brush)
+  const reboundSpeed = forwardSpeed * (1 - 0.36 * brush)
   const reboundY = down * (0.78 - 0.16 * brush - 0.08 * lift)
   const reboundX = 0.65 * (landingX - x + curve) / land + spin * 0.85
   // 横に切れる球は、コートの外へ飛び出す前にCPUが迎える。
@@ -211,7 +215,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
     const h = bounced
       ? tableY + reboundY * after - gravity * after * after / 2
       : height(t)
-    const forward = bounced ? -depth - reboundSpeed * after : z - speed * t
+    const forward = bounced ? -depth - reboundSpeed * after : z - forwardSpeed * t
     const lateral = bounced ? landingX + reboundX * after : horizontal(t)
     const above = Math.abs(forward) <= 2.5 && Math.abs(lateral) <= 1.6
     return {

@@ -159,6 +159,7 @@ export function detector(onToss) {
     const backhand = face === 'back' && acceleration.x > 0
     const base = backhand ? 4 : 5
     const threshold = Math.max(base, noiseFloor)
+    const lightThreshold = Math.max(base * 0.78, noiseFloor)
     const plane = Math.hypot(a.x, a.y)
     const toward = cross * acceleration.x
     // 真横では端末の奥行きがゲーム内の左右になる。回転中から端末面内の静けさを数える。
@@ -187,7 +188,7 @@ export function detector(onToss) {
         peak = 0
       else peakNormal.copy(normal)
     }
-    if (turning && !peak && !(opening && toward >= threshold && Math.abs(a.x) >= threshold)) return
+    if (turning && !peak && !(opening && toward >= lightThreshold && Math.abs(a.x) >= lightThreshold)) return
     const twist = measureTurn(time)
     // 構え直しの一瞬の揺れを除き、画面座標の上向き加速を測る。
     const interval = Math.min(time - previousTime, 32)
@@ -294,7 +295,7 @@ export function detector(onToss) {
     // 画面に沿った動きがあれば、前へ押しながらの横振りもその場で拾う。
     // 引きを止めた反動を除き、正方向の軽い横振りも次の測定まで続いたら拾う。
     if (toward <= -quiet) lastPullAt = time
-    const lightDrive = time - lastPullAt >= pullWindow && toward >= Math.max(base * 0.85, noiseFloor)
+    const lightDrive = time - lastPullAt >= pullWindow && toward >= lightThreshold
     if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
       confirmSwing = turning || speed < threshold
       peakTwist = twist

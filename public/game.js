@@ -4,7 +4,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  flight, gameOver, paddleRadius, playerServes, racketPitch, serve, toss, withinReach,
+  flight, gameOver, paddleRadius, playerServes, racketPitch, serve, toss, turnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -510,7 +510,7 @@ function swing(shot) {
       positionIncoming(now - since)
       // 持ち替えて振り始めたら、球を止めずに自陣のバウンドまで引く。
       const contact = since + bounceTime() * 1000
-      if (!bounced && face === switchedFace && contact - now <= 100) {
+      if (!bounced && face === switchedFace && contact - now <= turnLeadMs) {
         earlyReturn = { shot, rotation: wrist.clone(), start: now, contact }
         home.hitAt = -Infinity
         return

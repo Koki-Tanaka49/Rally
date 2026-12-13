@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss } from './public/physics.js'
+import { bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -273,14 +273,17 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
   }
 })
 
-test('サイドアウト、オーバー、ネット、自陣バウンドを区別する', () => {
+test('奥へのオーバーだけ防ぎ、サイドアウト、ネット、自陣バウンドは残す', () => {
   const play = (params) => flight(center, 0, { ...shot, ...params })
   const wide = play({ sideTilt: 0.9 })
   assert.equal(wide.result, 'アウト')
   assert.ok(wide.at(wide.impact).x > 1.6)
   const long = play({ power: 1, lift: 0.7, aim: 0.8 })
-  assert.equal(long.result, 'アウト')
-  assert.ok(long.at(long.impact).z < -2.5)
+  assert.equal(long.result, 'イン')
+  const end = long.at(long.impact)
+  assert.ok(end.z >= -2.5 && end.z < -2.4)
+  assert.ok(long.at(long.impact + 0.01).y > end.y)
+  assert.ok(Math.abs(long.at(long.impact - 0.001).z - end.z) < 0.01)
   const net = flight({ x: 0, y: 1.12, z: 1.2 }, 0, { ...shot, lift: -0.9 })
   assert.equal(net.result, 'ネット')
   assert.ok(net.at(net.impact + 0.1).z > 0)
@@ -411,5 +414,14 @@ test('表も裏もバウンド直後と遅い打点で、普通の振りと軽�
       assert.equal(p.result, 'イン')
       if (power === 0.25) assert.equal(p.spin, 0)
     }
+  }
+})
+
+test('少し遅い横振りは持ち替えた面だけ届き、上振りの限界は越えない', () => {
+  for (const [face, z] of [['front', 3.95], ['back', 4.45]]) {
+    const stroke = { face, brush: 0 }
+    assert.equal(withinReach(stroke, z, face, 4.8), true)
+    assert.equal(withinReach(stroke, z, undefined, 4.8), false)
+    assert.equal(withinReach(stroke, z, face, z - 0.01), false)
   }
 })

@@ -149,3 +149,16 @@ test('サーブ交代、デュース、2点差で決着、リスタートまで�
   assert.equal(game.server, 0)
   assert.equal(game.phase, 'idle')
 })
+
+test('持ち替え直後は両面とも120ms早く振れるが、140ms前は早すぎる', () => {
+  for (const shot of [front, back]) for (const lead of [120, 140]) {
+    const game = new Duel()
+    start(game)
+    const at = game.since + game.path.impact * 1000
+    game.turn(1, shot.face)
+    game.swing(1, shot, at - lead)
+    assert.equal(game.source, 0)
+    game.advance(at + 5)
+    assert.equal(game.source, lead === 120 ? 1 : 0)
+  }
+})

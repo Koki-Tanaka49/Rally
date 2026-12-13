@@ -889,3 +889,36 @@ test('裏で軽く引いた後も、続く軽い右振りを拾い、短い減�
   assert.deepEqual(replay([7]), [-1])
   assert.deepEqual(replay([5, 5, 5]), [-1])
 })
+
+test('面を返した直後、正方向に続く軽い振りだけを拾う', () => {
+  for (const [angle, face, peak] of [[0, 'back', 3.2], [180, 'front', 4]]) {
+    for (const sustained of [false, true]) {
+      const d = ready()
+      d.orient(upright(350 + 180 - angle))
+      d.orient(upright(350 + 90))
+      d.orient(upright(350 + angle))
+      const hits = [peak, sustained ? peak + 0.1 : 0, 0, 0]
+        .map((x, i) => d.sample({ ...idle, x }, 100 + i * 16)).filter(Boolean)
+      assert.equal(hits.length, sustained ? 1 : 0)
+      if (sustained) {
+        assert.equal(hits[0].face, face)
+        assert.equal(hits[0].direction, angle ? -1 : 1)
+      }
+    }
+  }
+})
+
+test('面が開ききる手前に始めた軽い横振りも、一度だけ新しい面で打つ', () => {
+  for (const [start, face, x] of [[350, 'front', 7], [170, 'back', 5.6]]) {
+    const d = ready()
+    d.orient(upright(start))
+    d.orient(upright(start + 90))
+    d.orient(upright(start + 125))
+    assert.equal(d.sample({ ...idle, x }, 100), undefined)
+    d.orient(upright(start + 180))
+    const hits = [x * 0.57, 0, 0].map((v, i) => d.sample({ ...idle, x: v }, 116 + i * 16)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].face, face)
+    assert.equal(hits[0].direction, face === 'front' ? -1 : 1)
+  }
+})
