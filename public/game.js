@@ -342,9 +342,13 @@ function trackBall(now, dt, state, age) {
 function frameCourt(side, age, serving) {
   const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age)) ** 2
   const x = side * pan
-  camera.position.set(1.12 * x + 1.48 * closeUp, 5.42 - 2.87 * closeUp, 14.8 - 2.35 * closeUp)
-  camera.lookAt(0.11 * x, 0.82 + 0.81 * closeUp + (serving ? 0.57 : 1.36) * rise, 0)
-  camera.fov = Math.max(21.6 + 4.4 * closeUp, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
+  // レシーブでは構えから少し引き、トス頂点を画角に収めて視線の上下動を抑える。
+  const zoom = serving ? closeUp : 0.62 * closeUp
+  const aim = serving ? 0.81 * zoom + 0.57 * rise : 1.03 * zoom + 0.68 * rise
+  const field = serving ? 4.4 * zoom : 6 * zoom + 1.8 * rise
+  camera.position.set(1.12 * x + 1.48 * zoom, 5.42 - 2.87 * zoom, 14.8 - 2.35 * zoom)
+  camera.lookAt(0.11 * x, 0.82 + aim, 0)
+  camera.fov = Math.max(21.6 + field, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
   camera.updateProjectionMatrix()
   renderer.render(scene, camera)
 }
@@ -913,7 +917,8 @@ function frame(now) {
     incoming(now, elapsed)
   }
   const mine = playerServes(score, losses)
-  const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(elapsed / 1000, mine) : undefined
+  // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
+  const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
   let targetX = path ? from : to
   if (phase === 'in')
     targetX = bounced ? ball.position.x : cpuServe ? to : T.MathUtils.lerp(from, to, bounceAt)
