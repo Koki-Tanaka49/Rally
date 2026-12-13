@@ -238,8 +238,8 @@ export function detector(onToss) {
     const fall = falling && previousY < 0 && time > previousTime && time - previousTime <= 40
       ? -Math.min(previousY, y) : 0
     const vertical = rise - fall
-    const descending = falling && y <= -3 && -y > speed
-    const confirmedDown = descending && previousY <= -3 && fall > 0
+    const descending = falling && y <= -quiet && -y > speed
+    const confirmedDown = descending && previousY <= -quiet && fall > 0 && Math.abs(acceleration.z) <= fall * 1.2
     const pullingBack = Math.min(toward, previousToward) < -quiet
     const lateralPeak = Math.max(0, toward, previousToward)
     previousToward = toward
@@ -267,6 +267,11 @@ export function detector(onToss) {
         } else still = 0
         if (!pull) return
       }
+    }
+    // 横に軽く引いた直後の振り下ろしは、未送信の引きより優先する。
+    if (pull && peak > 0 && peak < fullPower / 2 && confirmedDown && fall >= 6) {
+      peak = 0
+      pull = undefined
     }
     if (peak > 0 || pull) {
       let along = direction * acceleration.x
@@ -332,7 +337,7 @@ export function detector(onToss) {
       return hit
     }
     if (descending) {
-      if (!confirmedDown || Math.abs(acceleration.z) > fall * 1.2) return
+      if (!confirmedDown) return
       if (fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
       last = time
       return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, normal, twist)

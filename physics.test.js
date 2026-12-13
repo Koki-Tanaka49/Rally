@@ -254,7 +254,7 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
   for (const side of [-1, 1]) {
     const x = 1.4 * side
     const play = tilt => flight({ ...center, x }, x / 0.6, { ...shot, direction: side, sideTilt: tilt * side })
-    const inside = play(0.3), outside = play(0.9)
+    const inside = play(0.3), outside = play(0.99)
     assert.equal(inside.result, 'イン')
     const landing = inside.at(inside.impact).x * side
     assert.ok(landing > 1.3 && landing < 1.45)
@@ -278,7 +278,13 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
       const position = safe.at(safe.impact).x * side
       assert.ok(position < previous)
       previous = position
-      assert.equal(outward(0.9).result, 'アウト')
+      assert.equal(outward(0.9).result, 'イン')
+      assert.equal(outward(0.99).result, 'アウト')
+      for (const aimSide of [-1, 1]) {
+        const p = flight(origin, vx, { ...shot, direction: aimSide, sideTilt: aimSide * 0.9, twist: aimSide })
+        assert.equal(p.result, 'イン')
+        assert.ok(aimSide * p.at(p.impact).x > 1.3)
+      }
     }
   }
 })
@@ -517,5 +523,15 @@ test('小さなひねりでもカットは高く曲がり、着台後に相手�
     assert.ok(cpuReceive(cpuLevels.normal, 0, p).reachable)
     const receive = p.at(p.receiveAt)
     assert.ok(Math.abs(receive.x) < 3.5 && receive.y > 0.7)
+  }
+})
+
+test('斜めのカットでも後ろの球を拾え、落下による受付上限は越えない', () => {
+  for (const face of ['front', 'back']) {
+    const cut = { face, brush: -0.6 }
+    assert.equal(withinReach(cut, 4.8, null, 4.8), true)
+    assert.equal(withinReach(cut, 4.8, null, 4.8, 5.088), true)
+    assert.equal(withinReach(cut, 4.8, null, 4.3, 4.528), false)
+    assert.equal(withinReach({ face, brush: 0 }, 4.8, null, 4.8), false)
   }
 })

@@ -11,13 +11,19 @@ export const scoopLimit = 4.8
 export const cutLimit = 5.3
 export const cutFloor = 0.5
 
+// 斜め下に切った段階で、真下のカットに近い範囲まで拾える。
+export function cutReach(brush) {
+  const slice = Math.max(0, -brush)
+  return slice * (2 - slice)
+}
+
 // 通常の横振りは裏の方が体の近くまで引きつけられる。持ち替え時は面の端でも拾う。
 export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit) {
   if (shot.brush >= scoopThreshold) return z <= scoopFar
   const far = shot.face === 'front' ? 3.05 + paddleRadius : 3.7 + paddleRadius / 2
   const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : 0
   const reach = Math.min(far + extra, scoopFar)
-  return z <= reach + Math.max(0, -shot.brush) * (cutFar - reach)
+  return z <= reach + cutReach(shot.brush) * (cutFar - reach)
 }
 
 // CPUが反応するまでの秒数、横移動速度、返球が手元に届く秒数、狙う幅、サーブの最低出力。
@@ -184,10 +190,10 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   // 高く浮いたカットでも、横にこすった分は曲げる。
   const spin = twist * (low * fast * (1 - vertical) + 0.56 * power * slice)
   const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1 + spin * 2.2
-  // 端から同じ側を狙うときだけ幅を狭める。強い面の傾きは補正後に加える。
-  const edge = Math.max(0, Math.min(2.1, x * Math.sign(rawX)) - 0.9)
+  // 左右どちらを狙っても、端の打点ほど外れにくくする。極端な傾きは残す。
+  const edge = Math.max(0, Math.min(2.1, Math.abs(x)) - 0.9)
   const width = 1.54 - 0.05 * edge
-  const wide = Math.max(0, Math.abs(sideTilt) - 0.76)
+  const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + 0.07 * edge))
   const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
   // カットは弱い振りでも手首で横にこすれる。着地点を保ち、空中の弧と着台時の進行方向に反映する。
   // 小さなひねりには敏感に、強くひねるほど増加を緩やかにする。

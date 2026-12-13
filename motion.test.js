@@ -1121,3 +1121,20 @@ test('面を大きく開いても打球面の横向きの変化はカットに�
   d.sample(down, 116)
   assert.ok(d.sample(down, 132).twist > 0.75)
 })
+
+test('短いカットと軽い引き直後のカットを表裏とも一度だけ拾う', () => {
+  for (const alpha of [170, 350]) {
+    for (const wave of [
+      [[0, -2.5], [0, -9], [0, -2.5]],
+      [[-5.5, 0], [0, -6], [0, -9]],
+    ]) {
+      const d = ready()
+      d.orient(upright(alpha))
+      const hits = [...wave, [0, 0], [0, 7], [0, 8]]
+        .map(([x, y], i) => d.sample({ x, y, z: 0 }, 100 + 16 * i)).filter(Boolean)
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].brush, -1)
+      assert.equal(hits[0].direction, alpha === 170 ? -1 : 1)
+    }
+  }
+})

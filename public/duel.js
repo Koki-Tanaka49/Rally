@@ -1,4 +1,4 @@
-import { cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, turnLeadMs, withinReach } from './physics.js'
+import { cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, turnLeadMs, withinReach } from './physics.js'
 
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
 export class Duel {
@@ -70,7 +70,7 @@ export class Duel {
   }
 
   canReach(slot, shot) {
-    const minY = 0.7 + Math.max(0, -shot.brush) * (cutFloor - 0.7)
+    const minY = 0.7 + cutReach(shot.brush) * (cutFloor - 0.7)
     return this.ball.y >= minY && withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit)
   }
 
