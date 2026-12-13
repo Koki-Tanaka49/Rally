@@ -26,7 +26,7 @@ export function detector(onToss) {
   let liftSamples = 0, lastLift = -Infinity
   let quietSince, still = 0, braking = 0, impulse = 0
   let peakTwist = 0, peakRise = 0
-  let previousY = 0, previousTime = -Infinity
+  let lastUp = -Infinity, previousY = 0, previousTime = -Infinity
   function measureTurn(time) {
     if (turning || settling) return 0
     const x = rubberSign(face) * normal.x
@@ -93,15 +93,15 @@ export function detector(onToss) {
       settling = false
     return { stance: face, pose: relative.toArray() }
   }
-  function shot(time, hitFace, direction, strength, push, tilt, twist, brush) {
+  function shot(time, hitFace, direction, strength, push, tilt, twist, brush, chop = false) {
     sentFace = hitFace
     sentAt = time
-    sentLift = brush === 1 && tilt.y >= screenUp
+    sentLift = !chop && brush === 1 && tilt.y >= screenUp
     still = braking = impulse = turnQuiet = turnBrake = 0
     const sign = rubberSign(hitFace)
     return {
       power: Math.min(1, strength / fullPower), face: hitFace, direction,
-      aim: push / Math.hypot(strength, push), twist, brush,
+      aim: push / Math.hypot(strength, push), twist, brush, ...(chop && { chop }),
       sideTilt: sign * tilt.x, lift: sign * tilt.y,
     }
   }
@@ -196,7 +196,13 @@ export function detector(onToss) {
     const interval = Math.min(time - previousTime, 32)
     const rising = time > previousTime && time - previousTime <= 40 && previousY >= 5 && y >= 5
     const rise = rising ? Math.max(previousY, y) : 0
-    previousY = y
+    // 持ち上げを止める反動は除き、前に押しながらでも鉛直が主ならカットを優先。
+    if (y >= 5) lastUp = time
+    const descending = !turning && time - lastUp >= pullWindow &&
+      time - lastLift >= pullWindow && y <= -4 && -y > Math.hypot(acceleration.x, acceleration.z)
+    const fall = descending && previousY <= -4 && time > previousTime && time - previousTime <= 40
+      ? -Math.min(previousY, y) : 0
+    previousY = y < 0 && !descending ? 0 : y
     previousTime = time
     if (sentFace && !peak) {
       const sameFace = !pull && face === sentFace
@@ -207,7 +213,7 @@ export function detector(onToss) {
       impulse = braking ? impulse + toward * interval : 0
       // 加速から減速への移り目も一瞬静かになる。同じ面で制動と区別しにくい
       // 動きだけは静けさが続いたか確認し、持ち替えや再加速はすぐ拾う。
-      const separate = !sameFace || rise >= 7 || (braking >= 2 ? toward <= -threshold : drive)
+      const separate = !sameFace || rise >= 7 || descending || (braking >= 2 ? toward <= -threshold : drive)
       const rested = still >= 2 && time - (separate ? last : quietSince) >= pullWindow
       // トスの制動中は横揺れを無視し、上下の加速が収まれば静止を挟まず横振りを通す。
       const afterLift = sentLift && time - sentAt >= pullWindow && speed >= threshold && Math.abs(y) < quiet
@@ -286,6 +292,11 @@ export function detector(onToss) {
       const hit = shot(time, strikeFace, direction, peak, forward, peakNormal, peakTwist, brush)
       peak = 0
       return hit
+    }
+    if (descending) {
+      if (fall < 6) return
+      last = time
+      return shot(time, face, cross, fall, -acceleration.z, normal, twist, 1, true)
     }
     // ほぼ縦にすくう時は、わずかな横揺れで面を取り違えない。
     if (rise >= 7 && speed < threshold && Math.abs(normal.z) >= 0.2) {

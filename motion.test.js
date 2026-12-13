@@ -943,3 +943,38 @@ test('裏の小さな横揺れは除き、前に押す従来の軽打は拾う',
     assert.equal(hits.filter(Boolean).length, count)
   }
 })
+
+test('軽く引き上げて真下に振り、止めても表裏それぞれカット一回だけ', () => {
+  for (const alpha of [0, 180]) for (const sign of [-1, 1]) for (const linear of [true, false]) {
+    const d = detector()
+    d.orient(upright(0))
+    const sample = (y, t) => d.sample(linear ? { ...idle, y: sign * y } : null, t,
+      { ...idle, y: sign * (9.81 + y) })
+    for (let i = 0; i < 30; i++) sample(0, i)
+    d.orient(upright(alpha))
+    const hits = [3, 4, 0, -5, -10, -11, 0, 8, 9].map((y, i) => sample(y, 100 + i * 16)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].chop, true)
+    assert.equal(hits[0].brush, 1)
+    assert.equal(hits[0].face, alpha ? 'front' : 'back')
+    assert.equal(hits[0].direction, alpha ? -1 : 1)
+  }
+})
+
+test('単発の下振りや途切れた入力は無視し、斜め下のカットは横振りより優先', () => {
+  const d = ready()
+  for (const t of [100, 200]) assert.equal(d.sample({ ...idle, y: -9 }, t), undefined)
+  d.sample(idle, 216)
+  const wave = { x: -5, y: -8, z: -3 }
+  assert.equal(d.sample(wave, 232), undefined)
+  assert.equal(d.sample(wave, 248).chop, true)
+})
+
+test('すくいの準備でゆっくり下げた場合は上振りだけを送る', () => {
+  const d = ready()
+  const hits = [-5, -5, -5, 5, 10, 12].map((y, i) =>
+    d.sample({ ...idle, y }, 100 + i * 16)).filter(Boolean)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].brush, 1)
+  assert.equal(hits[0].chop, undefined)
+})

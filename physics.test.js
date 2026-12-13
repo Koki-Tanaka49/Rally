@@ -430,3 +430,24 @@ test('少し遅い横振りは持ち替えた面だけ届き、上振りの限�
     assert.equal(withinReach(stroke, z, face, z - 0.01), false)
   }
 })
+
+test('振り下ろしはすくいより低く、強く切るほど着台時に減速し、手首で左右に切れる', () => {
+  const play = (power, twist = 0, chop = true) =>
+    flight(center, 0, { ...shot, brush: 1, chop, power, twist })
+  const strong = play(1)
+  const scoop = play(1, 0, false)
+  const ratio = p => {
+    const z = t => p.at(p.impact + t).z
+    return (z(0) - z(0.05)) / (z(-0.05) - z(0))
+  }
+  assert.ok(strong.at(strong.impact / 2).y < scoop.at(scoop.impact / 2).y)
+  assert.ok(ratio(strong) < ratio(play(0.4)))
+  assert.equal(strong.vx, 0)
+  for (const side of [-1, 1]) {
+    const p = play(1, side)
+    assert.equal(p.result, 'イン')
+    const curve = side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x)
+    assert.ok(curve > 0 && curve < 0.07)
+    assert.ok(side * p.vx > 0)
+  }
+})

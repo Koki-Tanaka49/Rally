@@ -135,7 +135,7 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
 }
 
 export function flight({ x, y, z }, incomingX, shot, timing = 0) {
-  const { direction, power, aim, sideTilt, twist, brush = 0 } = shot
+  const { direction, power, aim, sideTilt, twist, chop, brush = 0 } = shot
   // 打ち始めの面を維持し、打球面は相手側（-Z）として既定の前傾を加える。
   const facing = Math.sqrt(Math.max(0, 1 - shot.lift ** 2 - sideTilt ** 2))
   const lift = shot.lift * Math.cos(racketPitch) + facing * Math.sin(racketPitch)
@@ -145,8 +145,8 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   // すくい上げは、後ろからでも台に届くよう滞空時間から前進速度を決める。
   const cut = Math.min(1, brush / scoopThreshold)
   const cutDepth = 1.05 + 0.65 * power + 0.25 * aim + 0.48 * lift
-  const cutTime = 0.83 + 0.09 * brush + 0.08 * lift - 0.04 * aim
-  // 早い打点は振り方向へ速く、遅い打点は正面寄りに。カットは従来の滞空時間を保つ。
+  const cutTime = (chop ? 0.73 : 0.83 + 0.09 * brush) + 0.08 * lift - 0.04 * aim
+  // 早い打点は振り方向へ速く、遅い打点は正面寄りに。すくい上げは従来の滞空時間を保つ。
   const speed = driveSpeed * (1 + 0.06 * timing) * (1 - cut) + (z + cutDepth) / cutTime * cut
   const netTime = z / speed
   const targetDepth = driveDepth * (1 - cut) + cutDepth * cut
@@ -172,7 +172,8 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const apex = height(Math.max(0, vy) / gravity)
   const fast = Math.max(0, Math.min(1, (Math.min(speed, driveSpeed) - 4.9) / 0.48))
   const low = Math.max(0, Math.min(1, (2.75 - apex) / 0.3))
-  const spin = twist * fast * low * (1 - cut)
+  // カットは下回転が主体。横にこすった分だけ小さく曲げる。
+  const spin = twist * (chop ? 0.24 * power * low : fast * low * (1 - cut))
   const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1 + spin * 2.2
   // 端からさらに外を狙うほど、台内への補正を弱める。逆サイドを狙うときは従来の幅を保つ。
   const edge = Math.max(0, Math.min(1.6, x * Math.sign(rawX)) - 0.9)
@@ -192,7 +193,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const result = netHit ? 'ネット' : inside ? 'イン' : onTable ? '自陣に落下' : 'アウト'
   const impact = netHit ? net : land
   // 一度弾んだ球をCPUが迎える。浅い球は前に出て取る。
-  const reboundSpeed = forwardSpeed * (1 - 0.36 * brush)
+  const reboundSpeed = forwardSpeed * (chop ? 0.83 - 0.32 * power : 1 - 0.36 * brush)
   const reboundY = down * (0.78 - 0.16 * brush - 0.08 * lift)
   const reboundX = 0.65 * (landingX - x + spin) / land + spin * 0.85
   // 横に切れる球は、コートの外へ飛び出す前にCPUが迎える。

@@ -534,7 +534,7 @@ function strike(now, shot, rotation) {
 function animateSwing(rig, shot, now) {
   rig.strikeFace = shot.face
   rig.hitAt = now
-  rig.swingBrush = shot.brush
+  rig.swingBrush = shot.chop ? -1 : shot.brush
 }
 function contactPose(rig, now, shot, rotation, position) {
   animateSwing(rig, shot, now)
@@ -875,12 +875,12 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   const restX = stanceX + T.MathUtils.lerp(0.47, -0.5, backhand)
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
   const forehand = strikeFace === 'front'
-  // 空振りは前上方へ抜き、見送る球の通り道を横切らない。
+  // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
   const sweep = returning ? (forehand ? -0.33 : 0.4) : (forehand ? -0.07 : 0.04)
-  player.position.x = handX + sweep * stroke * (1 - swingBrush)
+  player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
   player.position.y =
     T.MathUtils.lerp(1.22 + 0.06 * ready, swingCenter.y - head.y, reach) +
-    stroke * (0.2 + 0.5 * swingBrush) + pull * 0.52
+    stroke * (swingBrush < 0 ? -0.46 : 0.2 + 0.5 * swingBrush) + pull * 0.52
   player.position.z =
     T.MathUtils.lerp(2.95, swingCenter.z - head.z, reach) - stroke * 0.35
   // 振り抜いて構えに戻る間も柄の下端を台の上に保つ。

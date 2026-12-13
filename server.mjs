@@ -162,6 +162,7 @@ for (const [server, origin] of [
           Number.isFinite(msg.brush) &&
           msg.brush >= 0 &&
           msg.brush <= 1 &&
+          (msg.chop === undefined || (msg.chop === true && msg.brush === 1)) &&
           Number.isFinite(msg.twist) &&
           Math.abs(msg.twist) <= 1 &&
           Number.isFinite(msg.sideTilt) &&
@@ -175,6 +176,7 @@ for (const [server, origin] of [
             aim: msg.aim,
             twist: msg.twist,
             brush: msg.brush,
+            chop: msg.chop,
             sideTilt: msg.sideTilt,
             lift: msg.lift,
           })
