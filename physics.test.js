@@ -441,7 +441,7 @@ test('少し遅い横振りは持ち替えた面だけ届き、上振りの限�
   }
 })
 
-test('振り下ろしはすくいより低く、強く切るほど着台時に減速し、手首で左右に切れる', () => {
+test('振り下ろしはすくいより高く、強く切るほど着台時に減速し、手首で左右に切れる', () => {
   const play = (power, twist = 0, brush = -1) =>
     flight(center, 0, { ...shot, brush, power, twist })
   const strong = play(1)
@@ -450,15 +450,15 @@ test('振り下ろしはすくいより低く、強く切るほど着台時に�
     const z = t => p.at(p.impact + t).z
     return (z(0) - z(0.05)) / (z(-0.05) - z(0))
   }
-  assert.ok(strong.at(strong.impact / 2).y > 2.7)
-  assert.ok(strong.at(strong.impact / 2).y < scoop.at(scoop.impact / 2).y)
+  assert.ok(strong.at(strong.impact / 2).y > 3.15)
+  assert.ok(strong.at(strong.impact / 2).y > scoop.at(scoop.impact / 2).y)
   assert.ok(ratio(strong) < ratio(play(0.4)))
   assert.equal(strong.vx, 0)
   for (const side of [-1, 1]) {
     const p = play(1, side)
     assert.equal(p.result, 'イン')
     const curve = side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x)
-    assert.ok(curve > 0.28 && curve < 0.32)
+    assert.ok(curve > 0.4 && curve < 0.44)
     assert.ok(side * p.vx > 0)
   }
 })
@@ -503,5 +503,19 @@ test('軽いカットもひねりに応じて左右に曲がり、着台後も�
       previous = curve
     }
     assert.ok(previous > 0.16)
+  }
+})
+
+test('小さなひねりでもカットは高く曲がり、着台後に相手の打点まで届く', () => {
+  for (const power of [0.4, 1]) for (const side of [-1, 1]) {
+    const p = flight(center, 0, { ...shot, power, brush: -1, twist: side * 0.16 })
+    const mid = p.at(p.impact / 2)
+    const end = p.at(p.impact)
+    assert.equal(p.result, 'イン')
+    assert.ok(mid.y > 3.15 && mid.y < 3.5)
+    assert.ok(side * (end.x / 2 - mid.x) > 0.085)
+    assert.ok(cpuReceive(cpuLevels.normal, 0, p).reachable)
+    const receive = p.at(p.receiveAt)
+    assert.ok(Math.abs(receive.x) < 3.5 && receive.y > 0.7)
   }
 })

@@ -1091,6 +1091,9 @@ test('画面の上端を右に倒して保てば右、左なら左に曲がる�
       return d.sample(down, 356)
     }
     for (const opening of [0, 30]) {
+      const small = flight({ x: 0, y: 1.56, z: 2.4 }, 0, cut(4, opening))
+      const bend = small.at(small.impact).x / 2 - small.at(small.impact / 2).x
+      assert.ok(side * bend > (opening ? 0.04 : 0.09))
       const light = cut(6, opening)
       assert.ok(side * light.twist > 0.3)
       const hit = cut(12, opening)

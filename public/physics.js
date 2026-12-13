@@ -155,13 +155,13 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const cutTime = 0.83 + 0.09 * up + 0.08 * lift - 0.04 * aim
   const drive = driveSpeed * (1 + 0.06 * timing)
   // 切るほど前進を抑える。後ろで拾う時は台に届く速さを確保する。
-  const sliceSpeed = Math.max(drive * 0.78, (z + cutDepth) / Math.min(0.88, cutTime + 0.055))
+  const sliceSpeed = Math.max(drive * 0.68, (z + cutDepth) / Math.min(1.01, cutTime + 0.18))
   const speed = drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
   const netTime = z / speed
   const targetDepth = driveDepth * (1 - vertical) + cutDepth * vertical
   const time = (z + targetDepth) / speed
   // 台より低い位置からは、持ち上げる高さの分だけ初速に余裕を持たせる。
-  const launchLimit = 6.95 + (0.65 + Math.max(0, tableY - y) * 3) * vertical
+  const launchLimit = 6.95 + (0.65 + Math.max(0, tableY - y) * 3) * vertical + 1.05 * slice
   const launch = Math.min(launchLimit, (tableY - y) / time + gravity * time / 2)
   const clearance = (netY + 0.055 - y) / netTime + gravity * netTime / 2
   // 大きく伏せたときだけ徐々に補助を外す。
@@ -180,7 +180,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   // 低い速球だけ強く曲げる。遠くからすくった球は前進速度が速くても浮き球。
   const apex = height(Math.max(0, vy) / gravity)
   const fast = Math.max(0, Math.min(1, (Math.min(slice > 0 ? drive : speed, driveSpeed) - 4.9) / 0.48))
-  const low = Math.max(0, Math.min(1, (2.75 + 0.55 * slice - apex) / 0.3))
+  const low = Math.max(0, Math.min(1, (2.75 + 1.1 * slice - apex) / 0.3))
   // 高く浮いたカットでも、横にこすった分は曲げる。
   const spin = twist * (low * fast * (1 - vertical) + 0.56 * power * slice)
   const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1 + spin * 2.2
@@ -190,7 +190,8 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const wide = Math.max(0, Math.abs(sideTilt) - 0.76)
   const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
   // カットは弱い振りでも手首で横にこすれる。着地点を保ち、空中の弧と着台時の進行方向に反映する。
-  const curve = spin + twist * slice * (0.36 + 0.28 * power)
+  // 小さなひねりには敏感に、強くひねるほど増加を緩やかにする。
+  const curve = spin + slice * 2.45 * twist / (1 + 1.2 * Math.abs(twist))
   const horizontal = (t) => {
     const u = t / land
     return x + (landingX - x) * u + curve * u * (u - 1)
