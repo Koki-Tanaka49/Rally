@@ -180,10 +180,9 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const wide = Math.max(0, Math.abs(sideTilt) - 0.76)
   const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
   // 横回転で曲がりながら狙った点に着地。バウンド後も同じ方向に切れる。
-  const curve = spin * 0.8
   const horizontal = (t) => {
     const u = t / land
-    return x + (landingX - x) * u + curve * u * (u - 1)
+    return x + (landingX - x) * u + spin * u * (u - 1)
   }
   // 描画間隔にかかわらず、ネット通過時と着地時の位置で判定する。
   const netHit = net <= land && Math.abs(horizontal(net)) <= 1.76 + radius &&
@@ -195,7 +194,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   // 一度弾んだ球をCPUが迎える。浅い球は前に出て取る。
   const reboundSpeed = forwardSpeed * (1 - 0.36 * brush)
   const reboundY = down * (0.78 - 0.16 * brush - 0.08 * lift)
-  const reboundX = 0.65 * (landingX - x + curve) / land + spin * 0.85
+  const reboundX = 0.65 * (landingX - x + spin) / land + spin * 0.85
   // 横に切れる球は、コートの外へ飛び出す前にCPUが迎える。
   const sideTime = (2.2 - Math.sign(reboundX) * landingX) / Math.abs(reboundX)
   const catchAt = land + Math.min(

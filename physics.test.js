@@ -381,8 +381,13 @@ test('同じひねりでも速球だけが大きく曲がり、遅球・浮き�
       const t = p.impact
       const bend = (p.at(t).x / 2 - p.at(t / 2).x) * twist
       assert.equal(p.result, 'イン')
-      if (fast) assert.ok(Math.abs(bend - 0.2) < 0.001)
-      else {
+      if (fast) {
+        assert.ok(Math.abs(bend - 0.25) < 0.001)
+        const half = play(twist / 2)
+        const halfBend = (half.at(t).x / 2 - half.at(t / 2).x) * twist
+        assert.ok(Math.abs(halfBend - 0.125) < 0.001)
+        assert.ok((p.vx - half.vx) * twist > 0)
+      } else {
         assert.ok(Math.abs(bend) < 0.01)
         assert.ok(Math.abs(p.at(t + 0.1).x - base.at(t + 0.1).x) < 0.05)
       }
