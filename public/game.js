@@ -120,7 +120,7 @@ surface(12, 12, 0, 0, 1.5, (c) => {
   grain(c, 12)
 }).rotation.x = -Math.PI / 2
 
-arena(scene)
+const drawCrowd = arena(scene)
 for (const side of [-1, 1]) {
   const halo = surface(6, 3, side * 4.05, 2.36, -5.34, c => {
     for (let i = -2; i <= 2; i++) {
@@ -276,16 +276,37 @@ audio.onpause = audio.onerror = () => music.setAttribute('aria-pressed', 'false'
 const sound = new AudioContext()
 const clipLength = 0.2
 let contacts
-async function loadContacts() {
-  const response = await fetch('/contacts.wav')
+async function loadSound(url) {
+  const response = await fetch(url)
   if (!response.ok) throw new Error('HTTP ' + response.status)
-  const buffer = await sound.decodeAudioData(await response.arrayBuffer())
+  return sound.decodeAudioData(await response.arrayBuffer())
+}
+async function loadContacts() {
+  const buffer = await loadSound('/contacts.wav')
   // 音声出力の周波数に変換する際の丸めで、末尾の無音が1サンプルずれることがある。
   if (Math.abs(buffer.length - Math.round(6 * clipLength * buffer.sampleRate)) > 1)
     throw new Error('打音のデータ長が正しくありません')
   contacts = buffer
 }
 loadContacts().catch(error => console.warn('効果音を読み込めません', error))
+
+let cheerClip, cheerSource
+let cheerAt = -Infinity
+loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
+  .catch(error => console.warn('歓声を読み込めません', error))
+
+function celebrate(now) {
+  cheerAt = now
+  if (!cheerClip || sound.state !== 'running') return
+  cheerSource?.stop()
+  cheerSource = sound.createBufferSource()
+  cheerSource.buffer = cheerClip
+  cheerSource.playbackRate.value = 0.96 + Math.random() * 0.08
+  const gain = sound.createGain()
+  gain.gain.value = 0.72
+  cheerSource.connect(gain).connect(sound.destination)
+  cheerSource.start(sound.currentTime + 0.07)
+}
 
 function contactSound(first) {
   let next = 0
@@ -373,6 +394,9 @@ function readyForServe(now) {
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
 function begin() {
+  cheerAt = -Infinity
+  cheerSource?.stop()
+  cheerSource = undefined
   restart.blur()
   cpuBody.reset()
   for (const rig of players) rig.body.reset()
@@ -393,6 +417,7 @@ function point(now, winner) {
   pointAt = now
   if (winner === 'player') score++
   if (winner === 'cpu') losses++
+  if (winner !== 'let') celebrate(now)
   showScore()
 }
 function throwBall(now) {
@@ -659,7 +684,10 @@ const duel = new Duel({
   },
   miss(slot, shot, now) { animateSwing(players[slot], shot, now) },
   bounce: () => tableHit(),
-  point: showScore,
+  point(winner, now) {
+    if (winner !== null) celebrate(now)
+    showScore()
+  },
   reset() {
     for (const rig of players) {
       rig.hitAt = -Infinity
@@ -689,7 +717,7 @@ function choose(next) {
   $('#misses-label').textContent = split ? '2P' : 'CPU'
   cpuSide.visible = !split
   players[1].side.visible = split
-  home.body.material.opacity = 0.38
+  home.body.setOpacity(0.38)
   court.rotation.y = 0
   renderer.setScissorTest(split)
   shiftHeld = false
@@ -776,6 +804,7 @@ function frame(now) {
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, tracking: phase === 'in' && bounced,
     pull, tossAge: mine ? tossAge : undefined })
+  drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   updateShadow()
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
@@ -888,8 +917,9 @@ function drawDuel(now, dt) {
     renderer.setViewport(slot * half, 0, width, innerHeight)
     renderer.setScissor(slot * half, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
-    players[slot].body.material.opacity = 0.38
-    players[1 - slot].body.material.opacity = 1
+    drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000)
+    players[slot].body.setOpacity(0.38)
+    players[1 - slot].body.setOpacity(1)
     const follow = source !== slot && phase === 'toss' ? Math.sin(Math.PI * age) ** 2 : 0
     camera.lookAt(0, 0.52 + 1.18 * follow, 0)
     renderer.render(scene, camera)

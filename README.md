@@ -127,3 +127,5 @@ BGMの `public/rally.mp3` はこのゲーム用に合成したオリジナル曲
 Freesound の el_boss による[ラバー付きラケット](https://freesound.org/people/el_boss/sounds/628635/)と[台で跳ねる球](https://freesound.org/people/el_boss/sounds/628637/)の録音を使用しています。両方とも [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) です。
 
 `public/contacts.wav` は各高音質プレビューから、ラケット（0.249、1.186、2.268秒付近）と台（0.400、0.741、1.055秒付近）の順に3打ずつ切り出したものです。各打は約3ミリ秒前から0.2秒間で、低域と音量を調整し、余韻をフェードさせています。
+
+得点時の `public/cheer.mp3` は、Freesound の tylermyers1992 による[球場の歓声](https://freesound.org/people/tylermyers1992/sounds/649156/)と Sadiquecat による[拍手](https://freesound.org/people/Sadiquecat/sounds/777709/)の高音質プレビューを切り出し、ミックスしてフェードをかけています。どちらも [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) です。

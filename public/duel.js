@@ -97,7 +97,7 @@ export class Duel {
     this.pending = undefined
     this.pointAt = now
     if (winner !== null) this.score[winner]++
-    this.events.point?.()
+    this.events.point?.(winner, now)
   }
 
   advance(now) {

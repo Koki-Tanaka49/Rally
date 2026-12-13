@@ -1,69 +1,75 @@
 import * as T from './three.module.js'
 import { toss } from './physics.js'
 
-const model = await new T.BufferGeometryLoader().loadAsync('/player.json').catch(error => {
-  document.querySelector('#menu').textContent = '選手を読み込めませんでした。再読み込みしてください。'
-  throw error
-})
-model.computeVertexNormals()
-const joints = model.userData.joints.map(p => new T.Vector3(...p))
+const up = new T.Vector3(0, 1, 0)
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
-
-// 頂点とウェイトは全員で共有し、ユニフォームの配色だけを分ける。
-function uniform(red) {
-  const geometry = new T.BufferGeometry().setIndex(model.index)
-  for (const [key, attr] of Object.entries(model.attributes)) geometry.setAttribute(key, attr)
-  const colors = model.attributes.color.clone()
-  const color = new T.Color()
-  for (let i = 0; i < colors.count; i++) {
-    color.fromBufferAttribute(colors, i)
-    if (red && color.b === 1 && color.r === 0) color.setRGB(1, 0.1, 0.18)
-    color.convertSRGBToLinear()
-    colors.setXYZ(i, color.r, color.g, color.b)
-  }
-  return geometry.setAttribute('color', colors)
-}
-const blueKit = uniform(false), redKit = uniform(true)
+const ballJoint = new T.SphereGeometry(1, 20, 12)
+const panel = new T.BoxGeometry()
+const shell = new T.CylinderGeometry(0.83, 1, 1, 8)
+const chest = new T.CylinderGeometry(1, 0.62, 1, 8)
+const headPivot = new T.Vector3(0, 0.31, 0.064)
 
 export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   const root = new T.Group()
   scene.add(root)
   const sign = near ? -1 : 1
   if (near) root.rotation.y = Math.PI
-  const bones = joints.map(() => new T.Bone())
-  root.add(...bones)
-  const skeleton = new T.Skeleton(bones, joints.map(p => new T.Matrix4().makeTranslation(-p.x, -p.y, -p.z)))
-  const material = new T.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.83, transparent: near, depthWrite: !near, opacity: near ? 0.38 : 1,
+  const paint = (color, metalness, roughness) => new T.MeshStandardMaterial({
+    color, metalness, roughness, transparent: near, depthWrite: !near,
   })
-  function skinned(surface, order) {
-    const mesh = new T.SkinnedMesh(blue ? blueKit : redKit, surface)
-    mesh.bind(skeleton, new T.Matrix4())
-    mesh.frustumCulled = false
-    mesh.renderOrder = order
-    root.add(mesh)
+  const armor = paint(blue ? 0x127aff : 0xff223c, 0.37, 0.27)
+  const carbon = paint(0x192438, 0.48, 0.34)
+  const steel = paint(0x95a8bc, 0.64, 0.26)
+  const glass = paint(0x030914, 0.31, 0.14)
+  const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffdfac, transparent: near, depthWrite: !near })
+  const finishes = [armor, carbon, steel, glass, strip]
+  function setOpacity(value) {
+    for (const finish of finishes) finish.opacity = value
   }
-  if (near) skinned(depth, 10)
-  skinned(material, near ? 11 : 0)
-  const [body, head] = bones
+  setOpacity(near ? 0.38 : 1)
+  function part(parent, geometry, material, x, y, z, w, h, d) {
+    const mesh = new T.Mesh(geometry, material)
+    mesh.position.set(x, y, z)
+    mesh.scale.set(w, h, d)
+    if (near) {
+      const mask = new T.Mesh(geometry, depth)
+      mask.renderOrder = 10
+      mesh.renderOrder = 11
+      mesh.add(mask)
+    }
+    parent.add(mesh)
+    return mesh
+  }
+  const body = new T.Group(), head = new T.Group()
+  root.add(body, head)
+  part(body, shell, carbon, 0, -0.33, 0, 0.14, 0.43, 0.116)
+  part(body, chest, armor, 0, -0.055, 0, 0.28, 0.35, 0.169)
+  part(body, shell, carbon, 0, -0.501, 0, 0.188, 0.134, 0.13)
+  part(body, shell, steel, 0, 0.163, 0.028, 0.072, 0.16, 0.071)
+  part(head, shell, armor, 0, 0.02, 0, 0.143, 0.21, 0.147)
+  part(head, ballJoint, glass, 0, 0.015, 0.058, 0.146, 0.098, 0.128)
+  part(head, panel, strip, 0, 0.023, 0.18, 0.172, 0.022, 0.012)
+  part(head, panel, carbon, 0, 0.005, -0.132, 0.16, 0.067, 0.024)
+  part(head, panel, strip, 0, 0.005, -0.146, 0.102, 0.014, 0.008)
+  for (const side of [-1, 1]) {
+    part(body, panel, carbon, 0, -0.023, side * 0.131, 0.108, 0.23, 0.039)
+    part(body, panel, strip, 0, -0.018, side * 0.154, 0.029, 0.139, 0.009)
+    part(body, panel, steel, side * 0.127, 0.057, -0.146, 0.154, 0.028, 0.023).rotation.z = side * 0.22
+  }
   const delta = new T.Vector3()
-  // 各骨は独立。隣の関節の伸縮を引き継がずに手首と足首を合わせる。
-  function limb(index, end) {
-    const bone = bones[index]
-    const rest = end.clone().sub(joints[index])
-    const length = rest.length()
-    const align = new T.Quaternion().setFromUnitVectors(rest.normalize(), new T.Vector3(0, 1, 0))
-    const inverse = align.clone().invert()
-    const toAxis = new T.Matrix4().makeRotationFromQuaternion(align)
-    const stretch = new T.Matrix4()
-    bone.matrixAutoUpdate = false
+  // リンクだけを伸縮し、両端の関節は一定の径に保つ。
+  function limb(radius, distal) {
+    const pivot = part(root, ballJoint, carbon, 0, 0, 0, radius, radius, radius)
+    const link = new T.Group()
+    root.add(link)
+    part(link, shell, steel, 0, 0, 0, radius * 0.64, 1, radius * 0.64)
+    part(link, shell, distal ? armor : carbon, 0, -0.048, 0, radius, 0.67, radius)
+    part(link, shell, distal ? carbon : armor, 0, -0.3, 0, radius * 1.06, 0.17, radius * 1.06)
     return (a, b) => {
-      delta.subVectors(b, a)
-      stretch.makeScale(1, delta.length() / length, 1)
-      bone.quaternion.setFromUnitVectors(rest, delta.normalize()).multiply(inverse)
-      bone.matrix.makeRotationFromQuaternion(bone.quaternion).multiply(stretch)
-        .multiply(toAxis).setPosition(a)
-      bone.matrixWorldNeedsUpdate = true
+      pivot.position.copy(a)
+      link.position.lerpVectors(a, b, 0.5)
+      link.scale.y = delta.subVectors(b, a).length()
+      link.quaternion.setFromUnitVectors(up, delta.normalize())
     }
   }
   const armLength = 0.92
@@ -100,10 +106,9 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
     legs = []
   for (const side of [-1, 1]) {
     const index = legs.length
-    const base = 2 + index * 5
     const shoulder = new T.Vector3(), joint = new T.Vector3()
-    const upperArm = limb(base, joints[base + 1])
-    const lowerArm = limb(base + 1, new T.Vector3(side * 0.634, -0.39, 0.31))
+    const upperArm = limb(0.087, false), lowerArm = limb(0.076, true)
+    const hand = part(root, ballJoint, carbon, 0, 0, 0, 0.079, 0.096, 0.078)
     const bend = new T.Vector3()
     arms.push((target, cross = 0) => {
       shoulder
@@ -121,11 +126,14 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
         .addScaledVector(bend, Math.sqrt(Math.max(0, (armLength / 2) ** 2 - half ** 2)))
       upperArm(shoulder, joint)
       lowerArm(joint, target)
+      hand.position.copy(target)
     })
     const hip = new T.Vector3(), knee = new T.Vector3()
-    const shoe = bones[base + 4], foot = shoe.position
-    const upperLeg = limb(base + 2, joints[base + 3])
-    const lowerLeg = limb(base + 3, joints[base + 4])
+    const shoe = new T.Group(), foot = shoe.position
+    root.add(shoe)
+    part(shoe, shell, carbon, 0, -0.043, 0.067, 0.114, 0.12, 0.218)
+    part(shoe, shell, armor, 0, 0.018, 0.053, 0.098, 0.081, 0.17)
+    const upperLeg = limb(0.108, false), lowerLeg = limb(0.091, true)
     shoe.rotation.y = side * 0.28
     legs.push((lift) => {
       // 急に遠い球へ踏み込んだ時だけ接地位置を脚の届く範囲に制限する。
@@ -208,7 +216,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       const forward = Math.sqrt(Math.max(0, armLength ** 2 - lateral))
       body.position.z += Math.max(0, grip.z - shoulder.z - forward)
     }
-    head.position.copy(joints[1]).applyQuaternion(body.quaternion).add(body.position)
+    head.position.copy(headPivot).applyQuaternion(body.quaternion).add(body.position)
     head.rotation.set(0.12 + lean * 0.09, -0.05, 0)
     arms[0](grip, cross)
     // 空いている手は胸の前に保ち、振り抜きに合わせて引く。
@@ -223,5 +231,5 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
     arms[1](free)
     for (const leg of legs) leg(liftFoot)
   }
-  return { update, reset, material }
+  return { update, reset, setOpacity }
 }

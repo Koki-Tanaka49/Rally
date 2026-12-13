@@ -58,8 +58,32 @@ export function arena(scene) {
       mesh.setColorAt(i, new T.Color(color))
     })
     scene.add(mesh)
+    return mesh
   }
   batch(blocks, new T.BoxGeometry(), new T.MeshStandardMaterial({ color: 0x6381a9 }))
-  batch(crowd, spectator, new T.MeshStandardMaterial({ vertexColors: true, color: 0x677b9e }))
+  const audience = batch(crowd, spectator, new T.MeshStandardMaterial({ vertexColors: true, color: 0x677b9e }))
   batch(lights, new T.BoxGeometry(), new T.MeshBasicMaterial())
+
+  const actor = new T.Mesh(spectator)
+  const weights = actor.morphTargetInfluences
+  const { track, lean, raise, open } = actor.morphTargetDictionary
+  const fans = crowd.map(() => ({
+    offset: random() * 6.28, speed: 1.1 + random(), delay: 0.06 + random() * 0.34,
+    tempo: 8 + random() * 5, attention: 0.5 + random() * 0.5,
+  }))
+  return (now, ballX, elapsed) => {
+    const time = now / 1000
+    const focus = T.MathUtils.clamp(ballX / 1.7, -1, 1)
+    fans.forEach(({ offset, speed, delay, tempo, attention }, i) => {
+      const age = elapsed - delay
+      const cheer = T.MathUtils.smoothstep(age, 0, 0.22) * (1 - T.MathUtils.smoothstep(age, 0.79, 1.61))
+      const sway = Math.sin(time * speed + offset)
+      weights[track] = focus * attention * (1 - cheer) + 0.14 * sway
+      weights[lean] = 0.18 + 0.22 * Math.sin(time * speed * 0.71 + offset) - 0.45 * cheer
+      weights[raise] = cheer * (0.86 + 0.13 * sway)
+      weights[open] = cheer ? cheer * Math.abs(Math.cos(age * tempo)) : 0
+      audience.setMorphAt(i, actor)
+    })
+    audience.morphTexture.needsUpdate = true
+  }
 }

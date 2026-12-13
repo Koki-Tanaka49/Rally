@@ -195,3 +195,14 @@ test('落ちた球は切る量に応じて拾える高さが変わる', () => {
   game.ball.y = 0.49
   assert.equal(game.canReach(1, { ...back, brush: -1 }), false)
 })
+
+test('得点通知は1Pと2Pを区別し、レットは勝者なしで伝える', () => {
+  const events = []
+  const match = new Duel({ point: (winner, time) => events.push([winner, time]) })
+  for (const [winner, now] of [[0, 10], [null, 20], [1, 30]]) {
+    match.resetBall()
+    match.point(winner, now)
+  }
+  assert.deepEqual(events, [[0, 10], [null, 20], [1, 30]])
+  assert.deepEqual(match.score, [1, 1])
+})
