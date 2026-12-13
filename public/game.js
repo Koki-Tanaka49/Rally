@@ -5,7 +5,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, paddleRadius, playerServes, radius, racketPitch, serve, toss, turnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, turnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -13,12 +13,57 @@ const scene = new T.Scene(),
 const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, alpha: true })
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 scene.background = new T.Color(0x050b18)
-scene.add(new T.HemisphereLight(0xeff6ff, 0x485d92, 1.15))
+scene.fog = new T.Fog(0x0b1c31, 16, 29)
+// 天井灯と両サイドの照明だけを反射用に撮影し、動く選手や台は写し込まない。
+function arenaLights() {
+  const studio = new T.Scene()
+  studio.background = new T.Color(0x101a2b)
+  const plane = new T.PlaneGeometry()
+  const lamp = new T.MeshBasicMaterial({ color: new T.Color(6, 7.5, 10) })
+  const flood = new T.MeshBasicMaterial({ color: new T.Color(12, 22, 36) })
+  for (const side of [-1, 1]) {
+    for (const z of [-4, 0, 4]) {
+      const light = new T.Mesh(plane, lamp)
+      light.position.set(side * 3.4, 4, z)
+      light.scale.set(3.2, 0.68, 1)
+      light.lookAt(0, 0, 0)
+      studio.add(light)
+    }
+    const bank = new T.Mesh(plane, flood)
+    bank.position.set(side * 1.64, 4.2, -10)
+    bank.scale.set(0.84, 0.26, 1)
+    bank.lookAt(0, 0, 0)
+    studio.add(bank)
+    const rail = new T.Mesh(plane, lamp)
+    rail.position.set(5 * side, 0.9, -1)
+    rail.scale.set(0.36, 3.8, 1)
+    rail.lookAt(0, 0, 0)
+    studio.add(rail)
+  }
+  const generator = new T.PMREMGenerator(renderer)
+  scene.environment = generator.fromScene(studio, 0, 0.1, 20, { size: 128 }).texture
+  generator.dispose()
+  plane.dispose()
+  lamp.dispose()
+  flood.dispose()
+}
+arenaLights()
+scene.environmentIntensity = 0.55
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFShadowMap
+scene.add(new T.HemisphereLight(0xe2eeff, 0x385382, 0.67))
 const sun = new T.DirectionalLight(0xfff5eb, 2.25)
-sun.position.set(-3, 8, 4)
+sun.position.set(-4, 9, -3)
+sun.castShadow = true
+sun.shadow.mapSize.set(1024, 1024)
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 21 })
+sun.shadow.camera.updateProjectionMatrix()
+sun.shadow.normalBias = 0.018
+sun.shadow.radius = 3.5
+sun.shadow.intensity = 0.76
 scene.add(sun)
-const rim = new T.DirectionalLight(0xb6ddff, 3.5)
-rim.position.set(2, 3, -5)
+const rim = new T.DirectionalLight(0xc7e0ff, 1.65)
+rim.position.set(3, 2, 6)
 scene.add(rim)
 function mesh(geometry, color, x, y, z, parent = scene, alpha = 1) {
   const m = new T.Mesh(
@@ -34,7 +79,9 @@ function mesh(geometry, color, x, y, z, parent = scene, alpha = 1) {
   return m
 }
 function box(w, h, d, ...args) {
-  return mesh(new T.BoxGeometry(w, h, d), ...args)
+  const part = mesh(new T.BoxGeometry(w, h, d), ...args)
+  part.castShadow = true
+  return part
 }
 function oval(w, h, d, ...args) {
   const obj = mesh(new T.SphereGeometry(1, 40, 24), ...args)
@@ -43,8 +90,8 @@ function oval(w, h, d, ...args) {
 }
 const ink = 0x061320,
   white = 0xe9ffff
-// 床と照明の反射は静止した室内のテクスチャにまとめる。
-function surface(w, h, x, y, z, draw) {
+
+function surface(w, h, x, y, z, draw, finish) {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
   canvas.height = Math.round(1536 * Math.min(1, h / w))
@@ -54,7 +101,9 @@ function surface(w, h, x, y, z, draw) {
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-  const plane = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map }))
+  const material = finish ? new T.MeshStandardMaterial({ map, ...finish }) : new T.MeshBasicMaterial({ map })
+  const plane = new T.Mesh(new T.PlaneGeometry(w, h), material)
+  plane.receiveShadow = !!finish
   plane.position.set(x, y, z)
   scene.add(plane)
   return plane
@@ -79,33 +128,22 @@ function grain(c, amount) {
   c.putImageData(pixels, 0, 0)
 }
 surface(12, 12, 0, 0, 1.5, (c) => {
-  c.fillStyle = '#050b16'
+  c.fillStyle = '#0a1423'
   c.fillRect(0, 0, 12, 12)
-  glow(c, 6, 4.5, 6.1, '#274462')
-  for (const side of [-1, 1]) {
+  glow(c, 6, 4.5, 5.1, '#315176')
+  for (const x of [1.26, 10.74]) {
     c.save()
-    c.translate(6 + side * 3.25, 0)
-    c.scale(0.36, 1)
-    glow(c, 0, 0, 5.8, '#4788c588')
-    for (let i = -2; i <= 2; i++) {
-      c.save()
-      c.translate(i * 0.95, 0)
-      c.scale(0.11, 1)
-      glow(c, 0, 0, 3.8, '#b5e5ff4a')
-      c.restore()
-    }
+    c.translate(x, 4.5)
+    c.scale(0.11, 1)
+    glow(c, 0, 0, 7, '#167bc586')
     c.restore()
   }
+  c.fillStyle = '#050e1d59'
+  for (let i = 1; i < 8; i++) c.fillRect(i * 1.5, 0, 0.009, 12)
   c.strokeStyle = '#a1ceff50'
   c.lineWidth = 0.015
   c.strokeRect(1.72, 0.16, 8.56, 9.35)
-  c.save()
-  c.translate(6, 4.5)
-  c.scale(1, 1.55)
-  glow(c, 0, 0, 2.7, '#00040bf5')
-  c.restore()
   for (const side of [-1, 1]) {
-    for (const z of [2.36, 6.64]) glow(c, 6 + side * 1.3, z, 0.5, '#00040bf0')
     c.save()
     c.translate(6 + side * 3.35, 4.5)
     c.rotate(-side * Math.PI / 2)
@@ -117,8 +155,8 @@ surface(12, 12, 0, 0, 1.5, (c) => {
     c.fillText('RALLY', 0, 17)
     c.restore()
   }
-  grain(c, 12)
-}).rotation.x = -Math.PI / 2
+  grain(c, 17)
+}, { roughness: 0.215, metalness: 0.19 }).rotation.x = -Math.PI / 2
 
 const drawCrowd = arena(scene)
 for (const side of [-1, 1]) {
@@ -132,16 +170,37 @@ for (const side of [-1, 1]) {
   halo.material.blending = T.AdditiveBlending
   halo.material.depthWrite = false
 }
+const wheel = new T.CylinderGeometry(0.095, 0.095, 0.125, 20).rotateX(Math.PI / 2)
 box(12, 0.06, 1.2, ink, 0, -0.031, -5)
 box(9.8, 0.53, 0.12, ink, 0, 0.265, -4.46)
+surface(9.6, 0.43, 0, 0.265, -4.39, c => {
+  c.fillStyle = '#081321'
+  c.fillRect(0, 0, 9.6, 0.43)
+  for (const side of [-1, 1]) {
+    c.save()
+    c.translate(4.8 + side * 2.92, 0.22)
+    c.scale(0.00625, 0.00625)
+    c.transform(1, 0, -0.2, 1, 0, 0)
+    c.fillStyle = '#d2e6f8'
+    c.font = 'italic 900 40px Arial'
+    c.textAlign = 'center'
+    c.fillText('RALLY', 0, 14)
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = i < 2 ? '#ff8231' : '#448bbf'
+      c.fillRect(side * (86 + i * 23) - 7, -14, 14, 28)
+    }
+    c.restore()
+  }
+})
 for (const s of [-1, 1]) {
   box(0.12, 0.53, 12, ink, s * 4.84, 0.265, 1.6)
-  box(0.035, 0.015, 12, 0x47678f, s * 4.84, 0.535, 1.6)
-  box(3.6, 0.022, 0.02, 0x659bce, s * 2.92, 0.46, -4.39)
+  box(0.035, 0.015, 12, 0x47678f, s * 4.84, 0.535, 1.6).material.emissive.setHex(0x2875b9)
+  box(3.6, 0.014, 0.02, 0x659bce, s * 2.92, 0.495, -4.39).material.emissive.setHex(0x266ab0)
   for (const z of [-1, 1]) {
     box(0.105, 0.89, 0.135, 0x1d3547, s * 1.3, 0.49, z * 2.14)
     box(0.108, 0.025, 0.14, 0xafc3d0, s * 1.3, 0.15, z * 2.14)
-    box(0.2, 0.08, 0.23, ink, s * 1.3, 0.04, z * 2.14)
+    mesh(wheel, ink, s * 1.3, 0.095, z * 2.14).castShadow = true
+    mesh(wheel, 0x8694a6, s * 1.3, 0.095, z * 2.14 + 0.01).scale.set(0.49, 0.49, 1)
     box(0.065, 0.62, 0.08, 0x172e40, s * 1.083, 0.665, z * 2.14).rotation.z = s * 0.79
   }
   box(0.075, 0.072, 4.26, ink, s * 1.3, 0.43, 0)
@@ -152,17 +211,17 @@ box(3.2, 0.045, 5, 0x143974, 0, 0.997, 0)
 surface(3.2, 5, 0, 1.021, 0, (c) => {
   const g = c.createLinearGradient(0, 0, 0, 5)
   g.addColorStop(0, '#3478bc')
-  g.addColorStop(0.48, '#164e94')
+  g.addColorStop(0.48, '#13559f')
   g.addColorStop(0.5, '#092553')
   g.addColorStop(0.58, '#103c7a')
-  g.addColorStop(1, '#1e5798')
+  g.addColorStop(1, '#10508c')
   c.fillStyle = g
   c.fillRect(0, 0, 3.2, 5)
   glow(c, 1.3, 4.5, 2, '#92d8ff30')
   glow(c, 0.15, 0.15, 2.1, '#caeaff44')
   glow(c, 3.05, 0.15, 2.1, '#caeaff44')
   grain(c, 10)
-}).rotation.x = -Math.PI / 2
+}, { roughness: 0.53 }).rotation.x = -Math.PI / 2
 for (const s of [-1, 1]) {
   box(0.029, 0.004, 5, white, 1.576 * s, 1.022, 0)
   box(3.18, 0.004, 0.03, white, 0, 1.022, 2.476 * s)
@@ -173,13 +232,15 @@ for (const s of [-1, 1]) {
 box(0.012, 0.004, 5, white, 0, 1.022, 0)
 // ネットの縦糸と横糸を1枚にまとめる。
 const net = surface(3.46, 0.34, 0, 1.195, 0, (c) => {
-  c.fillStyle = '#02081270'
-  c.fillRect(0, 0, 3.46, 0.34)
   c.fillStyle = '#020a12'
   for (let i = 0; i < 77; i++) c.fillRect(i * 0.045, 0, 0.007, 0.34)
   for (let i = 0; i < 8; i++) c.fillRect(0, i * 0.045, 3.46, 0.007)
 })
 net.material.transparent = true
+net.material.alphaTest = 0.12
+net.material.side = T.DoubleSide
+net.material.forceSinglePass = true
+net.castShadow = true
 net.material.depthWrite = false
 box(3.52, 0.028, 0.042, white, 0, 1.38, 0)
 // 台の高さに柄の断面の半対角ぶんを加える。
@@ -188,18 +249,8 @@ const gripFloor = 1.02 + Math.hypot(0.135, 0.105) / 2
 const court = new T.Group(), cpuSide = new T.Group()
 scene.add(court, cpuSide)
 const cpu = paddle(-2.52)
-// 接地影は足元と一緒に移動させる。
-const footShadow = surface(2.4, 1.6, 0, 0.004, 0, (c) => {
-  c.scale(1, 0.62)
-  glow(c, 1.2, 1.29, 1.18, '#010514fc')
-  for (const x of [0.65, 1.75]) glow(c, x, 1.28, 0.48, '#000312')
-})
-footShadow.rotation.x = -Math.PI / 2
-footShadow.material.transparent = true
-footShadow.material.depthWrite = false
-const cpuShadow = footShadow.clone()
-cpuSide.add(cpu, cpuShadow)
-const cpuBody = athlete(cpuSide, false, cpu, gripHeight, cpuShadow)
+cpuSide.add(cpu)
+const cpuBody = athlete(cpuSide, false, cpu, gripHeight)
 const pitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), racketPitch)
 const inversePitch = pitch.clone().invert()
 function human(slot) {
@@ -207,9 +258,8 @@ function human(slot) {
   side.rotation.y = slot * Math.PI
   court.add(side)
   const player = paddle(2.52)
-  const feet = slot ? footShadow.clone() : footShadow
-  side.add(player, feet)
-  const body = athlete(side, true, player, gripHeight, feet, slot === 0)
+  side.add(player)
+  const body = athlete(side, true, player, gripHeight, slot === 0)
   return {
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
@@ -220,20 +270,87 @@ const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
 const ball = oval(radius, radius, radius, 0xff8d06, 0, 1.6, -2.35)
-ball.material.emissive.setHex(0xe54c00)
+ball.material.emissive.setHex(0xb73600)
+ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 court.add(ball, shadow)
+// 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
+function ballTrail() {
+  const count = 32, sides = 8, lifetime = 145
+  const samples = Array.from({ length: count }, () => ({ time: 0, point: new T.Vector3() }))
+  const geometry = new T.BufferGeometry()
+  const positions = new T.BufferAttribute(new Float32Array(count * sides * 3), 3)
+  const colors = new T.BufferAttribute(new Float32Array(count * sides * 4), 4)
+  const indices = []
+  for (let i = 0; i < count - 1; i++) {
+    for (let j = 0; j < sides; j++) {
+      const a = i * sides + j, b = i * sides + (j + 1) % sides
+      indices.push(a, b, a + sides, b, b + sides, a + sides)
+    }
+  }
+  geometry.setIndex(indices)
+  geometry.setAttribute('position', positions)
+  geometry.setAttribute('color', colors)
+  const trail = new T.Mesh(geometry, new T.MeshBasicMaterial({
+    transparent: true, vertexColors: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+  }))
+  trail.renderOrder = 2
+  court.add(trail)
+  const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
+  let length = 0
+  return (now, active) => {
+    if (!active || now - samples[0].time > lifetime) length = 0
+    if (active) {
+      const sample = samples.pop()
+      sample.time = now
+      sample.point.copy(ball.position)
+      samples.unshift(sample)
+      length = Math.min(count, length + 1)
+      while (length && now - samples[length - 1].time > lifetime) length--
+    }
+    trail.visible = length > 1
+    if (!trail.visible) return
+    for (let i = 0; i < length; i++) {
+      const { point, time } = samples[i]
+      const strength = 1 - (now - time) / lifetime
+      direction.subVectors(samples[Math.max(0, i - 1)].point, samples[Math.min(length - 1, i + 1)].point).normalize()
+      across.set(0, direction.z, -direction.y).normalize()
+      vertical.crossVectors(direction, across)
+      for (let j = 0; j < sides; j++) {
+        const angle = j * Math.PI * 2 / sides
+        const width = 0.056 * Math.sqrt(strength)
+        const x = Math.cos(angle) * width, y = Math.sin(angle) * width
+        positions.setXYZ(i * sides + j, point.x + vertical.x * y,
+          point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
+        colors.setXYZW(i * sides + j, 1, 0.64, 0.21, 0.23 * strength)
+      }
+    }
+    geometry.setDrawRange(0, (length - 1) * sides * 6)
+    positions.needsUpdate = colors.needsUpdate = true
+    geometry.computeBoundingSphere()
+  }
+}
+const updateTrail = ballTrail()
+let pan = 0, closeUp = 1
+function trackBall(now, dt, state, age) {
+  const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
+  updateTrail(now, flying)
+  pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
+  const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
+  closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
+}
+function frameCourt(side, age, serving) {
+  const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age)) ** 2
+  const x = side * pan
+  camera.position.set(1.12 * x + 1.48 * closeUp, 5.42 - 2.87 * closeUp, 14.8 - 2.35 * closeUp)
+  camera.lookAt(0.11 * x, 0.82 + 0.81 * closeUp + (serving ? 0.57 : 1.36) * rise, 0)
+  camera.fov = Math.max(21.6 + 4.4 * closeUp, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
+  camera.updateProjectionMatrix()
+  renderer.render(scene, camera)
+}
 function resize() {
   const split = mode === 'duel'
   camera.aspect = innerWidth / innerHeight / (split ? 2 : 1)
-  // 奥に飛ぶ球が画面中央へ戻って見えないよう、遠くから狭い画角で撮る。
-  camera.position.set(0, 10.5, 20)
-  camera.lookAt(0, 0.52, 0)
-  camera.fov = Math.max(
-    18.6,
-    (2 * Math.atan((split ? 0.18 : 0.21) / camera.aspect) * 180) / Math.PI,
-  )
-  camera.updateProjectionMatrix()
   renderer.setSize(innerWidth, innerHeight, false)
 }
 resize()
@@ -394,6 +511,9 @@ function readyForServe(now) {
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
 function begin() {
+  pan = 0
+  closeUp = 1
+  updateTrail(0, false)
   cheerAt = -Infinity
   cheerSource?.stop()
   cheerSource = undefined
@@ -531,9 +651,6 @@ function contactPose(rig, now, shot, rotation, position) {
     head.copy(up).addScaledVector(normal, -normal.y).normalize()
     const offset = head.y > 0 ? Math.min(paddleHeight - ball.scale.x, rise / head.y) : 0
     swingCenter.addScaledVector(head, offset)
-    // 縁に近づくほどラバーが薄くなる分だけ球に寄せる。
-    const thickness = rubberDepth * Math.sqrt(1 - (offset / paddleRadius) ** 2)
-    swingCenter.addScaledVector(normal, thickness - rubberDepth)
   }
   rig.gripAngle = gripRoll(swingCenter.y, rotation) * aboveTable
   // 打点の握り位置を固定し、打った後の手首の回転は柄を支点にする。
@@ -804,6 +921,7 @@ function frame(now) {
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, tracking: phase === 'in' && bounced,
     pull, tossAge: mine ? tossAge : undefined })
+  trackBall(now, dt, phase, tossAge)
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   updateShadow()
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
@@ -825,10 +943,7 @@ function frame(now) {
   cpu.position.x = T.MathUtils.lerp(cpu.position.x, cpuFront ? -1.03 : -0.93, setup)
   cpu.position.y += 0.12 * setup
   cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish)
-  // 奥側のトスも画面内に収め、インパクトまでに通常の画角へ戻す。
-  const followToss = !mine && phase === 'toss' ? Math.sin(Math.PI * tossAge) ** 2 : 0
-  camera.lookAt(0, 0.52 + 1.18 * followToss, 0)
-  renderer.render(scene, camera)
+  frameCourt(1, tossAge, mine)
 }
 function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }) {
   const { player, body, wrist, pose, stance, strikeFace, hitAt, swingBrush, gripAngle,
@@ -894,6 +1009,9 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
 }
 function updateShadow() {
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
+  const height = Math.max(0, ball.position.y - 1.02 - radius)
+  shadow.material.opacity = 0.52 / (1 + 1.7 * height)
+  shadow.scale.x = shadow.scale.z = 0.11 + height * 0.038
   shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }
@@ -902,6 +1020,7 @@ function drawDuel(now, dt) {
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
+  trackBall(now, dt, phase, age)
   updateShadow()
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
@@ -925,9 +1044,7 @@ function drawDuel(now, dt) {
     drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000)
     players[slot].body.setOpacity(0.38)
     players[1 - slot].body.setOpacity(1)
-    const follow = source !== slot && phase === 'toss' ? Math.sin(Math.PI * age) ** 2 : 0
-    camera.lookAt(0, 0.52 + 1.18 * follow, 0)
-    renderer.render(scene, camera)
+    frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }
 
