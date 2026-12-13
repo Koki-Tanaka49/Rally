@@ -2,7 +2,7 @@
 export const racketPitch = -10 * Math.PI / 180
 const scoopThreshold = 0.6
 const gravity = 17
-const radius = 0.093
+export const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328

@@ -5,7 +5,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, paddleRadius, playerServes, racketPitch, serve, toss, turnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, paddleRadius, playerServes, radius, racketPitch, serve, toss, turnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -219,7 +219,7 @@ function human(slot) {
 const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
-const ball = oval(0.093, 0.093, 0.093, 0xff8d06, 0, 1.6, -2.35)
+const ball = oval(radius, radius, radius, 0xff8d06, 0, 1.6, -2.35)
 ball.material.emissive.setHex(0xe54c00)
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 court.add(ball, shadow)
@@ -625,7 +625,7 @@ function positionIncoming(elapsed) {
     : 1.12 + 0.44 * bounce + 0.27 * bounce * (1 - bounce)
   ball.position.set(
     T.MathUtils.lerp(from, to, t),
-    Math.max(0.093, y),
+    Math.max(radius, y),
     T.MathUtils.lerp(startZ, handZ, t),
   )
 }
@@ -812,15 +812,19 @@ function frame(now) {
   const finish = Math.sin(Math.PI * follow)
   const draw = path && receive && phase !== 'point'
     ? Math.sin(Math.PI * T.MathUtils.smoothstep(elapsed / 1000, cpuLevel.reaction, path.catchAt)) : 0
+  const cpuToss = mine ? undefined : tossAge
+  const setup = cpuBody.servePose(cpuToss, dt)
   const pitchAngle = 0.18
   cpu.rotation.set(pitchAngle, Math.PI * cpuFront + side * 0.36 * finish,
-    side * (1.06 + 0.18 * draw - 0.68 * finish), 'XZY')
+    side * (1.06 + 0.18 * draw - 0.68 * finish - 0.78 * setup * (1 - cpuFront)), 'XZY')
   const gap = ball.scale.x + rubberOffset + rubberDepth
   cpu.position.copy(cpuPoint)
   cpu.position.x += side * (0.52 * finish - 0.28 * draw)
   cpu.position.y += gap * Math.sin(pitchAngle) + 0.31 * finish - 0.09 * draw
   cpu.position.z += -gap * Math.cos(pitchAngle) + 0.24 * finish - 0.18 * draw
-  cpuBody.update(now, dt, mine ? undefined : tossAge, 1 - cpuFront, finish)
+  cpu.position.x = T.MathUtils.lerp(cpu.position.x, cpuFront ? -1.03 : -0.93, setup)
+  cpu.position.y += 0.12 * setup
+  cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish)
   // 奥側のトスも画面内に収め、インパクトまでに通常の画角へ戻す。
   const followToss = !mine && phase === 'toss' ? Math.sin(Math.PI * tossAge) ** 2 : 0
   camera.lookAt(0, 0.52 + 1.18 * followToss, 0)
@@ -855,17 +859,18 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   if (returning && progress < 0.6)
     player.quaternion.slerp(contactRotation, 1 - T.MathUtils.smoothstep(progress, contactEnd, 0.6))
   head.copy(player.children[0].position).applyQuaternion(player.quaternion)
-  if (tossAge !== undefined)
-    targetX = (0.82 + 0.22 * backhand) * (1 - T.MathUtils.smoothstep(tossAge, 0.18, 0.72))
+  const setup = body.servePose(tossAge, dt)
+  if (tossAge !== undefined) targetX = 0
   stanceX = T.MathUtils.damp(stanceX, targetX, tracking ? 38 : 10, dt)
-  const restX = stanceX + T.MathUtils.lerp(0.47, -0.5, backhand)
+  const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
+    Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
   const forehand = strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
   const sweep = returning ? (forehand ? -0.33 : 0.4) : (forehand ? -0.07 : 0.04)
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
   player.position.y =
-    T.MathUtils.lerp(1.22 + 0.06 * ready, swingCenter.y - head.y, reach) +
+    T.MathUtils.lerp(T.MathUtils.lerp(1.22 + 0.06 * ready, 1.34, setup), swingCenter.y - head.y, reach) +
     stroke * (0.2 + swingBrush * (swingBrush < 0 ? 0.66 : 0.5)) + pull * 0.52
   // 実際の打球面が上を向くほど下がる。打点では従来どおり球の位置を優先。
   const opening = normal.copy(localZ).applyQuaternion(pose).applyQuaternion(inversePitch).y *
@@ -875,7 +880,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
     : 0
   rig.stanceZ = T.MathUtils.damp(rig.stanceZ, step, 9, dt)
   player.position.z =
-    T.MathUtils.lerp(2.95 + rig.stanceZ, swingCenter.z - head.z, reach) - stroke * 0.35
+    T.MathUtils.lerp(2.95 + rig.stanceZ + 0.095 * setup, swingCenter.z - head.z, reach) - stroke * 0.35
   // 振り抜いて構えに戻る間も柄の下端を台の上に保つ。
   const minY = Math.max(
     gripFloor + gripLength / 2 * Math.abs(head.y / gripHeight),
