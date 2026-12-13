@@ -4,7 +4,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  flight, gameOver, paddleRadius, playerServes, racketPitch, serve, toss, turnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, paddleRadius, playerServes, racketPitch, serve, toss, turnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -291,7 +291,12 @@ const handZ = 2.4
 // 手元を過ぎてからも、台の後ろで球が腰の高さまで落ちる間は拾える。
 function scoopFar() {
   // t=1.5 でバウンド後の高さは0.82。速い球はその前に画面手前の限界に達する。
-  return Math.min(4.8, T.MathUtils.lerp(startZ, handZ, 1.5))
+  return Math.min(scoopLimit, T.MathUtils.lerp(startZ, handZ, 1.5))
+}
+function cutFar() {
+  // サーブはラリーと異なる放物線で落ちる。床付近では延長しない。
+  if (cpuServe) return ball.position.y < cutFloor ? scoopFar() : cutLimit
+  return Math.min(cutLimit, T.MathUtils.lerp(startZ, handZ, 1.56))
 }
 const points = $('#points')
 const result = $('#result')
@@ -524,7 +529,7 @@ function swing(shot) {
   if (!correct) return
   if (serving) {
     if (tossAge < toss.reach) return
-  } else if (!bounced || !withinReach(shot, ball.position.z, switchedFace, scoopFar())) return
+  } else if (!bounced || !withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar())) return
   strike(now, shot, wrist)
 }
 function strike(now, shot, rotation) {
@@ -654,10 +659,10 @@ function incoming(now, elapsed) {
     const { shot, rotation, contact } = earlyReturn
     earlyReturn = undefined
     // 描画が止まった後、既に通り過ぎた球を打たない。
-    if (now - contact <= 50 && withinReach(shot, ball.position.z, switchedFace, scoopFar()))
+    if (now - contact <= 50 && withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()))
       return strike(now, shot, rotation)
   }
-  if (ball.position.z > scoopFar()) point(now, 'cpu')
+  if (ball.position.z > cutFar()) point(now, 'cpu')
 }
 let shiftHeld = false
 addEventListener('keyup', (e) => { shiftHeld = e.shiftKey })
@@ -886,7 +891,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   const opening = normal.copy(localZ).applyQuaternion(pose).applyQuaternion(inversePitch).y *
     (stance === 'front' ? -1 : 1)
   const step = stance && tossAge === undefined
-    ? 0.46 * T.MathUtils.smoothstep(opening, 0.06, 0.65) - 0.1 * T.MathUtils.smoothstep(-opening, 0.06, 0.55)
+    ? 0.64 * T.MathUtils.smoothstep(opening, 0.06, 0.65) - 0.1 * T.MathUtils.smoothstep(-opening, 0.06, 0.55)
     : 0
   rig.stanceZ = T.MathUtils.damp(rig.stanceZ, step, 9, dt)
   player.position.z =

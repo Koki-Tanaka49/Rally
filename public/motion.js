@@ -124,13 +124,13 @@ export function detector(onToss) {
       // 引いてから逆にひねったときは、打つ直前の向きを優先する。
       const total = yaw - turns[0].yaw
       const delta = Math.abs(recent) > 0.035 && recent * total <= 0 ? recent : total
-      // 小さな揺れを除き、約2〜14度のひねりで横回転を調整する。
-      const cutTwist = Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - 0.035) / 0.21, 0, 1)
+      // 小さな揺れを除き、約2〜11度のひねりで横回転を調整する。
+      const cutTwist = Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - 0.035) / 0.15, 0, 1)
       // 自分から見て上端が右なら両面とも右回転。倒したままでも効かせる。
       // 面が水平に近いときは端末の左右軸で回転を判別しない。
       const bank = rubberSign(face) * screenRight.set(1, 0, 0).applyQuaternion(relative).y
-      const roll = Math.sign(bank) * MathUtils.clamp((Math.abs(bank) - 0.035) / 0.24, 0, 1)
-      const weight = MathUtils.smoothstep(Math.abs(bank), 0.035, 0.12) *
+      const roll = Math.sign(bank) * MathUtils.clamp((Math.abs(bank) - 0.035) / 0.17, 0, 1)
+      const weight = MathUtils.smoothstep(Math.abs(bank), 0.035, 0.085) *
         MathUtils.smoothstep(Math.abs(normal.z), 0.2, 0.5)
       const spin = MathUtils.lerp(cutTwist, roll, weight)
       twist = MathUtils.lerp(twist, spin, slice)

@@ -7,14 +7,17 @@ const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
 export const turnLeadMs = 130
+export const scoopLimit = 4.8
+export const cutLimit = 5.3
+export const cutFloor = 0.5
 
 // 通常の横振りは裏の方が体の近くまで引きつけられる。持ち替え時は面の端でも拾う。
-export function withinReach(shot, z, switchedFace, scoopFar) {
+export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit) {
   if (shot.brush >= scoopThreshold) return z <= scoopFar
   const far = shot.face === 'front' ? 3.05 + paddleRadius : 3.7 + paddleRadius / 2
   const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : 0
   const reach = Math.min(far + extra, scoopFar)
-  return z <= reach + Math.max(0, -shot.brush) * (scoopFar - reach)
+  return z <= reach + Math.max(0, -shot.brush) * (cutFar - reach)
 }
 
 // CPUが反応するまでの秒数、横移動速度、返球が手元に届く秒数、狙う幅、サーブの最低出力。

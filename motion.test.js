@@ -1034,7 +1034,7 @@ test('赤は画面側、黒は背面側。軽いカットで打球面を右・�
       assert.equal(hit.face, face)
       assert.equal(hit.brush, -1)
       assert.ok(hit.sideTilt * side > 0)
-      assert.ok(hit.twist * side > 0.3 && hit.twist * side < play(12).twist * side)
+      assert.ok(hit.twist * side > 0.44 && hit.twist * side < play(12).twist * side)
       const p = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
       assert.equal(p.result, 'イン')
       assert.ok((p.at(p.impact).x / 2 - p.at(p.impact / 2).x) * side > 0.04)
@@ -1091,10 +1091,12 @@ test('画面の上端を右に倒して保てば右、左なら左に曲がる�
       return d.sample(down, 356)
     }
     for (const opening of [0, 30]) {
+      const light = cut(6, opening)
+      assert.ok(side * light.twist > 0.3)
       const hit = cut(12, opening)
       assert.equal(hit.face, front ? 'front' : 'back')
       assert.ok(Math.abs(hit.sideTilt) < 1e-6)
-      assert.ok(side * hit.twist > 0.55 && side * hit.twist > side * cut(6, opening).twist)
+      assert.ok(side * hit.twist > 0.55 && side * hit.twist > side * light.twist)
       const p = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
       assert.equal(p.result, 'イン')
       assert.ok(side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x) > 0.1)
