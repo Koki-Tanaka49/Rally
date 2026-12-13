@@ -5,11 +5,18 @@ const up = new T.Vector3(0, 1, 0)
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
 const ballJoint = new T.SphereGeometry(1, 20, 12)
 const panel = new T.BoxGeometry()
-const shell = new T.CylinderGeometry(0.83, 1, 1, 8)
-const chest = new T.CylinderGeometry(1, 0.62, 1, 8)
+const shell = new T.LatheGeometry([
+  [0, -0.5], [0.88, -0.5], [1, -0.42], [0.86, 0.41], [0.76, 0.5], [0, 0.5],
+].map(([x, y]) => new T.Vector2(x, y)), 16)
+function casing(profile) {
+  return new T.LatheGeometry(profile.map(([height, radius]) => new T.Vector2(radius, height)), 24)
+}
+const chest = casing([[-0.5, 0], [-0.5, 0.57], [-0.24, 0.72], [0.16, 0.99], [0.32, 1], [0.44, 0.8], [0.5, 0.41], [0.5, 0]])
+const helmet = casing([[-0.52, 0], [-0.47, 0.68], [-0.2, 0.96], [0.17, 1], [0.35, 0.88], [0.47, 0.61], [0.52, 0.28], [0.53, 0]])
+const bearing = new T.TorusGeometry(0.061, 0.009, 6, 24)
 const headPivot = new T.Vector3(0, 0.31, 0.064)
 
-export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
+export function athlete(scene, near, racket, gripHeight, blue = near) {
   const root = new T.Group()
   scene.add(root)
   const sign = near ? -1 : 1
@@ -17,10 +24,10 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   const paint = (color, metalness, roughness) => new T.MeshStandardMaterial({
     color, metalness, roughness, transparent: near, depthWrite: !near,
   })
-  const armor = paint(blue ? 0x127aff : 0xff223c, 0.37, 0.27)
+  const armor = paint(blue ? 0x127aff : 0xff223c, 0.56, 0.21)
   const carbon = paint(0x192438, 0.48, 0.34)
-  const steel = paint(0x95a8bc, 0.64, 0.26)
-  const glass = paint(0x030914, 0.31, 0.14)
+  const steel = paint(0xc5d1df, 0.78, 0.2)
+  const glass = paint(0x040a17, 0.51, 0.095)
   const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffdfac, transparent: near, depthWrite: !near })
   const finishes = [armor, carbon, steel, glass, strip]
   function setOpacity(value) {
@@ -29,6 +36,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   setOpacity(near ? 0.38 : 1)
   function part(parent, geometry, material, x, y, z, w, h, d) {
     const mesh = new T.Mesh(geometry, material)
+    mesh.castShadow = material !== strip
     mesh.position.set(x, y, z)
     mesh.scale.set(w, h, d)
     if (near) {
@@ -46,14 +54,22 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   part(body, chest, armor, 0, -0.055, 0, 0.28, 0.35, 0.169)
   part(body, shell, carbon, 0, -0.501, 0, 0.188, 0.134, 0.13)
   part(body, shell, steel, 0, 0.163, 0.028, 0.072, 0.16, 0.071)
-  part(head, shell, armor, 0, 0.02, 0, 0.143, 0.21, 0.147)
-  part(head, ballJoint, glass, 0, 0.015, 0.058, 0.146, 0.098, 0.128)
-  part(head, panel, strip, 0, 0.023, 0.18, 0.172, 0.022, 0.012)
-  part(head, panel, carbon, 0, 0.005, -0.132, 0.16, 0.067, 0.024)
-  part(head, panel, strip, 0, 0.005, -0.146, 0.102, 0.014, 0.008)
+  part(head, helmet, armor, 0, 0.02, 0, 0.152, 0.263, 0.164)
+  part(head, shell, carbon, 0, -0.078, 0.035, 0.116, 0.074, 0.129)
+  for (const y of [-0.38, -0.315, -0.25]) {
+    part(body, shell, steel, 0, y, 0, 0.139, 0.029, 0.12)
+  }
+  part(head, ballJoint, glass, 0, 0.015, 0.058, 0.155, 0.089, 0.137)
+  part(head, panel, strip, 0, 0.023, 0.193, 0.151, 0.022, 0.012)
+  part(head, panel, carbon, 0, 0.005, -0.156, 0.16, 0.067, 0.024)
+  part(head, panel, strip, 0, 0.005, -0.17, 0.102, 0.014, 0.008)
   for (const side of [-1, 1]) {
-    part(body, panel, carbon, 0, -0.023, side * 0.131, 0.108, 0.23, 0.039)
-    part(body, panel, strip, 0, -0.018, side * 0.154, 0.029, 0.139, 0.009)
+    part(head, shell, steel, side * 0.136, 0.012, 0, 0.057, 0.041, 0.057).rotation.z = side * Math.PI / 2
+    part(body, ballJoint, armor, side * 0.252, 0.049, 0, 0.117, 0.107, 0.122)
+    part(body, bearing, steel, side * 0.35, 0.048, 0, 1, 1, 1).rotation.y = Math.PI / 2
+    part(body, panel, steel, side * 0.143, 0.043, 0.129, 0.134, 0.022, 0.022).rotation.z = side * 0.38
+    part(body, panel, carbon, 0, -0.023, side * 0.131, 0.108, 0.205, 0.054)
+    part(body, panel, strip, 0, -0.018, side * 0.164, 0.029, 0.139, 0.009)
     part(body, panel, steel, side * 0.127, 0.057, -0.146, 0.154, 0.028, 0.023).rotation.z = side * 0.22
   }
   const delta = new T.Vector3()
@@ -64,6 +80,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
     root.add(link)
     part(link, shell, steel, 0, 0, 0, radius * 0.64, 1, radius * 0.64)
     part(link, shell, distal ? armor : carbon, 0, -0.048, 0, radius, 0.67, radius)
+    part(link, shell, steel, 0, 0.288, 0, radius * 0.84, 0.064, radius * 0.84)
     part(link, shell, distal ? carbon : armor, 0, -0.3, 0, radius * 1.06, 0.17, radius * 1.06)
     return (a, b) => {
       pivot.position.copy(a)
@@ -192,7 +209,6 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       )
     root.position.z = T.MathUtils.lerp(root.position.z, -sign * (toss.z + 0.81), setup)
     const liftFoot = footwork(dt)
-    shadow.position.set(root.position.x, 0.004, root.position.z)
     grip.sub(root.position).multiply(axes)
     const lean = T.MathUtils.clamp(grip.z - 0.7, 0, 1)
     const breath = Math.sin(time * 0.003 + sign) * 0.026

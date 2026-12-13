@@ -3,6 +3,7 @@ import { cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServe
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
 export class Duel {
   constructor(events = {}) {
+    this.challenge = false
     this.events = events
     this.restart()
   }
@@ -12,11 +13,13 @@ export class Duel {
     this.resetBall()
   }
 
-  get over() { return gameOver(...this.score) }
+  get over() { return this.challenge ? this.score.some(Boolean) : gameOver(...this.score) }
   get server() { return playerServes(...this.score) ? 0 : 1 }
 
   resetBall() {
     if (this.over) return
+    this.streak = 0
+    if (this.challenge) this.events.count?.(this.streak)
     this.phase = 'idle'
     this.source = this.server
     this.ball = { x: 0, y: toss.height(0), z: toss.z }
@@ -131,6 +134,11 @@ export class Duel {
       if (['イン', 'レット', '自陣に落下'].includes(p.result)) this.events.bounce?.()
       if (p.result === 'レット') return this.point(null, now)
       if (p.result !== 'イン') return this.point(1 - this.source, now)
+      // サーブだけは相手コートに届く前に自陣でバウンドする。
+      if (this.challenge && !this.firstBounce) {
+        this.streak++
+        this.events.count?.(this.streak)
+      }
     }
     // 描画が飛んでも2バウンド目の位置で台に入ったか判定する。
     if (t >= p.second) {

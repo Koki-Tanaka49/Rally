@@ -7,11 +7,12 @@ export const paddleHeight = 0.37
 export const rubberOffset = 0.035
 export const rubberDepth = 0.047
 
-// 表はローカルの−Z。試合では打点補正に使う楕円をそのまま描く。
-const face = new T.SphereGeometry(1, 48, 32)
+// 表はローカルの−Z。芯板と両面のラバーを平らな楕円盤で重ねる。
+const face = new T.CylinderGeometry(1, 1, 2, 64).rotateX(Math.PI / 2)
 const graphite = 0x152031
 function piece(parent, geometry, color, z = 0) {
   const obj = new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: 0.66 }))
+  obj.castShadow = true
   obj.position.z = z
   parent.add(obj)
   return obj
@@ -39,11 +40,11 @@ export function paddle(z) {
   pivot.position.set(0, 1.55, z)
   if (z > 0) group.position.y = gripHeight
   addHandle(group)
-  piece(group, face, 0xffc886).scale.set(paddleRadius, paddleHeight, 0.065)
+  piece(group, face, 0xffc886).scale.set(paddleRadius, paddleHeight, rubberOffset)
   for (const side of [-1, 1]) {
-    const rubber = piece(group, face, side < 0 ? 0xdd1324 : graphite, side * rubberOffset)
-    rubber.material.roughness = 0.72
-    rubber.scale.set(0.321, 0.36, rubberDepth)
+    const rubber = piece(group, face, side < 0 ? 0xdd1324 : graphite, side * (rubberOffset + rubberDepth / 2))
+    rubber.material.roughness = 0.58
+    rubber.scale.set(0.321, 0.365, rubberDepth / 2)
   }
   return pivot
 }

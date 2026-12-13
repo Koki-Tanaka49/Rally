@@ -154,6 +154,8 @@ for (const [server, origin] of [
           seat.stance = msg.stance
           seat.pose = msg.pose
           broadcast(seat, { ready: true, stance: seat.stance, pose: seat.pose })
+        } else if (seat.stance && msg?.restart === true) {
+          broadcast(seat, { restart: true })
         } else if (seat.stance && msg?.toss === true) {
           broadcast(seat, { toss: true })
         } else if (

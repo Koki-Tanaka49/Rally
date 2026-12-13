@@ -129,6 +129,8 @@ canvas {
   background: #a1c4df88;
   transform: skew(-18deg);
 }
+#points:has(#losses[hidden]) { padding-block: .22em }
+#points:has(#losses[hidden])::before { display: none }
 #score { color: var(--ice) }
 #losses { order: 2; color: var(--coral) }
 #points span { position: relative }
@@ -228,38 +230,66 @@ canvas {
 #music:hover { background: #1e3852 }
 .court button:active { transform: scale(.96) }
 
-.phone button {
-  background: #fffaf6;
-  color: #40100d;
-  border: none;
-  border-radius: 50px;
-  padding: 20px 24px;
-  min-width: 255px;
-  font: 700 18px system-ui;
-  letter-spacing: .05em;
-  cursor: pointer;
-  box-shadow: 0 8px 24px #65041538, inset 0 -2px 0 #57041016;
-  transition:
-    transform 0.15s,
-    background 0.15s;
-}
-.phone button:active {
-  background: #ffe5df;
-  transform: scale(0.97);
-}
-.phone button:disabled {
-  opacity: 0.85;
-}
 .phone {
+  height: 100dvh;
   display: grid;
-  place-items: center;
-  min-height: 100dvh;
-  text-align: center;
-  padding: 24px 12px;
-  /* 画面そのものが赤いラバー。持ち替えても色は変えない。 */
+  grid-template-rows: 1fr 38%;
+  justify-items: center;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
   background:
-    radial-gradient(#6b081017 0.6px, transparent 0.9px) 0 0 / 3px 3px,
-    radial-gradient(ellipse at 25% 0%, #ff5542, #ed2326 52%, #990717);
+    radial-gradient(#84001021 .65px, transparent .9px) 0 0 / 3px 3px,
+    radial-gradient(ellipse at 35% 25%, #ff2530, #ec1124 65%, #d40719);
+}
+.controls {
+  align-self: center;
+  display: grid;
+  gap: 14px;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.phone button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  min-height: 52px;
+  padding: 12px 20px;
+  min-width: min(235px, 78vw);
+  border: 0;
+  border-radius: 40px;
+  font: 700 17px system-ui;
+  letter-spacing: .05em;
+  background: #fffaf6;
+  color: #631019;
+  cursor: pointer;
+  box-shadow: 0 5px 18px #73041538;
+}
+.phone button:active { transform: scale(.97) }
+.phone button:disabled { opacity: .85 }
+.controls:has(#restart-match:not([hidden])) #calibrate {
+  background: #90001455;
+  border: 1px solid #ffffff90;
+  color: white;
+  box-shadow: none;
+}
+#restart-match:not([hidden]) {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+}
+#restart-match svg {
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.grip {
+  height: 100%;
+  width: min(44vw, 20dvh);
+  filter: drop-shadow(5px 6px 6px #62041366);
 }
 
 .court [hidden] { display: none !important }
@@ -300,6 +330,12 @@ canvas {
 }
 #menu h1 { margin: 0 0 6%; color: #f8fbff }
 #menu h1 svg { display: block; width: 100% }
+#challenge-title {
+  margin: 0 0 .4em 3%;
+  color: var(--accent-warm);
+  font-size: clamp(16px, 2.5vmin, 28px);
+  letter-spacing: .08em;
+}
 #menu button {
   position: relative;
   display: flex;
@@ -315,6 +351,9 @@ canvas {
   border-radius: 5px;
   transform: skew(-10deg);
   margin-left: 1.5%;
+}
+@media (width < 850px), (height < 500px) {
+  #menu button { gap: .65em; padding-inline: .9em; letter-spacing: 0 }
 }
 #menu button > * { transform: skew(10deg) }
 #menu #solo {
