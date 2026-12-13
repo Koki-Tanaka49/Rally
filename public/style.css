@@ -2,10 +2,10 @@
   box-sizing: border-box;
 }
 :root {
-  --mint: #64f4d2;
+  --accent-warm: #ff9638;
   --ice: #77ccff;
   --coral: #ff7678;
-  --panel: #091824d9;
+  --panel: #06101de8;
   --line: inset 0 0 0 1px #bbe4ff36;
   --edge: clamp(16px, 3.5vmin, 46px);
 }
@@ -98,7 +98,7 @@ canvas {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-#restart:hover, #restart:focus-visible { background: var(--mint) }
+#restart:hover, #restart:focus-visible { background: var(--accent-warm) }
 @media (prefers-reduced-motion: no-preference) {
   #result:not([hidden]) > * { animation: reveal .28s ease-out }
   @keyframes reveal {
@@ -115,9 +115,9 @@ canvas {
   gap: .35em;
   background: var(--panel);
   box-shadow: var(--line), 0 8px 32px #0002;
-  border-radius: .39em;
+  border-radius: .12em;
   padding: .22em .44em .4em;
-  font: 800 clamp(30px, 6.2vmin, 68px)/1 -apple-system, Arial, sans-serif;
+  font: italic 900 clamp(30px, 6.2vmin, 68px)/1 -apple-system, Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 16px #030c20;
 }
@@ -155,7 +155,7 @@ canvas {
 #qr {
   width: clamp(112px, 17vmin, 186px);
   background: white;
-  border-radius: 13px;
+  border-radius: 6px;
   padding: 5px;
   box-shadow: 0 9px 32px #0003;
 }
@@ -168,7 +168,7 @@ canvas {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border-radius: 24px;
+  border-radius: 7px;
   background: var(--panel);
   box-shadow: var(--line);
   color: #c4d7eb;
@@ -185,7 +185,7 @@ canvas {
   place-items: center;
   width: 40px;
   height: 38px;
-  border-radius: 20px;
+  border-radius: 4px;
 }
 #difficulty input {
   position: absolute;
@@ -199,7 +199,7 @@ canvas {
 #difficulty label:hover { background: #1e3852 }
 #difficulty label:has(:checked) {
   color: #071126;
-  background: var(--mint);
+  background: var(--accent-warm);
   text-shadow: none;
 }
 #difficulty label:has(:focus-visible) { outline: 2px solid white }
@@ -223,7 +223,7 @@ canvas {
 }
 #music ellipse { fill: currentColor }
 #music .mute { filter: drop-shadow(0 2px 0 #071126) }
-#music[aria-pressed=true] { color: var(--mint) }
+#music[aria-pressed=true] { color: var(--accent-warm) }
 #music[aria-pressed=true] .mute { display: none }
 #music:hover { background: #1e3852 }
 .court button:active { transform: scale(.96) }
@@ -264,68 +264,67 @@ canvas {
 
 .court [hidden] { display: none !important }
 .court[data-mode="menu"] {
-  background: radial-gradient(ellipse 46% 75% at 74% 45%, #14526b 0%, #0a293c 44%, transparent 87%),
-    linear-gradient(122deg, #050c17 15%, #071423 70%, #040917);
+  min-height: 100dvh;
+  background: #020b15;
 }
+[data-mode="menu"] canvas { display: none }
 .court[data-mode="menu"]::before {
   z-index: -1;
-  background: linear-gradient(90deg, #85d9ff13 1px, transparent 1px),
-    linear-gradient(#85d9ff13 1px, transparent 1px);
-  background-size: 7vmin 7vmin;
-  mask-image: linear-gradient(105deg, transparent 25%, #0008 70%, #000);
-  transform: perspective(43vh) rotateX(57deg) scale(2.1);
-  transform-origin: 50% 100%;
-  top: 72%;
+  background: linear-gradient(90deg, #01081666, transparent 60%), url('/matchpoint.jpg') 58% center / cover no-repeat;
 }
-#arc {
-  display: none;
-  position: absolute;
-  pointer-events: none;
-  width: min(56vw, 86vh);
-  left: 71.1%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  overflow: visible;
-  z-index: -1;
-}
-[data-mode="menu"] #arc { display: block }
 #menu {
   position: absolute;
-  top: 50%;
-  left: 10%;
+  top: 49%;
+  left: 9%;
   transform: translateY(-50%);
-  width: min(33vw, 50vh, 480px);
+  width: min(37vw, 61vh, 650px);
   display: grid;
-  gap: clamp(12px, 1.9vh, 22px);
+  gap: clamp(10px, 1.5vh, 18px);
 }
-#menu h1 {
-  margin: 0 0 min(5vh, 3vw) -.3%;
-  color: #f7fcff;
+.discipline {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin: 0 0 1% 4%;
+  font: 700 clamp(10px, 1.45vmin, 17px)/1 Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .36em;
+  color: #d2e1ed;
 }
-#menu h1 svg { display: block; width: 101% }
+.discipline::before {
+  content: '';
+  width: 2.1em;
+  height: 1.05em;
+  transform: skew(-24deg);
+  background: repeating-linear-gradient(90deg,#ff8132 0 24%,transparent 24% 38%);
+}
+#menu h1 { margin: 0 0 6%; color: #f8fbff }
+#menu h1 svg { display: block; width: 100% }
 #menu button {
   position: relative;
   display: flex;
   align-items: center;
-  gap: .85em;
-  height: clamp(48px, 9.6vh, 86px);
-  padding: 0 1.2em;
-  border-radius: clamp(12px, 1.85vmin, 22px);
-  font: 750 clamp(16px, 2.5vmin, 25px)/1 -apple-system, 'Hiragino Sans', sans-serif;
-  letter-spacing: .03em;
-  background: #132738bf;
-  box-shadow: inset 0 0 0 1px #bde9ff33;
+  gap: 1em;
+  width: 86%;
+  height: clamp(44px, 8vh, 88px);
+  padding: 0 1.55em;
+  font: 800 clamp(15px, 2.25vmin, 25px)/1 -apple-system, 'Hiragino Sans', sans-serif;
+  letter-spacing: .07em;
+  background: linear-gradient(105deg, #183047ee, #0c1b2ae8);
+  border: 1px solid #b2d9fa4a;
+  border-radius: 5px;
+  transform: skew(-10deg);
+  margin-left: 1.5%;
 }
+#menu button > * { transform: skew(10deg) }
 #menu #solo {
-  background: var(--mint);
-  color: #031b22;
-  box-shadow: inset 0 1px 0 #ffffff52, 0 7px 30px #00cec217;
+  background: linear-gradient(105deg,#ffac48,#ff762a);
+  color: #110c07;
+  border-color: #ffad64;
+  box-shadow: 0 6px 34px #ff701422;
 }
-#menu button:hover, #menu button:focus-visible { filter: brightness(1.12) }
-@media (prefers-reduced-motion: no-preference) {
-  #menu button { transition: transform .17s ease-out, filter .17s }
-  #menu button:hover { transform: translateX(5px) }
-}
+#menu button:hover, #menu button:focus-visible { filter: brightness(1.18) }
+#menu button:focus-visible { outline: 3px solid white; outline-offset: 4px }
 #menu button::after {
   content: '';
   margin-left: auto;
@@ -333,7 +332,13 @@ canvas {
   height: .42em;
   border-top: 2px solid;
   border-right: 2px solid;
-  transform: rotate(45deg);
+  transform: skew(10deg) rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .court[data-mode="menu"]::before { animation: breathe 15s ease-in-out infinite alternate }
+  @keyframes breathe { to { transform: scale(1.036) } }
+  #menu button { transition: transform .18s ease-out, filter .18s }
+  #menu button:hover { transform: translateX(6px) skew(-10deg) }
 }
 #menu button svg, #back svg {
   width: 1.4em;
@@ -356,16 +361,15 @@ canvas {
   box-shadow: var(--line);
   z-index: 3;
 }
-#back:hover { color: var(--mint) }
+#back:hover { color: var(--accent-warm) }
 .court[data-mode="solo"] #difficulty { left: calc(var(--edge) + 56px) }
 @media (aspect-ratio < 1) {
-  .court[data-mode="menu"] {
-    background: radial-gradient(ellipse 74% 48% at 55% 24%, #104963, transparent 93%), #050e1a;
+  .court[data-mode="menu"]::before {
+    background: linear-gradient(transparent 34%, #020b15 56%), url('/matchpoint.jpg') 87% top / auto 56% no-repeat;
   }
-  #menu { width: min(73vw, 42vh); left: 50%; top: 68%; transform: translate(-50%, -50%) }
+  #menu { width: min(75vw, 44vh); left: 50%; top: 68%; transform: translate(-50%, -50%) }
   #menu h1 { margin-bottom: 2vh }
-  #menu button { height: clamp(44px, 7vh, 70px) }
-  #arc { width: min(92vw, 45vh); left: 50%; top: 25.9% }
+  #menu button { height: clamp(44px, 7vh, 70px); width: 97% }
 }
 @media (max-width: 390px) {
   .court[data-mode="solo"] #back { bottom: calc(var(--edge) + 55px) }
@@ -385,7 +389,7 @@ canvas {
   inset: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: #020c23a6;
+  background: #030916cd;
   backdrop-filter: blur(3px);
 }
 #pairing article {
@@ -395,11 +399,11 @@ canvas {
   align-content: center;
   gap: clamp(10px, 2.3vmin, 24px);
   color: var(--team);
-  background: radial-gradient(ellipse at 50% 100%, #1263e636, transparent 70%);
+  background: radial-gradient(ellipse at 50% 100%, #1263e652, transparent 70%);
 }
 #pairing article + article {
   --team: var(--coral);
-  background: radial-gradient(ellipse at 50% 100%, #fc29452b, transparent 70%);
+  background: radial-gradient(ellipse at 50% 100%, #fc294542, transparent 70%);
 }
 #pairing h2, #pairing strong {
   margin: 0;
@@ -409,7 +413,7 @@ canvas {
 #pairing img, #pairing strong {
   width: min(36vw, 42vh, 300px);
   aspect-ratio: 1;
-  border-radius: 7%;
+  border-radius: 4%;
 }
 #pairing img {
   padding: 1.4%;

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Quaternion, Vector3 } from 'three'
+import { Euler, Quaternion, Vector3 } from 'three'
 import { detector } from './public/motion.js'
 import { flight } from './public/physics.js'
 
@@ -702,12 +702,12 @@ test('前の振りから面を返し切った瞬間に、静止を挟まず次�
 })
 
 test('面を返すときの横揺れや一瞬の加速だけでは打たない', () => {
-  for (const start of [350, 170]) for (const rotation of [-1, 1]) for (const x of [-3, 3, 14]) {
+  for (const start of [350, 170]) for (const rotation of [-1, 1]) for (const z of [6, 8, 10]) for (const x of [-3, 3, 14]) {
     const d = ready()
     d.orient(upright(start))
     for (const [i, angle] of [60, 80, 95, 105, 115, 125, 140, 155, 180, 180].entries()) {
       d.orient(upright(start + rotation * angle))
-      const a = x === 14 ? { ...idle, x: angle === 115 ? x : 0 } : { x, y: 0, z: 10 }
+      const a = x === 14 ? { ...idle, x: angle === 115 ? x : 0 } : { x, y: 0, z }
       assert.equal(d.sample(a, 100 + i * 16), undefined)
     }
     for (let i = 0; i < 10; i++) assert.equal(d.sample(idle, 260 + i * 16), undefined)
@@ -888,4 +888,253 @@ test('裏で軽く引いた後も、続く軽い右振りを拾い、短い減�
   assert.deepEqual(replay([7, 7, 7]), [-1, 1])
   assert.deepEqual(replay([7]), [-1])
   assert.deepEqual(replay([5, 5, 5]), [-1])
+})
+
+test('面を返した直後、正方向に続く軽い振りだけを拾う', () => {
+  for (const [angle, face, peak] of [[0, 'back', 3.2], [180, 'front', 4]]) {
+    for (const sustained of [false, true]) {
+      const d = ready()
+      d.orient(upright(350 + 180 - angle))
+      d.orient(upright(350 + 90))
+      d.orient(upright(350 + angle))
+      const hits = [peak, sustained ? peak + 0.1 : 0, 0, 0]
+        .map((x, i) => d.sample({ ...idle, x }, 100 + i * 16)).filter(Boolean)
+      assert.equal(hits.length, sustained ? 1 : 0)
+      if (sustained) {
+        assert.equal(hits[0].face, face)
+        assert.equal(hits[0].direction, angle ? -1 : 1)
+      }
+    }
+  }
+})
+
+test('面が開ききる手前に始めた軽い横振りも、一度だけ新しい面で打つ', () => {
+  for (const [start, face, x] of [[350, 'front', 7], [170, 'back', 5.6]]) {
+    const d = ready()
+    d.orient(upright(start))
+    d.orient(upright(start + 90))
+    d.orient(upright(start + 125))
+    assert.equal(d.sample({ ...idle, x }, 100), undefined)
+    d.orient(upright(start + 180))
+    const hits = [x * 0.57, 0, 0].map((v, i) => d.sample({ ...idle, x: v }, 116 + i * 16)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].face, face)
+    assert.equal(hits[0].direction, face === 'front' ? -1 : 1)
+  }
+})
+
+test('小さな振りでも両面で加速が続けば拾い、一瞬の揺れは除く', () => {
+  for (const [angle, x, direction] of [[350, 3, 1], [170, 3.75, -1]]) {
+    for (const next of [0, x]) {
+      const d = ready()
+      d.orient(upright(180 + angle))
+      d.orient(upright(90 + angle))
+      d.orient(upright(angle))
+      const hits = [x, next, 0, 0].map((v, i) => d.sample({ ...idle, x: v }, 100 + i * 16)).filter(Boolean)
+      assert.deepEqual(hits.map(hit => hit.direction), next ? [direction] : [])
+    }
+  }
+})
+
+test('裏の小さな横揺れは除き、前に押す従来の軽打は拾う', () => {
+  for (const [x, z, count] of [[2.9, 0, 0], [3, 6, 0], [3.5, 11, 1]]) {
+    const d = ready()
+    const hits = [100, 116, 132].map(t => d.sample(t === 132 ? idle : { x, y: 0, z }, t))
+    assert.equal(hits.filter(Boolean).length, count)
+  }
+})
+
+test('軽く引き上げて真下に振り、止めても表裏それぞれカット一回だけ', () => {
+  for (const alpha of [0, 180]) for (const sign of [-1, 1]) for (const linear of [true, false]) {
+    const d = detector()
+    d.orient(upright(0))
+    const sample = (y, t) => d.sample(linear ? { ...idle, y: sign * y } : null, t,
+      { ...idle, y: sign * (9.81 + y) })
+    for (let i = 0; i < 30; i++) sample(0, i)
+    d.orient(upright(alpha))
+    const hits = [3, 4, 0, -5, -10, -11, 0, 8, 9].map((y, i) => sample(y, 100 + i * 16)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].brush, -1)
+    assert.equal(hits[0].face, alpha ? 'front' : 'back')
+    assert.equal(hits[0].direction, alpha ? -1 : 1)
+  }
+})
+
+test('単発の下振りや途切れた入力は無視し、斜め下のカットは横振りより優先', () => {
+  const d = ready()
+  for (const t of [100, 200]) assert.equal(d.sample({ ...idle, y: -9 }, t), undefined)
+  d.sample(idle, 216)
+  const wave = { x: -5, y: -8, z: -3 }
+  assert.equal(d.sample(wave, 232), undefined)
+  const hit = d.sample(wave, 248)
+  assert.equal(hit.brush, -1)
+  assert.equal(hit.power, 0.5)
+})
+
+test('すくいの準備でゆっくり下げた場合は上振りだけを送る', () => {
+  const d = ready()
+  const hits = [-5, -5, -5, 5, 10, 12].map((y, i) =>
+    d.sample({ ...idle, y }, 100 + i * 16)).filter(Boolean)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].brush, 1)
+})
+
+test('表裏とも前押しの有無によらず、横から真下まで1度ずつ切ると滑らかに減速する', () => {
+  for (const alpha of [350, 170]) for (const push of [0, 5]) {
+    let prev
+    for (let angle = 0; angle <= 90; angle++) {
+      const d = ready()
+      d.orient(upright(alpha))
+      const rad = angle * Math.PI / 180
+      const hits = [9, 12, 10, 0].map((v, i) => d.sample({
+        x: v * Math.cos(rad), y: -v * Math.sin(rad), z: alpha === 350 ? -push : push,
+      }, 100 + 16 * i)).filter(Boolean)
+      assert.equal(hits.length, 1)
+      const [hit] = hits
+      assert.ok(Math.abs(hit.power - 0.75) < 0.001)
+      assert.equal(hit.direction, alpha === 350 ? 1 : -1)
+      const path = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
+      assert.equal(path.result, 'イン')
+      const land = path.at(path.impact)
+      const speed = (land.z - path.at(path.impact + 0.05).z) / 0.05
+      if (prev) {
+        assert.ok(hit.brush <= prev.brush && prev.brush - hit.brush < 0.02)
+        assert.ok(Math.abs(land.x - prev.x) < 0.02)
+        assert.ok(speed <= prev.speed + 1e-8 && prev.speed - speed < 0.09)
+      }
+      prev = { brush: hit.brush, x: land.x, speed }
+    }
+  }
+})
+
+test('斜め下に引く準備や奥行きが主の動作で次のドライブを消費しない', () => {
+  for (const prep of [{ x: -4.5, y: -5.5, z: 0 }, { x: 3, y: -7, z: -12 }]) {
+    const d = ready()
+    for (const t of [100, 116]) assert.equal(d.sample(prep, t), undefined)
+    d.sample({ ...idle, x: 9, y: 6 }, 132)
+    d.sample({ ...idle, x: 12, y: 6 }, 148)
+    assert.ok(d.sample(idle, 164).brush > 0)
+  }
+})
+
+test('赤は画面側、黒は背面側。軽いカットで打球面を右・左へゆっくり向けるとその側に曲がる', () => {
+  for (const [alpha, face] of [[170, 'front'], [350, 'back']]) {
+    for (const side of [-1, 1]) {
+      const play = degrees => {
+        const d = ready()
+        for (let i = 0; i <= 8; i++) {
+          d.orient(upright(alpha - degrees * side * i / 8))
+          const hit = d.sample({ ...idle, y: i === 7 ? -3.5 : i === 8 ? -5.5 : 0 }, 100 + i * 16)
+          if (i < 8) assert.equal(hit, undefined)
+          else return hit
+        }
+      }
+      assert.equal(Math.abs(play(1).twist), 0)
+      const hit = play(6)
+      assert.equal(hit.face, face)
+      assert.equal(hit.brush, -1)
+      assert.ok(hit.sideTilt * side > 0)
+      assert.ok(hit.twist * side > 0.44 && hit.twist * side < play(12).twist * side)
+      const p = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
+      assert.equal(p.result, 'イン')
+      assert.ok((p.at(p.impact).x / 2 - p.at(p.impact / 2).x) * side > 0.04)
+    }
+  }
+})
+
+test('赤い面を開くだけでは横回転を加えず、前へ押す振り下ろしも拾う', () => {
+  const d = ready()
+  d.orient(upright(155))
+  d.sample(idle, 100)
+  d.orient({ alpha: 155, beta: 60, gamma: 0 })
+  const angle = Math.PI / 6
+  const down = { x: 0, y: -8 * Math.cos(angle), z: -8 * Math.sin(angle) }
+  d.sample(down, 116)
+  const hit = d.sample(down, 132)
+  assert.equal(hit.face, 'front')
+  assert.ok(hit.lift > 0.4)
+  assert.equal(Math.abs(hit.twist), 0)
+  const push = ready()
+  const wave = { x: 0, y: -5.5, z: -6 }
+  push.sample(wave, 100)
+  assert.equal(push.sample(wave, 116).brush, -1)
+})
+
+test('カットの引きと本振りでひねりが逆なら直前の方向を使う', () => {
+  const d = ready()
+  d.orient(upright(170))
+  d.sample(idle, 100)
+  d.orient(upright(183))
+  d.sample(idle, 164)
+  d.orient(upright(175))
+  d.sample({ ...idle, y: -6 }, 212)
+  assert.ok(d.sample({ ...idle, y: -7 }, 228).twist > 0.4)
+})
+
+test('画面の上端を右に倒して保てば右、左なら左に曲がる。表裏とも面を30度開いても方向を保つ', () => {
+  for (const front of [true, false]) for (const side of [-1, 1]) {
+    function cut(degrees, opening) {
+      const d = ready()
+      const rad = Math.PI / 180
+      // 視点に対して上端を傾け、面を開く。赤は端末の画面を相手に向ける。
+      const q = new Quaternion().setFromEuler(new Euler(opening * rad, 0, -side * degrees * rad))
+      if (front) q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI))
+      const world = new Quaternion().setFromEuler(new Euler(Math.PI / 2, 0, 350 * rad, 'ZXY'))
+      const e = new Euler().setFromQuaternion(world.multiply(q), 'ZXY')
+      const pose = { alpha: e.z / rad, beta: e.x / rad, gamma: e.y / rad }
+      for (let i = 0; i < 15; i++) {
+        d.orient(pose)
+        d.sample(idle, 100 + i * 16)
+      }
+      const down = new Vector3(0, -9, 0).applyQuaternion(q.invert())
+      d.sample(down, 340)
+      return d.sample(down, 356)
+    }
+    for (const opening of [0, 30]) {
+      const small = flight({ x: 0, y: 1.56, z: 2.4 }, 0, cut(4, opening))
+      const bend = small.at(small.impact).x / 2 - small.at(small.impact / 2).x
+      assert.ok(side * bend > (opening ? 0.04 : 0.09))
+      const light = cut(6, opening)
+      assert.ok(side * light.twist > 0.3)
+      const hit = cut(12, opening)
+      assert.equal(hit.face, front ? 'front' : 'back')
+      assert.ok(Math.abs(hit.sideTilt) < 1e-6)
+      assert.ok(side * hit.twist > 0.55 && side * hit.twist > side * light.twist)
+      const p = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
+      assert.equal(p.result, 'イン')
+      assert.ok(side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x) > 0.1)
+      assert.ok(side * p.vx > 0)
+    }
+    assert.equal(Math.abs(cut(2, 75).twist), 0)
+  }
+})
+
+test('面を大きく開いても打球面の横向きの変化はカットに残す', () => {
+  const d = ready()
+  const pose = { alpha: 170, beta: 20, gamma: 0 }
+  d.orient(pose)
+  d.orient(pose)
+  d.sample(idle, 100)
+  d.orient({ ...pose, alpha: 158 })
+  const rad = 20 * Math.PI / 180
+  const down = { x: 0, y: -8 * Math.sin(rad), z: -8 * Math.cos(rad) }
+  d.sample(down, 116)
+  assert.ok(d.sample(down, 132).twist > 0.75)
+})
+
+test('短いカットと軽い引き直後のカットを表裏とも一度だけ拾う', () => {
+  for (const alpha of [170, 350]) {
+    for (const wave of [
+      [[0, -2.5], [0, -9], [0, -2.5]],
+      [[-5.5, 0], [0, -6], [0, -9]],
+    ]) {
+      const d = ready()
+      d.orient(upright(alpha))
+      const hits = [...wave, [0, 0], [0, 7], [0, 8]]
+        .map(([x, y], i) => d.sample({ x, y, z: 0 }, 100 + 16 * i)).filter(Boolean)
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].brush, -1)
+      assert.equal(hits[0].direction, alpha === 170 ? -1 : 1)
+    }
+  }
 })

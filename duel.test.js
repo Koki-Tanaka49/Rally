@@ -149,3 +149,60 @@ test('サーブ交代、デュース、2点差で決着、リスタートまで�
   assert.equal(game.server, 0)
   assert.equal(game.phase, 'idle')
 })
+
+test('持ち替え直後は両面とも120ms早く振れるが、140ms前は早すぎる', () => {
+  for (const shot of [front, back]) for (const lead of [120, 140]) {
+    const game = new Duel()
+    start(game)
+    const at = game.since + game.path.impact * 1000
+    game.turn(1, shot.face)
+    game.swing(1, shot, at - lead)
+    assert.equal(game.source, 0)
+    game.advance(at + 5)
+    assert.equal(game.source, lead === 120 ? 1 : 0)
+  }
+})
+
+test('手元を抜けた深い球は表裏のカットだけで拾え、見送ると失点する', () => {
+  for (const shot of [front, back, null]) {
+    const game = new Duel()
+    game.phase = 'flight'
+    game.since = 0
+    game.path = flight({ x: 0, y: 1.6, z: 2.4 }, 0, { ...back, aim: 0 })
+    const late = 1000 * (game.path.impact + 0.65)
+    game.advance(late)
+    assert.ok(-game.ball.z > 4.8 && -game.ball.z < 5.3)
+    if (!shot) {
+      game.advance(late + 100)
+      assert.deepEqual(game.score, [1, 0])
+      continue
+    }
+    for (const brush of [0, 1, -0.1]) {
+      game.swing(1, { ...shot, brush }, late)
+      assert.equal(game.source, 0)
+    }
+    game.swing(1, { ...shot, brush: -1 }, late)
+    assert.equal(game.source, 1)
+    assert.equal(game.path.result, 'イン')
+  }
+})
+
+test('落ちた球は切る量に応じて拾える高さが変わる', () => {
+  const game = new Duel()
+  game.ball = { x: 0, y: 0.59, z: -3 }
+  assert.equal(game.canReach(1, { ...back, brush: -0.01 }), false)
+  assert.equal(game.canReach(1, { ...back, brush: -0.7 }), true)
+  game.ball.y = 0.49
+  assert.equal(game.canReach(1, { ...back, brush: -1 }), false)
+})
+
+test('得点通知は1Pと2Pを区別し、レットは勝者なしで伝える', () => {
+  const events = []
+  const match = new Duel({ point: (winner, time) => events.push([winner, time]) })
+  for (const [winner, now] of [[0, 10], [null, 20], [1, 30]]) {
+    match.resetBall()
+    match.point(winner, now)
+  }
+  assert.deepEqual(events, [[0, 10], [null, 20], [1, 30]])
+  assert.deepEqual(match.score, [1, 1])
+})

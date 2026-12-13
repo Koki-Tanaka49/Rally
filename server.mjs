@@ -27,6 +27,8 @@ const seats = await Promise.all(['qr.svg', 'qr2.svg'].map(async (file, slot) => 
 }))
 const types = {
   html: 'text/html',
+  json: 'application/json',
+  jpg: 'image/jpeg',
   css: 'text/css',
   js: 'text/javascript',
   svg: 'image/svg+xml',
@@ -50,7 +52,7 @@ function pages(origin, files) {
       return res.writeHead(404).end()
     res
       .writeHead(200, {
-        'Content-Type': entry[0].startsWith('audio/') ? entry[0] : entry[0] + '; charset=utf-8',
+        'Content-Type': entry[0].startsWith('text/') ? entry[0] + '; charset=utf-8' : entry[0],
         'Cache-Control': 'no-store',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer',
@@ -61,6 +63,10 @@ function pages(origin, files) {
 const mac = http.createServer(
   pages(screen, [
     'index.html',
+    'matchpoint.jpg',
+    'cheer.mp3',
+    'spectator.json',
+    'arena.js',
     'game.js',
     'duel.js',
     'rally.mp3',
@@ -160,8 +166,7 @@ for (const [server, origin] of [
           Number.isFinite(msg.aim) &&
           Math.abs(msg.aim) <= 1 &&
           Number.isFinite(msg.brush) &&
-          msg.brush >= 0 &&
-          msg.brush <= 1 &&
+          Math.abs(msg.brush) <= 1 &&
           Number.isFinite(msg.twist) &&
           Math.abs(msg.twist) <= 1 &&
           Number.isFinite(msg.sideTilt) &&
