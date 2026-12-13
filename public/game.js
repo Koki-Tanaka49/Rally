@@ -891,6 +891,10 @@ const ws = new WebSocket('ws://' + location.host + '/ws')
 ws.onmessage = (e) => {
   const msg = JSON.parse(e.data)
   const rig = players[msg.slot]
+  if (msg.restart) {
+    if (mode === 'duel' || (mode === 'solo' && rig === home)) begin()
+    return
+  }
   if (msg.toss || 'power' in msg) {
     if (mode === 'solo' && rig === home) return msg.toss ? requestToss() : swing(msg)
     if (mode !== 'duel' || !bothReady()) return

@@ -1,5 +1,10 @@
 import { detector } from './motion.js'
-const button = document.querySelector('button')
+const button = document.querySelector('#calibrate')
+const restart = document.querySelector('#restart-match')
+restart.onclick = () => {
+  if (!restart.hidden && socket.readyState === WebSocket.OPEN)
+    socket.send(JSON.stringify({ restart: true }))
+}
 const key = location.hash.slice(1)
 let socket, detect, timer, stance, sentAt, screenLock
 async function keepScreenOn(session) {
@@ -13,6 +18,7 @@ async function keepScreenOn(session) {
   }
 }
 function stop(message) {
+  restart.hidden = true
   clearTimeout(timer)
   detect = undefined
   screenLock?.release()
@@ -55,11 +61,16 @@ async function start() {
   const session = detector(() => current.send(JSON.stringify({ toss: true })))
   detect = session
   try {
-    const results = await Promise.all(
+    const permissions = Promise.all(
       [DeviceMotionEvent, DeviceOrientationEvent]
         .filter((sensor) => typeof sensor.requestPermission === 'function')
         .map((sensor) => sensor.requestPermission()),
     )
+    // ユーザー操作が必要なセンサー許可を先に要求する。
+    if (document.fullscreenEnabled && !document.fullscreenElement)
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+        .catch(error => console.warn('全画面表示に切り替えられませんでした', error))
+    const results = await permissions
     if (results.some((permission) => permission !== 'granted')) throw Error()
   } catch {
     if (detect === session) stop('動作を許可して再試行')
@@ -98,6 +109,7 @@ function sample(e) {
     button.textContent = '構え直す'
     button.disabled = false
     socket.send(JSON.stringify(result))
+    restart.hidden = false
     keepScreenOn(detect)
   }
   if (result?.face) socket.send(JSON.stringify(result))
