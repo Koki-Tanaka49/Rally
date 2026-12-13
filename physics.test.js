@@ -458,7 +458,7 @@ test('振り下ろしはすくいより低く、強く切るほど着台時に�
     const p = play(1, side)
     assert.equal(p.result, 'イン')
     const curve = side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x)
-    assert.ok(curve > 0.12 && curve < 0.16)
+    assert.ok(curve > 0.28 && curve < 0.32)
     assert.ok(side * p.vx > 0)
   }
 })
@@ -483,5 +483,25 @@ test('後ろの低い打点でもカットは台に届き、高く浮いた球�
     assert.equal(Math.abs(play(0).spin), 0)
     assert.ok(side * full.spin > side * play(0.5).spin)
     assert.ok(side * play(0.5).spin > 0)
+  }
+})
+
+test('軽いカットもひねりに応じて左右に曲がり、着台後も同じ側に抜ける', () => {
+  for (const side of [-1, 1]) {
+    let previous = 0
+    for (const amount of [0, 0.25, 0.5, 1]) {
+      const p = flight(center, 0, { ...shot, power: 0.4, brush: -1, twist: side * amount })
+      const end = p.at(p.impact)
+      const curve = side * (end.x / 2 - p.at(p.impact / 2).x)
+      assert.equal(p.result, 'イン')
+      assert.ok(cpuReceive(cpuLevels.normal, 0, p).reachable)
+      if (amount === 0) assert.equal(Math.abs(curve), 0)
+      else {
+        assert.ok(curve > previous)
+        assert.ok(side * (p.at(p.impact + 0.1).x - end.x) > 0)
+      }
+      previous = curve
+    }
+    assert.ok(previous > 0.16)
   }
 })
