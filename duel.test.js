@@ -206,3 +206,44 @@ test('得点通知は1Pと2Pを区別し、レットは勝者なしで伝える'
   assert.deepEqual(events, [[0, 10], [null, 20], [1, 30]])
   assert.deepEqual(match.score, [1, 1])
 })
+
+test('ラリーチャレンジはサーブを除くインだけを数え、11回を超えても続き、ミスで記録が確定する', () => {
+  const counts = []
+  const game = new Duel({ count: n => counts.push(n) })
+  game.challenge = true
+  game.restart()
+  start(game)
+  for (let i = 0; i < 13; i++) {
+    const at = game.since + game.path.receiveAt * 1000
+    game.advance(at)
+    game.advance(at)
+    assert.equal(game.streak, i)
+    assert.equal(game.over, false)
+    if (i < 12) game.swing(1 - game.source, i % 2 ? back : front, at)
+  }
+  assert.deepEqual(counts, Array.from({ length: 13 }, (_, i) => i))
+  game.advance(30000)
+  game.advance(32000)
+  game.resetBall()
+  assert.equal(game.over, true)
+  assert.equal(game.streak, 12)
+  game.restart()
+  assert.equal(game.streak, 0)
+  assert.equal(game.server, 0)
+  assert.equal(game.over, false)
+})
+
+test('ラリーチャレンジはレットなら再開し、最初の返球がアウトなら0回で終了する', () => {
+  const game = new Duel()
+  game.challenge = true
+  start(game, 0, { ...back, power: 0.25, lift: -0.85 })
+  game.advance(2100)
+  game.advance(3300)
+  assert.equal(game.phase, 'idle')
+  start(game, 3400)
+  game.swing(1, { ...back, power: 1, sideTilt: 1 }, game.since + game.path.receiveAt * 1000)
+  assert.equal(game.path.result, 'アウト')
+  game.advance(game.since + game.path.impact * 1000 + 1)
+  assert.equal(game.over, true)
+  assert.equal(game.streak, 0)
+})

@@ -483,13 +483,19 @@ function feed(now, origin, service) {
 function showScore() {
   const vs = mode === 'duel'
   const [a, b] = vs ? duel.score : [score, losses]
-  const over = gameOver(a, b)
-  const mine = playerServes(a, b)
+  const over = vs ? duel.over : gameOver(a, b)
+  const mine = vs ? duel.server === 0 : playerServes(a, b)
+  result.hidden = !over
+  if (duel.challenge) {
+    points.dataset.server = points.dataset.winner = ''
+    points.setAttribute('aria-label', '連続返球数・やり直し')
+    if (over) $('#outcome').textContent = duel.streak
+    return
+  }
   $('#score').textContent = a
   $('#losses').textContent = b
   points.dataset.server = over ? '' : mine ? 'player' : 'cpu'
   points.dataset.winner = !over ? '' : a > b ? 'player' : 'cpu'
-  result.hidden = !over
   if (over) {
     $('#outcome').textContent = vs ? (a > b ? '1P WIN' : '2P WIN') : (a > b ? 'WIN' : 'LOSE')
     $('#final-score').textContent = a + '  –  ' + b
@@ -805,6 +811,7 @@ const duel = new Duel({
   },
   miss(slot, shot, now) { animateSwing(players[slot], shot, now) },
   bounce: () => tableHit(),
+  count(streak) { $('#score').textContent = streak },
   point(winner, now) {
     if (winner !== null) celebrate(now)
     showScore()
@@ -826,7 +833,10 @@ function pairing() {
     card.querySelector('strong').hidden = !players[slot].stance
   })
 }
-function choose(next) {
+function choose(next, challenge = false) {
+  duel.challenge = challenge
+  $('#losses').hidden = $('#final-score').hidden = challenge
+  points.setAttribute('aria-describedby', challenge ? 'score' : 'hits-label score misses-label losses')
   mode = next
   document.body.dataset.mode = next
   const split = next === 'duel'
@@ -848,6 +858,7 @@ function choose(next) {
 function menu() { choose('menu') }
 $('#solo').onclick = () => choose('solo')
 $('#versus').onclick = () => choose('duel')
+$('#challenge').onclick = () => choose('duel', true)
 $('#back').onclick = menu
 
 const ws = new WebSocket('ws://' + location.host + '/ws')

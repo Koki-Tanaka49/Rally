@@ -129,6 +129,8 @@ canvas {
   background: #a1c4df88;
   transform: skew(-18deg);
 }
+#points:has(#losses[hidden]) { padding-block: .22em }
+#points:has(#losses[hidden])::before { display: none }
 #score { color: var(--ice) }
 #losses { order: 2; color: var(--coral) }
 #points span { position: relative }
@@ -315,6 +317,9 @@ canvas {
   border-radius: 5px;
   transform: skew(-10deg);
   margin-left: 1.5%;
+}
+@media (width < 850px), (height < 500px) {
+  #menu button { gap: .65em; padding-inline: .9em; letter-spacing: 0 }
 }
 #menu button > * { transform: skew(10deg) }
 #menu #solo {
