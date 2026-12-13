@@ -159,7 +159,9 @@ export function detector(onToss) {
     const backhand = face === 'back' && acceleration.x > 0
     const base = backhand ? 4 : 5
     const threshold = Math.max(base, noiseFloor)
-    const lightThreshold = Math.max(base * 0.78, noiseFloor)
+    // 前後に強く動く持ち替えでは、小さな横揺れを軽打にしない。
+    const lateral = Math.abs(a.x) >= Math.abs(a.z)
+    const lightThreshold = Math.max(base * (lateral ? 0.74 : 0.78), noiseFloor)
     const plane = Math.hypot(a.x, a.y)
     const toward = cross * acceleration.x
     // 真横では端末の奥行きがゲーム内の左右になる。回転中から端末面内の静けさを数える。
@@ -182,7 +184,7 @@ export function detector(onToss) {
     if (confirmSwing) {
       confirmSwing = false
       // 軽い振りはすぐに勢いが落ちる細かな揺れと区別する。
-      const minimum = peak < threshold ? base * 0.75 : quiet
+      const minimum = peak < threshold ? base * (lateral ? 0.72 : 0.75) : quiet
       if (face !== strikeFace || (turning && !opening) || time - last > 40 ||
           toward < minimum || plane < quiet || depthOnly)
         peak = 0

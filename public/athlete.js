@@ -127,6 +127,34 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
   }
   const armLength = 0.92
   const shoulderX = 0.252
+  // 各足を下ろした時の基準位置を root.parent 座標で保持。分割画面の視点回転は含めない。
+  const plants = [new T.Vector3(), new T.Vector3()]
+  const start = new T.Vector3()
+  let planted = false, moving = -1, progress = 0
+  function reset() {
+    planted = false
+    moving = -1
+  }
+  function footwork(dt) {
+    if (!planted) {
+      for (const plant of plants) plant.copy(root.position)
+      planted = true
+    }
+    if (moving < 0) {
+      const left = root.position.distanceTo(plants[0])
+      const right = root.position.distanceTo(plants[1])
+      if (Math.max(left, right) < 0.16) return 0
+      // 最初は進行側を開き、次に取り残された足を寄せる。
+      const lead = sign * (root.position.x - plants[0].x) > 0 ? 1 : 0
+      moving = Math.abs(left - right) < 0.04 ? lead : left > right ? 0 : 1
+      start.copy(plants[moving])
+      progress = 0
+    }
+    progress = Math.min(1, progress + dt / 0.12)
+    plants[moving].lerpVectors(start, root.position, T.MathUtils.smoothstep(progress, 0, 1))
+    if (progress === 1) moving = -1
+    return Math.sin(progress * Math.PI)
+  }
   const arms = [],
     legs = []
   for (const side of [-1, 1]) {
@@ -165,24 +193,32 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
     })
     const hip = new T.Vector3(),
       knee = new T.Vector3()
-    const foot = new T.Vector3(side * 0.48, 0.14, side * 0.12)
+    const foot = new T.Vector3()
     const shortLeg = limb(shorts, dark), upperLeg = limb(thigh, skin), lowerLeg = limb(calf, skin)
     const kneecap = oval(root, skin, 0, 0, 0, 0.075, 0.075, 0.075)
     const shoe = new T.Group()
     root.add(shoe)
-    shoe.position.set(foot.x, 0, foot.z)
     shoe.rotation.y = side * 0.36
     oval(shoe, trim, 0, 0.029, 0.074, 0.106, 0.033, 0.236)
     oval(shoe, team, 0, 0.079, 0.074, 0.104, 0.066, 0.224).rotation.x = 0.12
     oval(shoe, dark, 0, 0.114, -0.029, 0.096, 0.079, 0.119)
-    legs.push(() => {
+    const index = legs.length
+    legs.push((lift) => {
+      // 急に遠い球へ踏み込んだ時だけ接地位置を脚の届く範囲に制限する。
+      const plant = plants[index]
+      delta.subVectors(plant, root.position).clampLength(0, 0.54)
+      plant.addVectors(root.position, delta)
+      const rise = moving === index ? lift : 0
+      foot.set(side * 0.44 + sign * delta.x, 0.14 + rise * 0.1, side * 0.1 + sign * delta.z)
+      shoe.position.set(foot.x, foot.y - 0.14, foot.z)
+      shoe.rotation.x = -0.13 * rise
       hip
         .set(side * 0.14, -0.54, 0)
         .applyQuaternion(body.quaternion)
         .add(body.position)
       knee.lerpVectors(hip, foot, 0.5)
       knee.x += side * 0.105
-      knee.z += 0.205
+      knee.z += 0.23 + (1.46 - body.position.y) * 0.24 + 0.05 * rise
       kneecap.position.copy(knee)
       shortLeg(hip, cuff.lerpVectors(hip, knee, 0.53))
       upperLeg(cuff, knee)
@@ -212,6 +248,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
         step - 0.42,
         T.MathUtils.damp(Math.max(3.12, Math.abs(root.position.z)), step, 15, dt),
       )
+    const liftFoot = footwork(dt)
     shadow.position.set(root.position.x, 0.004, root.position.z)
     grip.sub(root.position).multiply(axes)
     const lean = T.MathUtils.clamp(grip.z - 0.7, 0, 1)
@@ -228,17 +265,21 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       const back = T.MathUtils.clamp(shift, grip.x - 0.48, grip.x + 0.32)
       leanX = T.MathUtils.clamp(T.MathUtils.lerp(front, back, cross), -0.52, 0.52)
     }
+    // 構えでは膝を緩め、踏み込みで重心を落とし、振り抜きで伸びる。
+    const height = 1.44 + T.MathUtils.clamp((grip.y - 1.3) * 0.24, -0.18, 0.18)
+      - 0.055 * reach + 0.065 * stroke - 0.035 * liftFoot
     body.position.set(
       leanX,
-      1.51 + breath + T.MathUtils.clamp((grip.y - 1.3) * 0.31, -0.24, 0.24),
+      T.MathUtils.damp(body.position.y || height, height + breath, 14, dt),
       0.09 + lean * 0.43,
     )
-    body.rotation.x = 0.15 + lean * 0.51
+    body.rotation.x = 0.25 + lean * 0.4 - 0.08 * stroke
     // 右肩を引いて右足に乗り、インパクトから腰を左へ戻す。
     const forehandTurn = -0.34 + 0.28 * reach + 0.55 * stroke
-    body.rotation.y = near
+    const turn = near
       ? T.MathUtils.lerp(forehandTurn, 0.85 - stroke * 0.54, cross)
       : T.MathUtils.lerp(-0.31 + stroke * 0.52, 0.42 - stroke * 0.47, cross)
+    body.rotation.y = T.MathUtils.damp(body.rotation.y, turn, 18, dt)
     if (near) {
       // 台の奥で打つときは腕を引き伸ばさず、右肩ごと前に出る。
       const shoulder = free.set(-shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
@@ -249,7 +290,9 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
     head.rotation.x = -0.27 - lean * 0.31
     head.rotation.y = -body.rotation.y - 0.05
     arms[0](grip, cross)
-    free.set(0.575 + 0.16 * cross, 0.013 + breath, 0.47 - 0.69 * cross).add(body.position)
+    // 空いている手は胸の前に保ち、振り抜きに合わせて引く。
+    free.set(0.48 + 0.16 * cross + 0.08 * stroke, -0.08 + 0.11 * stroke,
+      0.53 - 0.31 * cross - 0.21 * stroke).add(body.position)
     if (tossAge !== undefined && tossAge < 0.42) {
       // 手のひらを球の下に置き、放したら少し持ち上げて脇に戻す。
       const lift = 0.26 * T.MathUtils.smoothstep(tossAge, 0, 0.12)
@@ -257,7 +300,7 @@ export function athlete(scene, near, racket, gripHeight, shadow, blue = near) {
       free.lerp(hand, 1 - T.MathUtils.smoothstep(tossAge, 0.12, 0.42))
     }
     arms[1](free)
-    for (const leg of legs) leg()
+    for (const leg of legs) leg(liftFoot)
   }
-  return { update, opacity }
+  return { update, reset, opacity }
 }

@@ -417,6 +417,8 @@ function readyForServe(now) {
 }
 function begin() {
   restart.blur()
+  cpuBody.reset()
+  for (const rig of players) rig.body.reset()
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0

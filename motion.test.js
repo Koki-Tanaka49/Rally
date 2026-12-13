@@ -702,12 +702,12 @@ test('前の振りから面を返し切った瞬間に、静止を挟まず次�
 })
 
 test('面を返すときの横揺れや一瞬の加速だけでは打たない', () => {
-  for (const start of [350, 170]) for (const rotation of [-1, 1]) for (const x of [-3, 3, 14]) {
+  for (const start of [350, 170]) for (const rotation of [-1, 1]) for (const z of [6, 8, 10]) for (const x of [-3, 3, 14]) {
     const d = ready()
     d.orient(upright(start))
     for (const [i, angle] of [60, 80, 95, 105, 115, 125, 140, 155, 180, 180].entries()) {
       d.orient(upright(start + rotation * angle))
-      const a = x === 14 ? { ...idle, x: angle === 115 ? x : 0 } : { x, y: 0, z: 10 }
+      const a = x === 14 ? { ...idle, x: angle === 115 ? x : 0 } : { x, y: 0, z }
       assert.equal(d.sample(a, 100 + i * 16), undefined)
     }
     for (let i = 0; i < 10; i++) assert.equal(d.sample(idle, 260 + i * 16), undefined)
@@ -920,5 +920,26 @@ test('面が開ききる手前に始めた軽い横振りも、一度だけ新�
     assert.equal(hits.length, 1)
     assert.equal(hits[0].face, face)
     assert.equal(hits[0].direction, face === 'front' ? -1 : 1)
+  }
+})
+
+test('小さな振りでも両面で加速が続けば拾い、一瞬の揺れは除く', () => {
+  for (const [angle, x, direction] of [[350, 3, 1], [170, 3.75, -1]]) {
+    for (const next of [0, x]) {
+      const d = ready()
+      d.orient(upright(180 + angle))
+      d.orient(upright(90 + angle))
+      d.orient(upright(angle))
+      const hits = [x, next, 0, 0].map((v, i) => d.sample({ ...idle, x: v }, 100 + i * 16)).filter(Boolean)
+      assert.deepEqual(hits.map(hit => hit.direction), next ? [direction] : [])
+    }
+  }
+})
+
+test('裏の小さな横揺れは除き、前に押す従来の軽打は拾う', () => {
+  for (const [x, z, count] of [[2.9, 0, 0], [3, 6, 0], [3.5, 11, 1]]) {
+    const d = ready()
+    const hits = [100, 116, 132].map(t => d.sample(t === 132 ? idle : { x, y: 0, z }, t))
+    assert.equal(hits.filter(Boolean).length, count)
   }
 })
