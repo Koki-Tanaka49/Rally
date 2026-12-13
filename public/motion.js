@@ -30,9 +30,10 @@ export function detector(onToss) {
   function measureTurn(time) {
     if (turning || settling) return 0
     const x = rubberSign(face) * normal.x
-    while (turns.length && time - turns[0].time > 90) turns.shift()
-    turns.push({ time, x })
-    const delta = x - turns[0].x
+    while (turns.length && time - turns[0].time > 150) turns.shift()
+    // 画面の法線が赤。黒では反転し、面を開く動きと左右のひねりを分ける。
+    turns.push({ time, x, yaw: Math.atan2(x, Math.abs(normal.z)) })
+    const delta = x - turns.find(sample => time - sample.time <= 90).x
     return Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - twistDeadzone) / 0.38, 0, 1)
   }
   const peakNormal = new Vector3()
@@ -106,11 +107,27 @@ export function detector(onToss) {
     }
   }
   // 横と下の合成加速度を強さに使い、下向きの割合を負の値で渡す。
-  function stroke(time, face, direction, lateral, vertical, push, tilt, twist) {
+  function stroke(time, hitFace, direction, lateral, vertical, push, tilt, twist) {
     const strength = Math.hypot(lateral, vertical)
     const ratio = vertical / strength
-    const brush = ratio < 0 ? -ratio * ratio : ratio * MathUtils.smoothstep(ratio, 0.3, 0.6)
-    return shot(time, face, direction, vertical < 0 ? strength : lateral, push, tilt, twist, brush)
+    if (vertical >= 0) {
+      const brush = ratio * MathUtils.smoothstep(ratio, 0.3, 0.6)
+      return shot(time, hitFace, direction, lateral, push, tilt, twist, brush)
+    }
+    // 斜め下でも切りやすくし、真横と真下の強さは保つ。
+    const down = ratio * ratio
+    const slice = down + 0.4 * down * (1 - down)
+    if (hitFace === face && turns.length && !turning && !settling) {
+      const yaw = turns.at(-1).yaw
+      const recent = yaw - turns.find(sample => time - sample.time <= 90).yaw
+      // 引いてから逆にひねったときは、打つ直前の向きを優先する。
+      const total = yaw - turns[0].yaw
+      const delta = Math.abs(recent) > 0.035 && recent * total <= 0 ? recent : total
+      // 小さな揺れを除き、約2〜14度のひねりで横回転を調整する。
+      const cutTwist = Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - 0.035) / 0.21, 0, 1)
+      twist += (cutTwist - twist) * slice
+    }
+    return shot(time, hitFace, direction, strength, push, tilt, twist, -slice)
   }
   // 逆向きの制動で、先に検出した縦振りの向きを変えない。
   function verticalPeak(peak, value) {
@@ -213,8 +230,9 @@ export function detector(onToss) {
     const fall = falling && previousY < 0 && time > previousTime && time - previousTime <= 40
       ? -Math.min(previousY, y) : 0
     const vertical = rise - fall
-    const descending = falling && y <= -4 && -y > speed
-    const confirmedDown = descending && previousY <= -4 && fall > 0
+    const descending = falling && y <= -3 && -y > speed
+    const confirmedDown = descending && previousY <= -3 && fall > 0
+    const pullingBack = Math.min(toward, previousToward) < -quiet
     const lateralPeak = Math.max(0, toward, previousToward)
     previousToward = toward
     previousY = y < 0 && !falling ? 0 : y
@@ -306,7 +324,8 @@ export function detector(onToss) {
       return hit
     }
     if (descending) {
-      if (!confirmedDown || Math.abs(acceleration.z) > fall || (fall < 6 && lateralPeak < lightThreshold)) return
+      if (!confirmedDown || Math.abs(acceleration.z) > fall * 1.2) return
+      if (fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
       last = time
       return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, normal, twist)
     }

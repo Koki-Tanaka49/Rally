@@ -1016,3 +1016,57 @@ test('斜め下に引く準備や奥行きが主の動作で次のドライブ�
     assert.ok(d.sample(idle, 164).brush > 0)
   }
 })
+
+test('赤は画面側、黒は背面側。軽いカットで打球面を右・左へゆっくり向けるとその側に曲がる', () => {
+  for (const [alpha, face] of [[170, 'front'], [350, 'back']]) {
+    for (const side of [-1, 1]) {
+      const play = degrees => {
+        const d = ready()
+        for (let i = 0; i <= 8; i++) {
+          d.orient(upright(alpha - degrees * side * i / 8))
+          const hit = d.sample({ ...idle, y: i === 7 ? -3.5 : i === 8 ? -5.5 : 0 }, 100 + i * 16)
+          if (i < 8) assert.equal(hit, undefined)
+          else return hit
+        }
+      }
+      assert.equal(Math.abs(play(1).twist), 0)
+      const hit = play(6)
+      assert.equal(hit.face, face)
+      assert.equal(hit.brush, -1)
+      assert.ok(hit.sideTilt * side > 0)
+      assert.ok(hit.twist * side > 0.3 && hit.twist * side < play(12).twist * side)
+      const p = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
+      assert.equal(p.result, 'イン')
+      assert.ok((p.at(p.impact).x / 2 - p.at(p.impact / 2).x) * side > 0.04)
+    }
+  }
+})
+
+test('赤い面を開くだけでは横回転を加えず、前へ押す振り下ろしも拾う', () => {
+  const d = ready()
+  d.orient(upright(155))
+  d.sample(idle, 100)
+  d.orient({ alpha: 155, beta: 60, gamma: 0 })
+  const angle = Math.PI / 6
+  const down = { x: 0, y: -8 * Math.cos(angle), z: -8 * Math.sin(angle) }
+  d.sample(down, 116)
+  const hit = d.sample(down, 132)
+  assert.equal(hit.face, 'front')
+  assert.ok(hit.lift > 0.4)
+  assert.equal(Math.abs(hit.twist), 0)
+  const push = ready()
+  const wave = { x: 0, y: -5.5, z: -6 }
+  push.sample(wave, 100)
+  assert.equal(push.sample(wave, 116).brush, -1)
+})
+
+test('カットの引きと本振りでひねりが逆なら直前の方向を使う', () => {
+  const d = ready()
+  d.orient(upright(170))
+  d.sample(idle, 100)
+  d.orient(upright(183))
+  d.sample(idle, 164)
+  d.orient(upright(175))
+  d.sample({ ...idle, y: -6 }, 212)
+  assert.ok(d.sample({ ...idle, y: -7 }, 228).twist > 0.4)
+})
