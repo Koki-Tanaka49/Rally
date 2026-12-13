@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Quaternion, Vector3 } from 'three'
+import { Euler, Quaternion, Vector3 } from 'three'
 import { detector } from './public/motion.js'
 import { flight } from './public/physics.js'
 
@@ -1069,4 +1069,50 @@ test('カットの引きと本振りでひねりが逆なら直前の方向を�
   d.orient(upright(175))
   d.sample({ ...idle, y: -6 }, 212)
   assert.ok(d.sample({ ...idle, y: -7 }, 228).twist > 0.4)
+})
+
+test('画面の上端を右に倒して保てば右、左なら左に曲がる。表裏とも面を30度開いても方向を保つ', () => {
+  for (const front of [true, false]) for (const side of [-1, 1]) {
+    function cut(degrees, opening) {
+      const d = ready()
+      const rad = Math.PI / 180
+      // 視点に対して上端を傾け、面を開く。赤は端末の画面を相手に向ける。
+      const q = new Quaternion().setFromEuler(new Euler(opening * rad, 0, -side * degrees * rad))
+      if (front) q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI))
+      const world = new Quaternion().setFromEuler(new Euler(Math.PI / 2, 0, 350 * rad, 'ZXY'))
+      const e = new Euler().setFromQuaternion(world.multiply(q), 'ZXY')
+      const pose = { alpha: e.z / rad, beta: e.x / rad, gamma: e.y / rad }
+      for (let i = 0; i < 15; i++) {
+        d.orient(pose)
+        d.sample(idle, 100 + i * 16)
+      }
+      const down = new Vector3(0, -9, 0).applyQuaternion(q.invert())
+      d.sample(down, 340)
+      return d.sample(down, 356)
+    }
+    for (const opening of [0, 30]) {
+      const hit = cut(12, opening)
+      assert.equal(hit.face, front ? 'front' : 'back')
+      assert.ok(Math.abs(hit.sideTilt) < 1e-6)
+      assert.ok(side * hit.twist > 0.55 && side * hit.twist > side * cut(6, opening).twist)
+      const p = flight({ x: 0, y: 1.56, z: 2.4 }, 0, hit)
+      assert.equal(p.result, 'イン')
+      assert.ok(side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x) > 0.1)
+      assert.ok(side * p.vx > 0)
+    }
+    assert.equal(Math.abs(cut(2, 75).twist), 0)
+  }
+})
+
+test('面を大きく開いても打球面の横向きの変化はカットに残す', () => {
+  const d = ready()
+  const pose = { alpha: 170, beta: 20, gamma: 0 }
+  d.orient(pose)
+  d.orient(pose)
+  d.sample(idle, 100)
+  d.orient({ ...pose, alpha: 158 })
+  const rad = 20 * Math.PI / 180
+  const down = { x: 0, y: -8 * Math.sin(rad), z: -8 * Math.cos(rad) }
+  d.sample(down, 116)
+  assert.ok(d.sample(down, 132).twist > 0.75)
 })

@@ -249,6 +249,7 @@ const cpuShadow = footShadow.clone()
 cpuSide.add(cpu, cpuShadow)
 const cpuBody = athlete(cpuSide, false, cpu, gripHeight, cpuShadow)
 const pitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), racketPitch)
+const inversePitch = pitch.clone().invert()
 function human(slot) {
   const side = new T.Group()
   side.rotation.y = slot * Math.PI
@@ -260,7 +261,7 @@ function human(slot) {
   return {
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
-    hitAt: -Infinity, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0,
+    hitAt: -Infinity, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
   }
 }
 const players = [human(0), human(1)]
@@ -881,8 +882,15 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   player.position.y =
     T.MathUtils.lerp(1.22 + 0.06 * ready, swingCenter.y - head.y, reach) +
     stroke * (0.2 + swingBrush * (swingBrush < 0 ? 0.66 : 0.5)) + pull * 0.52
+  // 実際の打球面が上を向くほど下がる。打点では従来どおり球の位置を優先。
+  const opening = normal.copy(localZ).applyQuaternion(pose).applyQuaternion(inversePitch).y *
+    (stance === 'front' ? -1 : 1)
+  const step = stance && tossAge === undefined
+    ? 0.46 * T.MathUtils.smoothstep(opening, 0.06, 0.65) - 0.1 * T.MathUtils.smoothstep(-opening, 0.06, 0.55)
+    : 0
+  rig.stanceZ = T.MathUtils.damp(rig.stanceZ, step, 9, dt)
   player.position.z =
-    T.MathUtils.lerp(2.95, swingCenter.z - head.z, reach) - stroke * 0.35
+    T.MathUtils.lerp(2.95 + rig.stanceZ, swingCenter.z - head.z, reach) - stroke * 0.35
   // 振り抜いて構えに戻る間も柄の下端を台の上に保つ。
   const minY = Math.max(
     gripFloor + gripLength / 2 * Math.abs(head.y / gripHeight),
