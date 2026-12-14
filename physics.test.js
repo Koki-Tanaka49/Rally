@@ -566,7 +566,8 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
     assert.ok(smashPreview(path, 0))
     assert.equal(smashWindow(path, path.impact), false)
     assert.ok(smashWindow(path, path.smashAt))
-    assert.equal(smashPreview(path, path.smashAt + 0.13), false)
+    assert.ok(smashPreview(path, path.smashAt + 0.13))
+    assert.equal(smashPreview(path, path.smashAt + 0.24), false)
     const peak = path.at(path.smashAt)
     const smash = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 }, 0, 'smash')
     assert.equal(smash.result, 'イン')
@@ -577,5 +578,14 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
     assert.equal(smash.isSmash, true)
   }
   assert.ok(strongDrive({ power: 0.7, brush: 0 }))
-  assert.equal(strongDrive({ power: 1, brush: 0.4 }), false)
+  assert.ok(strongDrive({ power: 1, brush: 0.4 }))
+  for (const sign of [-1, 1]) {
+    assert.ok(strongDrive({ power: 0.38, brush: sign * 0.59 }))
+    assert.equal(strongDrive({ power: 1, brush: sign * 0.6 }), false)
+    const peak = { ...center, y: 2.4 }
+    const flat = flight(peak, 0, shot, 0, 'smash')
+    const angled = flight(peak, 0, { ...shot, brush: sign * 0.59 }, 0, 'smash')
+    assert.deepEqual(angled.at(angled.impact), flat.at(flat.impact))
+    assert.equal(angled.receiveAt, flat.receiveAt)
+  }
 })

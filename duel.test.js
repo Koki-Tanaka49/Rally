@@ -308,8 +308,8 @@ test('逆を突かれたときだけ返球が浮き、さらに遠い球には�
   assert.deepEqual(wide.score, [1, 0])
 })
 
-test('浮き球の頂点で強く横に振ったときだけ速いスマッシュになる', () => {
-  for (const [power, offset, smash] of [[1, 0, true], [0.5, 0, false], [1, -160, false], [1, 160, false]]) {
+test('浮き球は頂点の前後でも普通の横振りでスマッシュでき、弱打と時間外は通常球になる', () => {
+  for (const [power, offset, smash] of [[1, 0, true], [0.5, 0, true], [0.37, 0, false], [0.6, -220, true], [0.6, 220, true], [1, -240, false], [1, 240, false]]) {
     const game = corner(1.5)
     game.swing(0, { ...front, power }, game.since + game.path.smashAt * 1000 + offset)
     assert.equal(game.source, 0)
@@ -338,7 +338,8 @@ test('頂点で表の横振りが届かないほど深い球には金色の輪�
   const lob = corner(1.5)
   const peak = lob.since + lob.path.smashAt * 1000
   assert.ok(lob.smashPreview(peak - 500))
-  assert.equal(lob.smashPreview(peak + 150), false)
+  assert.ok(lob.smashPreview(peak + 150))
+  assert.equal(lob.smashPreview(peak + 240), false)
   lob.advance(peak)
   assert.ok(lob.smashCue(peak))
 })

@@ -68,13 +68,13 @@ export function cpuLob(level, receive, returningServe, challenge, random) {
   }, 0, 'lob')
 }
 
-const smashTolerance = 0.12
+const smashTolerance = 0.23
 export function smashWindow(path, seconds) {
   return path?.smashAt !== undefined && Math.abs(seconds - path.smashAt) <= smashTolerance
 }
 
 export function strongDrive(shot) {
-  return shot.power >= 0.7 && Math.abs(shot.brush) < 0.3
+  return shot.power >= 0.38 && Math.abs(shot.brush) < scoopThreshold
 }
 
 export function smashPreview(path, seconds, margin = 0) {
@@ -171,7 +171,9 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
 }
 
 export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
-  const { direction, power, aim, sideTilt, twist, brush = 0 } = shot
+  const { direction, power, aim, sideTilt, twist } = shot
+  // スマッシュ成立時は斜めの振りでも横振りと同じ速さで弾ませる。
+  const brush = stroke === 'smash' ? 0 : (shot.brush ?? 0)
   // 打ち始めの面を維持し、打球面は相手側（-Z）として既定の前傾を加える。
   const facing = Math.sqrt(Math.max(0, 1 - shot.lift ** 2 - sideTilt ** 2))
   const lift = shot.lift * Math.cos(racketPitch) + facing * Math.sin(racketPitch)

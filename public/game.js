@@ -287,7 +287,8 @@ function returnCue(elapsed, bounce, hand, lead = returnLeadMs) {
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
-  const count = 32, sides = 8, lifetime = 145
+  const count = 32, sides = 8
+  const tint = new T.Color()
   const samples = Array.from({ length: count }, () => ({ time: 0, point: new T.Vector3() }))
   const geometry = new T.BufferGeometry()
   const positions = new T.BufferAttribute(new Float32Array(count * sides * 3), 3)
@@ -308,9 +309,11 @@ function ballTrail() {
   trail.renderOrder = 2
   court.add(trail)
   const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
-  let length = 0
-  return (now, active) => {
-    if (!active || now - samples[0].time > lifetime) length = 0
+  let length = 0, wasSmash = false
+  return (now, active, smash = false) => {
+    const lifetime = smash ? 210 : 145
+    if (!active || smash !== wasSmash || now - samples[0].time > lifetime) length = 0
+    wasSmash = smash
     if (active) {
       const sample = samples.pop()
       sample.time = now
@@ -324,16 +327,18 @@ function ballTrail() {
     for (let i = 0; i < length; i++) {
       const { point, time } = samples[i]
       const strength = 1 - (now - time) / lifetime
+      if (smash) tint.setHSL(now / 600 + 0.85 * (1 - strength), 1, 0.53)
       direction.subVectors(samples[Math.max(0, i - 1)].point, samples[Math.min(length - 1, i + 1)].point).normalize()
       across.set(0, direction.z, -direction.y).normalize()
       vertical.crossVectors(direction, across)
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
-        const width = 0.056 * Math.sqrt(strength)
+        const width = (smash ? 0.085 : 0.056) * Math.sqrt(strength)
         const x = Math.cos(angle) * width, y = Math.sin(angle) * width
         positions.setXYZ(i * sides + j, point.x + vertical.x * y,
           point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
-        colors.setXYZW(i * sides + j, 1, 0.64, 0.21, 0.23 * strength)
+        if (smash) colors.setXYZW(i * sides + j, tint.r, tint.g, tint.b, 0.9 * Math.sqrt(strength))
+        else colors.setXYZW(i * sides + j, 1, 0.64, 0.21, 0.23 * strength)
       }
     }
     geometry.setDrawRange(0, (length - 1) * sides * 6)
@@ -343,9 +348,9 @@ function ballTrail() {
 }
 const updateTrail = ballTrail()
 let pan = 0, closeUp = 1
-function trackBall(now, dt, state, age) {
+function trackBall(now, dt, state, age, smash) {
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
-  updateTrail(now, flying)
+  updateTrail(now, flying, smash)
   pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
@@ -999,11 +1004,12 @@ function frame(now) {
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, tracking: phase === 'in' && bounced,
     pull, tossAge: mine ? tossAge : undefined })
-  trackBall(now, dt, phase, tossAge)
+  const smash = (phase === 'out' || phase === 'bounce') && path?.isSmash
+  trackBall(now, dt, phase, tossAge, smash)
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   const preview = phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = preview && smashWindow(cpuPath, (now - since) / 1000)
-  updateBallMarkers(preview, chance, (phase === 'out' || phase === 'bounce') && path?.isSmash)
+  updateBallMarkers(preview, chance, smash, now)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -1089,9 +1095,14 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   rig.backhand = backhand
   body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach)
 }
-function updateBallMarkers(preview, chance, smash) {
-  ball.material.color.setHex(smash ? 0xff285b : preview || chance ? 0xffce32 : ballColor)
-  ball.material.emissive.setHex(smash ? 0xd0002e : preview || chance ? 0xbc8100 : ballGlow)
+function updateBallMarkers(preview, chance, smash, now) {
+  if (smash) {
+    ball.material.color.setHSL(now / 600, 1, 0.53)
+    ball.material.emissive.copy(ball.material.color).multiplyScalar(0.55)
+  } else {
+    ball.material.color.setHex(preview || chance ? 0xffce32 : ballColor)
+    ball.material.emissive.setHex(preview || chance ? 0xbc8100 : ballGlow)
+  }
   cue.material.color.set(chance ? 0xffbf26 : white)
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
@@ -1106,10 +1117,11 @@ function drawDuel(now, dt) {
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
-  trackBall(now, dt, phase, age)
+  const smash = phase === 'flight' && path.isSmash
+  trackBall(now, dt, phase, age, smash)
   const chance = duel.smashCue(now)
   const preview = !pending && duel.smashPreview(now)
-  updateBallMarkers(preview, chance, phase === 'flight' && path.isSmash)
+  updateBallMarkers(preview, chance, smash, now)
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
     const receiving = !mine && phase === 'flight'
