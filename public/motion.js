@@ -239,7 +239,11 @@ export function detector(onToss) {
       ? -Math.min(previousY, y) : 0
     const vertical = rise - fall
     const descending = falling && y <= -quiet && -y > speed
-    const confirmedDown = descending && previousY <= -quiet && fall > 0 && Math.abs(acceleration.z) <= fall * 1.2
+    const downSamples = falling && y <= -quiet && previousY <= -quiet && fall > 0 && Math.abs(acceleration.z) <= fall * 1.2
+    // 右角の表・左角の裏では外へ伸ばす横成分を引きと誤認しやすい。
+    // 振り下ろしが十分強ければ、横が先に加速していてもカットを優先する。
+    const outwardCut = toward < -quiet && fall >= 6 && fall >= 0.75 * Math.max(speed, peak)
+    const confirmedDown = downSamples && (descending || outwardCut)
     const pullingBack = Math.min(toward, previousToward) < -quiet
     const lateralPeak = Math.max(0, toward, previousToward)
     previousToward = toward
@@ -269,7 +273,7 @@ export function detector(onToss) {
       }
     }
     // 横に軽く引いた直後の振り下ろしは、未送信の引きより優先する。
-    if (pull && peak > 0 && peak < fullPower / 2 && confirmedDown && fall >= 6) {
+    if (pull && peak > 0 && (peak < fullPower / 2 || outwardCut) && confirmedDown && fall >= 6) {
       peak = 0
       pull = undefined
     }
@@ -336,7 +340,7 @@ export function detector(onToss) {
       peak = 0
       return hit
     }
-    if (descending) {
+    if (descending || confirmedDown) {
       if (!confirmedDown) return
       if (fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
       last = time
