@@ -1,0 +1,188 @@
+import { pairingProof } from './proof.js'
+import { Peer } from 'peerjs'
+import QRCode from 'qrcode'
+import { controllerInput } from '../public/input.js'
+
+const options = { secure: true, config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] } }
+const timeout = 15000
+
+function watchLink(link) {
+  link.on('error', () => link.close())
+  link.on('iceStateChanged', state => {
+    if (['disconnected', 'failed', 'closed'].includes(state)) link.close()
+  })
+}
+
+const lifetime = 3 * 60 * 1000
+function secret() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('')
+}
+
+export function connectScreen(receive, offline) {
+  const peer = new Peer(crypto.randomUUID(), options)
+  const seats = Array.from(document.querySelectorAll('#pairing img'), (image, slot) => ({
+    slot, images: slot ? [image] : [image, document.querySelector('#qr')],
+  }))
+  async function invite(seat) {
+    clearTimeout(seat.timer)
+    if (peer.disconnected || seat.link) return
+    const key = secret()
+    seat.key = key
+    seat.expires = Date.now() + lifetime
+    const url = new URL('/phone.html', location.origin)
+    url.hash = new URLSearchParams({ id: peer.id, key })
+    try {
+      const src = await QRCode.toDataURL(url.href, { margin: 3, scale: 6 })
+      if (seat.key !== key || peer.disconnected) return
+      for (const img of seat.images) img.src = src
+      seat.timer = setTimeout(() => invite(seat), lifetime)
+    } catch {
+      peer.destroy()
+    }
+  }
+  document.body.classList.add('offline')
+  function reconnect() {
+    if (!peer.destroyed && peer.disconnected) peer.reconnect()
+  }
+  window.addEventListener('online', reconnect)
+  let registered = false
+  peer.on('open', () => {
+    registered = true
+    seats.forEach(invite)
+    document.body.classList.remove('offline')
+    document.querySelector('#reload').hidden = true
+  })
+  peer.on('close', offline)
+  peer.on('disconnected', () => {
+    // 仲介だけが切れた場合、プレイ中の直接通信を維持する。
+    document.body.classList.add('offline')
+    document.querySelector('#reload').hidden = false
+    if (registered) {
+      registered = false
+      queueMicrotask(reconnect)
+    }
+  })
+  peer.on('connection', link => {
+    if (link.serialization !== 'raw' || !link.reliable) return link.close()
+    watchLink(link)
+    let seat, challenge, checking = false
+    link.on('open', () => {
+      challenge = secret()
+      link.send(challenge)
+    })
+    const timer = setTimeout(() => link.close(), timeout)
+    link.on('close', () => {
+      clearTimeout(timer)
+      if (seat?.link !== link) return
+      seat.link = undefined
+      seat.resumeUntil = Date.now() + lifetime
+      invite(seat)
+      seat.ready = false
+      receive({ slot: seat.slot, ready: false })
+    })
+    async function authenticate(data) {
+      for (const candidate of seats) {
+        if (candidate.link) continue
+        for (const [field, expiry] of [['key', 'expires'], ['resume', 'resumeUntil']]) {
+          const key = candidate[field]
+          if (!key || Date.now() >= candidate[expiry]) continue
+          const proof = await pairingProof(key, link.peer, challenge)
+          if (!await proof.verify('phone', data)) continue
+          const reply = await proof.sign('pc')
+          const resume = await proof.sign('resume')
+          // 検証中の別端末の接続、QR更新、通信断を反映してから席を確定。
+          if (!link.open || candidate.link || candidate[field] !== key ||
+              Date.now() >= candidate[expiry]) break
+          seat = candidate
+          clearTimeout(timer)
+          clearTimeout(seat.timer)
+          seat.key = undefined
+          seat.resume = resume
+          seat.link = link
+          seat.ready = false
+          for (const img of seat.images) img.removeAttribute('src')
+          receive({ slot: seat.slot, ready: false })
+          link.send(reply)
+          return
+        }
+      }
+      link.close()
+    }
+    link.on('data', data => {
+      if (!seat) {
+        if (checking || !challenge || typeof data !== 'string' || data.length !== 44) return link.close()
+        checking = true
+        authenticate(data).catch(() => link.close())
+        return
+      }
+      if (seat.link !== link) return link.close()
+      const msg = controllerInput(data, seat.ready)
+      if (!msg) return link.close()
+      if (msg.ready !== undefined) seat.ready = msg.ready
+      receive({ slot: seat.slot, ...msg })
+    })
+  })
+}
+
+// 再接続用の鍵はこのページを閉じるまでメモリにだけ保持する。
+let resumeKey
+export function connectPhone(fragment, connected, closed) {
+  const params = new URLSearchParams(fragment)
+  const id = params.get('id'), key = params.get('key')
+  if (!/^[a-f0-9-]{36}$/.test(id) || !/^[a-f0-9]{48}$/.test(key)) return
+  history.replaceState(null, '', location.pathname)
+  const phoneId = crypto.randomUUID()
+  const peer = new Peer(phoneId, options)
+  let link, open = false, ended = false
+  const timer = setTimeout(() => finish('Wi-Fiを確認・再接続'), timeout)
+  function finish(message) {
+    if (ended) return
+    ended = true
+    open = false
+    clearTimeout(timer)
+    peer.destroy()
+    closed(message)
+  }
+  peer.on('error', () => {
+    if (!open) finish('QRと通信を確認・再接続')
+  })
+  peer.on('close', () => finish('再接続'))
+  peer.on('connection', other => other.close())
+  peer.on('open', () => {
+    link = peer.connect(id, { reliable: true, serialization: 'raw' })
+    watchLink(link)
+    link.on('close', () => finish(open ? '再接続' : '最新のQRを確認・再接続'))
+    let proof, checking = false
+    async function authenticate(message) {
+      if (!proof) {
+        if (typeof message !== 'string' || !/^[a-f0-9]{48}$/.test(message)) return finish('QRを読み直す')
+        proof = await pairingProof(resumeKey ?? key, phoneId, message)
+        const reply = await proof.sign('phone')
+        if (!ended) link.send(reply)
+        return
+      }
+      if (!await proof.verify('pc', message)) return finish('QRを読み直す')
+      const next = await proof.sign('resume')
+      if (ended) return
+      resumeKey = next
+      clearTimeout(timer)
+      open = true
+      connected()
+    }
+    link.on('data', async message => {
+      if (checking || open) return finish('QRを読み直す')
+      checking = true
+      try {
+        await authenticate(message)
+      } catch {
+        finish('接続失敗・再接続')
+      } finally {
+        checking = false
+      }
+    })
+  })
+  return {
+    get open() { return open },
+    send: data => link.send(data),
+  }
+}

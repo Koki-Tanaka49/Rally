@@ -1,4 +1,9 @@
 node_modules/
 .tls/
 .DS_Store
-.tls-old-*/
+.tls-*/
+
+dist/
+.vercel/
+.env
+.env.*

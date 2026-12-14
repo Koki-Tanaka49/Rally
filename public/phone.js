@@ -1,8 +1,9 @@
+import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
 const restart = document.querySelector('#restart-match')
 restart.onclick = () => {
-  if (!restart.hidden && socket.readyState === WebSocket.OPEN)
+  if (!restart.hidden && socket.open)
     socket.send(JSON.stringify({ restart: true }))
 }
 const key = location.hash.slice(1)
@@ -30,29 +31,24 @@ function stop(message) {
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || !detect) return
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ready: false }))
+  if (socket.open) socket.send(JSON.stringify({ ready: false }))
   stop('構え直す')
 })
 function connect() {
-  if (!/^[a-f0-9]{48}$/.test(key)) {
-    button.textContent = 'QRを読み直す'
-    return
-  }
   button.disabled = true
   button.textContent = '接続中…'
-  socket = new WebSocket('wss://' + location.host + '/ws', key)
-  socket.onopen = () => {
+  socket = connectPhone(key, () => {
     stop('構える')
     button.onclick = start
-  }
-  socket.onclose = (e) => {
-    stop(e.code === 4001 ? '別端末が使用中・再接続' : '再接続')
+  }, message => {
+    stop(message)
     button.onclick = connect
-  }
+  })
+  if (!socket) button.textContent = 'QRを読み直す'
 }
 async function start() {
   const current = socket
-  if (current.readyState !== WebSocket.OPEN || document.hidden) return
+  if (!current.open || document.hidden) return
   stop('静止…')
   button.disabled = true
   current.send(JSON.stringify({ ready: false }))
@@ -76,14 +72,14 @@ async function start() {
     if (detect === session) stop('動作を許可して再試行')
     return
   }
-  if (detect !== session || current.readyState !== WebSocket.OPEN || document.hidden) return
+  if (detect !== session || !current.open || document.hidden) return
   stance = undefined
   window.addEventListener('deviceorientation', orient)
   window.addEventListener('devicemotion', sample)
   timer = setTimeout(() => stop('立てて再試行'), 8000)
 }
 function orient(e) {
-  if (socket.readyState !== WebSocket.OPEN) return
+  if (!socket.open) return
   const result = detect.orient(e)
   if (result === 'unsupported') {
     socket.send(JSON.stringify({ ready: false }))
@@ -96,7 +92,7 @@ function orient(e) {
   }
 }
 function sample(e) {
-  if (socket.readyState !== WebSocket.OPEN) return
+  if (!socket.open) return
   const result = detect.sample(e.acceleration, e.timeStamp, e.accelerationIncludingGravity)
   if (result === 'unsupported') {
     socket.send(JSON.stringify({ ready: false }))

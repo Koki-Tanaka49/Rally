@@ -1,3 +1,4 @@
+import { connectScreen } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle } from './equipment.js'
 import { Duel } from './duel.js'
@@ -5,7 +6,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, turnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -273,7 +274,16 @@ const ball = oval(radius, radius, radius, 0xff8d06, 0, 1.6, -2.35)
 ball.material.emissive.setHex(0xb73600)
 ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
-court.add(ball, shadow)
+const cue = new T.Mesh(
+  new T.RingGeometry(radius * 1.42, radius * 1.62, 48),
+  new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
+)
+court.add(ball, shadow, cue)
+
+// 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
+function returnCue(elapsed, bounce, hand) {
+  return elapsed >= bounce * 1000 - returnLeadMs && elapsed <= hand * 1000
+}
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
   const count = 32, sides = 8, lifetime = 145
@@ -629,16 +639,14 @@ function swing(shot) {
     }
   } else {
     if (phase !== 'in') return
+    incoming(now, now - since)
+    if (phase !== 'in') return
     earlyReturn = undefined
-    if (correct) {
-      positionIncoming(now - since)
-      // 持ち替えて振り始めたら、球を止めずに自陣のバウンドまで引く。
-      const contact = since + bounceTime() * 1000
-      if (!bounced && face === switchedFace && contact - now <= turnLeadMs) {
-        earlyReturn = { shot, rotation: wrist.clone(), start: now, contact }
-        home.hitAt = -Infinity
-        return
-      }
+    const contact = since + bounceTime() * 1000
+    if (correct && !bounced && contact - now <= returnLeadMs) {
+      earlyReturn = { shot, rotation: wrist.clone(), start: now, contact }
+      home.hitAt = -Infinity
+      return
     }
   }
   animateSwing(home, shot, now)
@@ -771,10 +779,9 @@ function positionIncoming(elapsed) {
 function incoming(now, elapsed) {
   positionIncoming(elapsed)
   if (earlyReturn && bounced) {
-    const { shot, rotation, contact } = earlyReturn
+    const { shot, rotation } = earlyReturn
     earlyReturn = undefined
-    // 描画が止まった後、既に通り過ぎた球を打たない。
-    if (now - contact <= 50 && withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()))
+    if (withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()))
       return strike(now, shot, rotation)
   }
   if (ball.position.z > cutFar()) point(now, 'cpu')
@@ -887,9 +894,8 @@ $('#challenge').onclick = () => {
 }
 $('#back').onclick = menu
 
-const ws = new WebSocket('ws://' + location.host + '/ws')
-ws.onmessage = (e) => {
-  const msg = JSON.parse(e.data)
+connectScreen(receiveInput, offline)
+function receiveInput(msg) {
   const rig = players[msg.slot]
   if (msg.restart) {
     if (mode === 'duel' || (mode === 'solo' && rig === home)) begin()
@@ -923,7 +929,7 @@ ws.onmessage = (e) => {
   rig.stance = msg.stance
   pairing()
 }
-ws.onclose = () => {
+function offline() {
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
   for (const rig of players) rig.stance = undefined
@@ -969,7 +975,7 @@ function frame(now) {
     pull, tossAge: mine ? tossAge : undefined })
   trackBall(now, dt, phase, tossAge)
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
-  updateShadow()
+  updateBallMarkers()
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -989,6 +995,8 @@ function frame(now) {
   cpu.position.x = T.MathUtils.lerp(cpu.position.x, cpuFront ? -1.03 : -0.93, setup)
   cpu.position.y += 0.12 * setup
   cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish)
+  cue.visible = (mine && tossAge >= toss.start && !windup) ||
+    (phase === 'in' && !earlyReturn && returnCue(now - since, bounceTime(), cpuServe?.receiveAt ?? cpuLevel.duration))
   frameCourt(1, tossAge, mine)
 }
 function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }) {
@@ -1053,7 +1061,8 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   rig.backhand = backhand
   body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach)
 }
-function updateShadow() {
+function updateBallMarkers() {
+  cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
   const height = Math.max(0, ball.position.y - 1.02 - radius)
   shadow.material.opacity = 0.52 / (1 + 1.7 * height)
@@ -1067,7 +1076,7 @@ function drawDuel(now, dt) {
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
   trackBall(now, dt, phase, age)
-  updateShadow()
+  updateBallMarkers()
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
     const receiving = !mine && phase === 'flight'
@@ -1090,6 +1099,9 @@ function drawDuel(now, dt) {
     drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000)
     players[slot].body.setOpacity(0.38)
     players[1 - slot].body.setOpacity(1)
+    cue.visible = !pending && (source === slot
+      ? age >= toss.start
+      : phase === 'flight' && path.result === 'イン' && returnCue(now - duel.since, path.impact, path.receiveAt))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }
