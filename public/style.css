@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 :root {
+  --qr-size: clamp(112px, 17vmin, 186px);
   --accent-warm: #ff9638;
   --ice: #77ccff;
   --coral: #ff7678;
@@ -155,7 +156,7 @@ canvas {
   right: var(--edge);
 }
 #qr {
-  width: clamp(112px, 17vmin, 186px);
+  width: var(--qr-size);
   background: white;
   border-radius: 6px;
   padding: 5px;
@@ -487,6 +488,23 @@ canvas {
   background: var(--panel);
   border-radius: 10px;
   font-weight: bold;
+}
+.wifi {
+  display: none;
+  background: var(--panel);
+  color: white;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: center;
+  text-wrap: balance;
+}
+.court:not(.offline) img[src]:not([hidden]) + .paired + .wifi { display: block }
+#qr + .paired + .wifi {
+  position: absolute;
+  top: calc(var(--edge) + var(--qr-size) + 8px);
+  right: var(--edge);
+  width: max(144px, var(--qr-size));
 }
 #qr + .paired {
   position: absolute;
