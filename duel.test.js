@@ -58,7 +58,7 @@ test('2人から同じ1球が逆側に見え、同じ人は連打できず、打
   assert.deepEqual(game.score, [0, 0])
 })
 
-test('面を返した側の早めの振りは自陣のバウンドで1度だけ有効。別の面への変更で解除', () => {
+test('早めの振りは自陣のバウンドで1度だけ有効。別の面への変更で解除', () => {
   for (const cancel of [false, true]) {
     const game = new Duel()
     start(game)
@@ -150,16 +150,50 @@ test('サーブ交代、デュース、2点差で決着、リスタートまで�
   assert.equal(game.phase, 'idle')
 })
 
-test('持ち替え直後は両面とも120ms早く振れるが、140ms前は早すぎる', () => {
-  for (const shot of [front, back]) for (const lead of [120, 140]) {
+test('持ち替えの有無によらず両面で130ms前から振れ、描画が遅れても一度だけ返す', () => {
+  for (const shot of [front, back]) for (const turn of [false, true]) {
+    for (const lead of [10, 120, 130, 131, 140]) for (const delay of [5, 65]) {
+      const hits = []
+      const game = new Duel({ hit: slot => hits.push(slot) })
+      start(game)
+      const at = game.since + game.path.impact * 1000
+      if (turn) game.turn(1, shot.face)
+      game.swing(1, shot, at - lead)
+      assert.equal(game.source, 0)
+      game.advance(at + delay)
+      game.advance(at + delay + 10)
+      assert.deepEqual(hits, lead <= 130 ? [0, 1] : [0])
+    }
+  }
+})
+
+test('早振りしても、打点を過ぎた球や低く落ちた球、台で2回弾んだ球は返せない', () => {
+  for (const [shot, delay] of [[front, 400], [{ ...back, brush: 1 }, 550]]) {
     const game = new Duel()
     start(game)
     const at = game.since + game.path.impact * 1000
-    game.turn(1, shot.face)
-    game.swing(1, shot, at - lead)
+    game.swing(1, shot, at - 80)
+    game.advance(at + delay)
     assert.equal(game.source, 0)
-    game.advance(at + 5)
-    assert.equal(game.source, lead === 120 ? 1 : 0)
+    assert.equal(game.pending, undefined)
+  }
+  const game = new Duel()
+  game.phase = 'flight'
+  game.since = 0
+  game.path = flight({x: 0, y: 1.12, z: 0.8}, 0, { ...back, power: 0.25, lift: -0.75, brush: 1, aim: 0 })
+  game.swing(1, back, game.path.impact * 1000 - 80)
+  game.advance(game.path.second * 1000 + 5)
+  assert.deepEqual(game.score, [1, 0])
+})
+
+test('持ち替えなしの横振りでも少し遅れたサーブを返せるが、深い球には届かない', () => {
+  for (const [shot, delay] of [[front, 200], [back, 300]]) {
+    for (const extra of [0, 20]) {
+      const game = new Duel()
+      start(game)
+      game.swing(1, shot, game.since + game.path.receiveAt * 1000 + delay + extra)
+      assert.equal(game.source, extra ? 0 : 1)
+    }
   }
 })
 

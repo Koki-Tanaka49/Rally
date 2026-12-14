@@ -6,7 +6,7 @@ export const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
-export const turnLeadMs = 130
+export const returnLeadMs = 130
 export const scoopLimit = 4.8
 export const cutLimit = 5.3
 export const cutFloor = 0.5
@@ -21,7 +21,7 @@ export function cutReach(brush) {
 export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit) {
   if (shot.brush >= scoopThreshold) return z <= scoopFar
   const far = shot.face === 'front' ? 3.05 + paddleRadius : 3.7 + paddleRadius / 2
-  const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : 0
+  const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : paddleRadius / 2
   const reach = Math.min(far + extra, scoopFar)
   return z <= reach + cutReach(shot.brush) * (cutFar - reach)
 }

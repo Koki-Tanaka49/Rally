@@ -1,4 +1,4 @@
-import { cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, turnLeadMs, withinReach } from './physics.js'
+import { cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
 export class Duel {
@@ -64,7 +64,7 @@ export class Duel {
     } else if (correct && this.path?.result === 'イン') {
       if (this.bounced && this.canReach(slot, shot)) return this.hit(slot, shot, now)
       const contact = this.since + this.path.impact * 1000
-      if (!this.bounced && shot.face === this.switched[slot] && contact - now <= turnLeadMs) {
+      if (!this.bounced && contact - now <= returnLeadMs) {
         this.pending = { slot, shot, start: now, contact }
         return
       }
@@ -151,9 +151,9 @@ export class Duel {
     if (-this.ball.z > cutLimit || Math.abs(this.ball.x) > 3.5 || this.ball.y < cutFloor)
       return this.point(this.source, now)
     if (this.pending) {
-      const { slot, shot, contact } = this.pending
+      const { slot, shot } = this.pending
       this.pending = undefined
-      if (now - contact <= 50 && this.canReach(slot, shot)) this.hit(slot, shot, now)
+      if (this.canReach(slot, shot)) this.hit(slot, shot, now)
     }
   }
 }

@@ -1,3 +1,4 @@
+import { controllerInput } from './public/input.js'
 import http from 'node:http'
 import https from 'node:https'
 import { networkInterfaces } from 'node:os'
@@ -75,6 +76,7 @@ const mac = http.createServer(
     'athlete.js',
     'physics.js',
     'style.css',
+    'connection.js',
     ...seats.map(s => s.file),
     'three.module.js',
     'three.core.js',
@@ -87,6 +89,7 @@ const mobile = https.createServer(
     'phone.js',
     'motion.js',
     'style.css',
+    'connection.js',
     'three.core.js',
   ]),
 )
@@ -134,58 +137,14 @@ for (const [server, origin] of [
       })
       client.on('message', (data, binary) => {
         if (seat.controller !== client) return
-        let msg
-        try {
-          msg = JSON.parse(data.toString())
-        } catch {
-          return client.close(1008)
-        }
-        if (binary) return client.close(1008)
-        if (msg?.ready === false) {
-          clearSeat(seat)
-        } else if (
-          (msg?.ready === true || seat.stance) &&
-          (msg?.stance === 'front' || msg?.stance === 'back') &&
-          Array.isArray(msg.pose) &&
-          msg.pose.length === 4 &&
-          msg.pose.every(Number.isFinite) &&
-          Math.abs(Math.hypot(...msg.pose) - 1) < 1e-6
-        ) {
+        const msg = !binary && controllerInput(data.toString(), seat.stance)
+        if (!msg) return client.close(1008)
+        if (msg.ready === false) return clearSeat(seat)
+        if (msg.ready) {
           seat.stance = msg.stance
           seat.pose = msg.pose
-          broadcast(seat, { ready: true, stance: seat.stance, pose: seat.pose })
-        } else if (seat.stance && msg?.restart === true) {
-          broadcast(seat, { restart: true })
-        } else if (seat.stance && msg?.toss === true) {
-          broadcast(seat, { toss: true })
-        } else if (
-          seat.stance &&
-          (msg?.direction === 1 || msg?.direction === -1) &&
-          (msg?.face === 'front' || msg?.face === 'back') &&
-          Number.isFinite(msg.power) &&
-          msg.power >= 0 &&
-          msg.power <= 1 &&
-          Number.isFinite(msg.aim) &&
-          Math.abs(msg.aim) <= 1 &&
-          Number.isFinite(msg.brush) &&
-          Math.abs(msg.brush) <= 1 &&
-          Number.isFinite(msg.twist) &&
-          Math.abs(msg.twist) <= 1 &&
-          Number.isFinite(msg.sideTilt) &&
-          Number.isFinite(msg.lift) &&
-          Math.hypot(msg.sideTilt, msg.lift) <= 1 + 1e-6
-        ) {
-          broadcast(seat, {
-            power: msg.power,
-            face: msg.face,
-            direction: msg.direction,
-            aim: msg.aim,
-            twist: msg.twist,
-            brush: msg.brush,
-            sideTilt: msg.sideTilt,
-            lift: msg.lift,
-          })
-        } else client.close(1008)
+        }
+        broadcast(seat, msg)
       })
     })
   })

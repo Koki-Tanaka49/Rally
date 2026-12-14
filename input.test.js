@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { controllerInput } from './public/input.js'
+
+const pose = { stance: 'back', pose: [0, 0, 0, 1] }
+const swing = { power: 0.6, face: 'back', direction: 1, aim: 0, twist: 0, brush: 0, sideTilt: 0, lift: 0 }
+
+test('構えの前は操作できず、端末から送った席番号や追加項目は無視する', () => {
+  for (const msg of [pose, swing, { restart: true }, { toss: true }]) {
+    assert.equal(controllerInput(JSON.stringify(msg), false), undefined)
+    assert.deepEqual(controllerInput(JSON.stringify({ ...msg, slot: 1 }), true),
+      msg === pose ? { ...pose, ready: true } : msg)
+  }
+  const ready = { ...pose, ready: true }
+  assert.deepEqual(controllerInput(JSON.stringify(ready), false), ready)
+  assert.deepEqual(controllerInput('{"ready":false,"restart":true}', true), { ready: false })
+})
+
+test('不正な姿勢・振り・バイナリ・壊れたJSON・UTF-8で512バイト超の入力を拒否する', () => {
+  for (const msg of [null, { ...pose, pose: [1, 1, 1, 1] }, { ...swing, power: -1 },
+    { ...swing, direction: 0 }, { ...swing, sideTilt: 1, lift: 1 }, { ...swing, twist: '1' }])
+    assert.equal(controllerInput(JSON.stringify(msg), true), undefined)
+  for (const data of ['{', new ArrayBuffer(1), JSON.stringify({ toss: true, x: 'あ'.repeat(168) })])
+    assert.equal(controllerInput(data, true), undefined)
+  assert.deepEqual(controllerInput('{"toss":true}'.padEnd(512), true), { toss: true })
+})
+
+test('QRの認証は相手・役割・接続ごとに異なり、別の席や過去の応答を受け付けない', async () => {
+  const { pairingProof } = await import('./web/proof.js')
+  const phone = await pairingProof('seat1', 'phone1', 'nonce1')
+  const pc = await pairingProof('seat1', 'phone1', 'nonce1')
+  const response = await phone.sign('phone')
+  assert.ok(await pc.verify('phone', response))
+  assert.ok(await phone.verify('pc', await pc.sign('pc')))
+  assert.equal(await phone.sign('resume'), await pc.sign('resume'))
+  assert.equal(await phone.verify('pc', response), false)
+  assert.equal(await phone.verify('phone', await pc.sign('resume')), false)
+  for (const [key, id, nonce] of [['seat2', 'phone1', 'nonce1'], ['seat1', 'phone2', 'nonce1'], ['seat1', 'phone1', 'nonce2']]) {
+    const other = await pairingProof(key, id, nonce)
+    assert.equal(await other.verify('phone', response), false)
+  }
+})

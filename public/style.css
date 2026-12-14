@@ -479,3 +479,17 @@ canvas {
 #music, #reload { z-index: 3 }
 .offline #pairing img, .offline #qr { visibility: hidden }
 #reload { padding: .8em; background: #08162b; border-radius: 10px }
+
+.paired, #qr:not([src]), #pairing img:not([src]) { display: none }
+.court:not(.offline) img:not([hidden]):not([src]) + .paired {
+  display: block;
+  padding: 12px 16px;
+  background: var(--panel);
+  border-radius: 10px;
+  font-weight: bold;
+}
+#qr + .paired {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+}
