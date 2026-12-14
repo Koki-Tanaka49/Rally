@@ -1,6 +1,6 @@
-import { smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { challengeLeadMs, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
-const duelMargin = 0.22
+const duelMargin = 0.40
 const lobSlack = 0.32
 
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
@@ -49,7 +49,7 @@ export class Duel {
     this.since = now
   }
 
-  get leadMs() { return this.challenge ? returnLeadMs : 170 }
+  get leadMs() { return this.challenge ? challengeLeadMs : returnLeadMs }
 
   // 前の打点から相手の打球後に移動できた距離。残りは腕を伸ばして拾う。
   stance(target, now) {
@@ -109,7 +109,7 @@ export class Duel {
   canReach(slot, shot, now) {
     const minY = 0.7 + cutReach(shot.brush) * (cutFloor - 0.7)
     const x = this.position(slot).x
-    return Math.abs(x - this.stance(x, now)) <= 1.08 && this.ball.y >= minY &&
+    return Math.abs(x - this.stance(x, now)) <= 1.08 + paddleRadius * cutReach(shot.brush) && this.ball.y >= minY &&
       (withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin) ||
         (!this.pending && strongDrive(shot) && this.smashCue(now)))
   }
@@ -123,7 +123,7 @@ export class Duel {
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
       const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > lobSlack
       const smash = !this.pending && this.smashWindow(now) && strongDrive(shot)
-      const stroke = stretched ? 'lob' : smash ? 'smash' : undefined
+      const stroke = stretched && shot.brush > -scoopThreshold ? 'lob' : smash ? 'smash' : undefined
       this.receiverX = this.path.at(0).x
       this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke)
     }

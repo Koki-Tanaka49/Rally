@@ -1,20 +1,21 @@
 // 台の奥行き5を基準にしたゲーム内の単位。時刻は秒。
 export const racketPitch = -10 * Math.PI / 180
-const scoopThreshold = 0.6
+export const scoopThreshold = 0.6
 const gravity = 17
 export const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
-export const returnLeadMs = 130
+export const challengeLeadMs = 130
+export const returnLeadMs = 200
 export const scoopLimit = 4.8
 export const cutLimit = 5.3
 export const cutFloor = 0.5
 
 // 斜め下に切った段階で、真下のカットに近い範囲まで拾える。
-export function cutReach(brush) {
+export function cutReach(brush, assist = false) {
   const slice = Math.max(0, -brush)
-  return slice * (2 - slice)
+  return 1 - (1 - slice) ** (assist ? 3 : 2)
 }
 
 // 通常の横振りは裏の方が体の近くまで引きつけられる。持ち替え時は面の端でも拾う。
@@ -23,15 +24,16 @@ export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, 
   const far = shot.face === 'front' ? 3.05 + paddleRadius : 3.7 + paddleRadius / 2
   const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : paddleRadius / 2
   const reach = Math.min(far + extra + margin, scoopFar)
-  return z <= reach + cutReach(shot.brush) * (cutFar - reach)
+  const cut = cutReach(shot.brush, margin > 0)
+  return z <= reach + cut * (cutFar - reach)
 }
 
 // CPUが反応するまでの秒数、横移動速度、返球が手元に届く秒数、狙う幅、サーブの最低出力。
 export const cpuLevels = {
-  easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65 },
-  normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85 },
-  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.03 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.015 },
+  easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65, lobRate: 0.45 },
+  normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 },
+  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.30 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
@@ -44,11 +46,13 @@ export function cpuRecoveryX(level, from, seconds) {
 
 export function cpuReceive(level, startX, path) {
   const contact = path.at(path.catchAt)
-  const reach = 0.52 + level.speed * Math.max(0, path.catchAt - level.reaction)
+  const reaction = level.reaction + (path.isSmash ? 0.08 : 0)
+  const reach = 0.52 + level.speed * Math.max(0, path.catchAt - reaction)
   const dx = contact.x - startX
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
   return {
+    reaction,
     forehand: contact.x < center,
     reachable: Math.abs(dx) <= reach,
     stretched: Math.abs(dx) > reach - 0.72,
@@ -60,7 +64,8 @@ export function cpuReceive(level, startX, path) {
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
 export function cpuLob(level, receive, returningServe, challenge, random) {
   if (challenge || !receive.reachable) return
-  const lob = level.lobRate === undefined ? returningServe || receive.stretched : random < level.lobRate
+  const practice = level === cpuLevels.easy || level === cpuLevels.normal
+  const lob = (practice && (returningServe || receive.stretched)) || random < level.lobRate
   if (!lob) return
   const { x, y, z } = receive.contact
   return flight({ x, y, z: -z }, 0, {
