@@ -68,9 +68,8 @@ export function cpuLob(level, receive, returningServe, challenge, random) {
   }, 0, 'lob')
 }
 
-const smashDelay = 0.08
 export function smashWindow(path, seconds) {
-  return path?.smashAt !== undefined && seconds >= path.impact + smashDelay && seconds < path.second
+  return path?.smashAt !== undefined && seconds >= path.impact && seconds < path.second
 }
 
 export function strongDrive(shot) {
@@ -190,14 +189,23 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const drive = driveSpeed * (1 + 0.06 * timing)
   // 切るほど前進を抑える。後ろで拾う時は台に届く速さを確保する。
   const sliceSpeed = Math.max(drive * 0.68, (z + cutDepth) / Math.min(1.01, cutTime + 0.18))
-  const speed = stroke === 'lob' ? (z + 1.35) / 1.02 : stroke === 'smash' ? 12 : drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
+  const maxDepth = 2.48
+  const netClearance = netY + (stroke === 'smash' ? 0.025 : 0.055)
+  let speed = drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
+  if (stroke === 'lob') speed = (z + 1.35) / 1.02
+  if (stroke === 'smash') {
+    // 打点と台の奥を結ぶ直線に、ネットを越すための高さを放物線で加える。
+    // 低い打点では先に前進速度を制限し、上向きに打ち上げすぎないようにする。
+    const gap = netClearance - (y * maxDepth + tableY * z) / (z + maxDepth)
+    speed = gap > 0 ? Math.min(12, Math.sqrt(gravity * z * maxDepth / (2 * gap))) : 12
+  }
   const netTime = z / speed
   const targetDepth = stroke === 'lob' ? 1.35 : stroke === 'smash' ? 1.9 : driveDepth * (1 - vertical) + cutDepth * vertical
   const time = (z + targetDepth) / speed
   // 台より低い位置からは、持ち上げる高さの分だけ初速に余裕を持たせる。
   const launchLimit = stroke === 'lob' ? Infinity : 6.95 + (0.65 + Math.max(0, tableY - y) * 3) * vertical + 1.05 * slice
   const launch = Math.min(launchLimit, (tableY - y) / time + gravity * time / 2)
-  const clearance = (netY + 0.055 - y) / netTime + gravity * netTime / 2
+  const clearance = (netClearance - y) / netTime + gravity * netTime / 2
   // 大きく伏せたときだけ徐々に補助を外す。
   const closed = Math.max(0, -shot.lift - 0.5)
   const vy = Math.max(launch, clearance) - 9 * closed * closed
@@ -205,7 +213,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const down = Math.sqrt(vy * vy + 2 * gravity * (y - tableY))
   const land = (vy + down) / gravity
   // 奥に出る球だけ前進速度を抑える。高さと横回転は打ったときのまま。
-  const forwardSpeed = Math.min(speed, (z + 2.48) / land)
+  const forwardSpeed = Math.min(speed, (z + maxDepth) / land)
   const net = z / forwardSpeed
   const depth = forwardSpeed * land - z
 

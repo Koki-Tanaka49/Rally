@@ -564,8 +564,9 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
     const path = cpuLob(cpuLevels.normal, { contact: { x, y, z }, reachable: true }, true, false)
     assert.equal(path.result, 'イン')
     assert.ok(smashPreview(path, 0))
-    assert.equal(smashWindow(path, path.impact), false)
-    assert.equal(smashWindow(path, path.impact + 0.079), false)
+    assert.equal(smashWindow(path, path.impact - 0.001), false)
+    assert.ok(smashWindow(path, path.impact))
+    assert.ok(smashWindow(path, path.impact + 0.001))
     assert.ok(smashWindow(path, path.impact + 0.08))
     assert.ok(smashWindow(path, path.smashAt))
     assert.ok(smashPreview(path, path.smashAt + 0.13))
@@ -606,5 +607,15 @@ test('弱・中では守備範囲の限界に近づくと、届く球でも浮�
     const receive = cpuReceive(level, start, flight(center, 0, shot))
     assert.ok(receive.reachable)
     assert.ok(cpuLob(level, receive, false, false, 0.99))
+  }
+})
+
+test('着台直後の低いスマッシュもネットを越え、同じ打点の通常強打より早く届く', () => {
+  for (const z of [0.6, 1, 1.35, 1.9, 2.4]) {
+    const contact = { x: 0, y: 1.113, z }
+    const drive = flight(contact, 0, { ...shot, power: 1 }, 1)
+    const smash = flight(contact, 0, { ...shot, power: 1 }, 1, 'smash')
+    assert.equal(smash.result, 'イン')
+    assert.ok(smash.receiveAt < drive.receiveAt, '打点 z=' + z)
   }
 })

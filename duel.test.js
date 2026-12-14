@@ -396,7 +396,7 @@ test('以前は通常球だった横移動の遅れでも浮く。先行入力�
 
 test('受付開始直後のスマッシュは台に入り、深い球への先行入力は通常の距離までしか届かない', () => {
   const early = corner(1.5)
-  early.swing(0, front, early.since + early.path.impact * 1000 + 81)
+  early.swing(0, front, early.since + early.path.impact * 1000 + 1)
   assert.ok(early.path.isSmash)
   assert.equal(early.path.result, 'イン')
   const game = new Duel()
