@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -533,5 +533,89 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
     assert.equal(withinReach(cut, 4.8, null, 4.8, 5.088), true)
     assert.equal(withinReach(cut, 4.8, null, 4.3, 4.528), false)
     assert.equal(withinReach({ face, brush: 0 }, 4.8, null, 4.8), false)
+  }
+})
+
+test('弱・中はサーブレシーブと苦しい返球が浮く。協力では浮かない', () => {
+  for (const level of [cpuLevels.easy, cpuLevels.normal]) {
+    const receive = cpuReceive(level, 0, flight(center, 0, shot))
+    assert.equal(cpuLob(level, receive, false, false, 0), undefined)
+    assert.equal(cpuLob(level, receive, true, false, 0.99).result, 'イン')
+    const wide = { ...receive, stretched: true }
+    assert.equal(cpuLob(level, wide, true, true, 0), undefined)
+    assert.equal(cpuLob(level, wide, false, false, 0.99).result, 'イン')
+  }
+})
+
+test('強は3%、最強は1.5%の境界で浮き球を判定し、協力と届かない球を除く', () => {
+  for (const [level, rate] of [[cpuLevels.hard, 0.03], [cpuLevels.expert, 0.015]]) {
+    for (const stretched of [false, true]) for (const serve of [false, true]) {
+      const receive = { contact: { ...center, z: -2.4 }, reachable: true, stretched }
+      assert.equal(cpuLob(level, receive, serve, false, rate - 0.0001).result, 'イン')
+      assert.equal(cpuLob(level, receive, serve, false, rate), undefined)
+      assert.equal(cpuLob(level, receive, serve, true, 0), undefined)
+      assert.equal(cpuLob(level, { ...receive, reachable: false }, serve, false, 0), undefined)
+    }
+  }
+})
+
+test('CPUの浮き球は左右・浅深で台に入り、頂点で強打できる', () => {
+  for (const x of [-2.2, 0, 2.2]) for (const z of [-0.8, -2.4, -3.5]) for (const y of [1.12, 2.2]) {
+    const path = cpuLob(cpuLevels.normal, { contact: { x, y, z }, reachable: true }, true, false)
+    assert.equal(path.result, 'イン')
+    assert.ok(smashPreview(path, 0))
+    assert.equal(smashWindow(path, path.impact - 0.001), false)
+    assert.ok(smashWindow(path, path.impact))
+    assert.ok(smashWindow(path, path.impact + 0.001))
+    assert.ok(smashWindow(path, path.impact + 0.08))
+    assert.ok(smashWindow(path, path.smashAt))
+    assert.ok(smashPreview(path, path.smashAt + 0.13))
+    assert.ok(smashPreview(path, path.smashAt + 0.24))
+    assert.ok(smashWindow(path, path.second - 0.001))
+    assert.equal(smashWindow(path, path.second), false)
+    assert.equal(smashPreview(path, path.second), false)
+    const peak = path.at(path.smashAt)
+    const smash = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 }, 0, 'smash')
+    assert.equal(smash.result, 'イン')
+    assert.ok(smash.receiveAt < 0.6)
+    const drive = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 })
+    assert.ok(smash.receiveAt < drive.receiveAt)
+    assert.equal(drive.isSmash, false)
+    assert.equal(smash.isSmash, true)
+  }
+  assert.ok(strongDrive({ power: 0.7, brush: 0 }))
+  assert.ok(strongDrive({ power: 1, brush: 0.4 }))
+  for (const sign of [-1, 1]) {
+    assert.ok(strongDrive({ power: 0.25, brush: sign * 0.59 }))
+    assert.equal(strongDrive({ power: 1, brush: sign * 0.6 }), false)
+    const peak = { ...center, y: 2.4 }
+    const flat = flight(peak, 0, shot, 0, 'smash')
+    const angled = flight(peak, 0, { ...shot, brush: sign * 0.59 }, 0, 'smash')
+    assert.deepEqual(angled.at(angled.impact), flat.at(flat.impact))
+    assert.equal(angled.receiveAt, flat.receiveAt)
+  }
+})
+
+test('頂点からのスマッシュは従来の約0.45秒より早く手元に届く', () => {
+  const path = flight({ x: 0, y: 2.5, z: 2.3 }, 0, shot, 0, 'smash')
+  assert.equal(path.result, 'イン')
+  assert.ok(path.receiveAt < 0.41)
+})
+
+test('弱・中では守備範囲の限界に近づくと、届く球でも浮く', () => {
+  for (const [level, start] of [[cpuLevels.easy, 1.8], [cpuLevels.normal, 2.69]]) {
+    const receive = cpuReceive(level, start, flight(center, 0, shot))
+    assert.ok(receive.reachable)
+    assert.ok(cpuLob(level, receive, false, false, 0.99))
+  }
+})
+
+test('着台直後の低いスマッシュもネットを越え、同じ打点の通常強打より早く届く', () => {
+  for (const z of [0.6, 1, 1.35, 1.9, 2.4]) {
+    const contact = { x: 0, y: 1.113, z }
+    const drive = flight(contact, 0, { ...shot, power: 1 }, 1)
+    const smash = flight(contact, 0, { ...shot, power: 1 }, 1, 'smash')
+    assert.equal(smash.result, 'イン')
+    assert.ok(smash.receiveAt < drive.receiveAt, '打点 z=' + z)
   }
 })
