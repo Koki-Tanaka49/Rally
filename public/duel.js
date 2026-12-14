@@ -1,4 +1,4 @@
-import { cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.22
 
@@ -57,6 +57,13 @@ export class Duel {
     return this.receiverX + Math.max(-step, Math.min(step, target - this.receiverX))
   }
 
+  smashPreview(now) {
+    if (this.challenge || this.phase !== 'flight' ||
+        !smashPreview(this.path, (now - this.since) / 1000, duelMargin)) return false
+    const x = -this.path.at(this.path.smashAt).x
+    return Math.abs(x - this.stance(x, this.since + this.path.smashAt * 1000)) <= 0.55
+  }
+
   // 金色の合図は表・裏どちらの横振りでも強打できる位置だけに出す。
   smashCue(now) {
     if (!this.smashWindow(now)) return false
@@ -66,8 +73,7 @@ export class Duel {
   }
 
   smashWindow(now) {
-    return !this.challenge && this.phase === 'flight' && this.path.smashAt !== undefined &&
-      Math.abs((now - this.since) / 1000 - this.path.smashAt) <= 0.12
+    return !this.challenge && this.phase === 'flight' && smashWindow(this.path, (now - this.since) / 1000)
   }
 
   swing(slot, shot, now) {
@@ -112,7 +118,7 @@ export class Duel {
       const { impact, receiveAt, vx } = this.path
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
       const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > 0.55
-      const smash = this.smashWindow(now) && shot.power >= 0.7 && Math.abs(shot.brush) < 0.3
+      const smash = this.smashWindow(now) && strongDrive(shot)
       const stroke = stretched ? 'lob' : smash ? 'smash' : undefined
       this.receiverX = this.path.at(0).x
       this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke)

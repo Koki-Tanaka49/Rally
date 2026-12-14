@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -534,4 +534,32 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
     assert.equal(withinReach(cut, 4.8, null, 4.3, 4.528), false)
     assert.equal(withinReach({ face, brush: 0 }, 4.8, null, 4.8), false)
   }
+})
+
+test('弱・中のサーブレシーブと全難度の苦しい返球は浮く。協力と通常のラリーでは浮かない', () => {
+  for (const level of Object.values(cpuLevels)) {
+    const receive = cpuReceive(level, 0, flight(center, 0, shot))
+    assert.equal(cpuLob(level, receive, false, false), undefined)
+    assert.equal(Boolean(cpuLob(level, receive, true, false)), [cpuLevels.easy, cpuLevels.normal].includes(level))
+    const wide = { ...receive, stretched: true }
+    assert.equal(cpuLob(level, wide, true, true), undefined)
+    assert.equal(cpuLob(level, wide, false, false).result, 'イン')
+  }
+})
+
+test('CPUの浮き球は左右・浅深で台に入り、頂点で強打できる', () => {
+  for (const x of [-2.2, 0, 2.2]) for (const z of [-0.8, -2.4, -3.5]) for (const y of [1.12, 2.2]) {
+    const path = cpuLob(cpuLevels.normal, { contact: { x, y, z }, reachable: true }, true, false)
+    assert.equal(path.result, 'イン')
+    assert.ok(smashPreview(path, 0))
+    assert.equal(smashWindow(path, path.impact), false)
+    assert.ok(smashWindow(path, path.smashAt))
+    assert.equal(smashPreview(path, path.smashAt + 0.13), false)
+    const peak = path.at(path.smashAt)
+    const smash = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 }, 0, 'smash')
+    assert.equal(smash.result, 'イン')
+    assert.ok(smash.receiveAt < 0.6)
+  }
+  assert.ok(strongDrive({ power: 0.7, brush: 0 }))
+  assert.equal(strongDrive({ power: 1, brush: 0.4 }), false)
 })

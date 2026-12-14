@@ -51,9 +51,34 @@ export function cpuReceive(level, startX, path) {
   return {
     forehand: contact.x < center,
     reachable: Math.abs(dx) <= reach,
+    stretched: Math.abs(dx) > reach - 0.52,
     x: startX + Math.max(-reach, Math.min(reach, dx)),
     contact,
   }
+}
+
+// 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
+export function cpuLob(level, receive, returningServe, challenge) {
+  const practice = returningServe && (level === cpuLevels.easy || level === cpuLevels.normal)
+  if (challenge || !receive.reachable || !(practice || receive.stretched)) return
+  const { x, y, z } = receive.contact
+  return flight({ x, y, z: -z }, 0, {
+    power: 0.5, direction: x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
+  }, 0, 'lob')
+}
+
+const smashTolerance = 0.12
+export function smashWindow(path, seconds) {
+  return path?.smashAt !== undefined && Math.abs(seconds - path.smashAt) <= smashTolerance
+}
+
+export function strongDrive(shot) {
+  return shot.power >= 0.7 && Math.abs(shot.brush) < 0.3
+}
+
+export function smashPreview(path, seconds, margin = 0) {
+  if (path?.smashAt === undefined || seconds > path.smashAt + smashTolerance) return false
+  return withinReach({ face: 'front', brush: 0 }, -path.at(path.smashAt).z, null, scoopLimit, cutLimit, margin)
 }
 
 export function cpuAim(level, from, random) {

@@ -328,8 +328,11 @@ test('頂点で表の横振りが届かないほど深い球には金色の輪�
   assert.ok(game.smashWindow(now))
   assert.equal(game.canReach(1, front, now), false)
   assert.equal(game.smashCue(now), false)
+  assert.equal(game.smashPreview(now - 500), false)
   const lob = corner(1.5)
   const peak = lob.since + lob.path.smashAt * 1000
+  assert.ok(lob.smashPreview(peak - 500))
+  assert.equal(lob.smashPreview(peak + 150), false)
   lob.advance(peak)
   assert.ok(lob.smashCue(peak))
 })

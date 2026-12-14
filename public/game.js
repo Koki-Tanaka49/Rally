@@ -5,7 +5,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  bounceAt, cpuAim, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -270,8 +270,9 @@ function human(slot) {
 const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
-const ball = oval(radius, radius, radius, 0xff8d06, 0, 1.6, -2.35)
-ball.material.emissive.setHex(0xb73600)
+const ballColor = 0xff8d06, ballGlow = 0xb73600
+const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
+ball.material.emissive.setHex(ballGlow)
 ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const cue = new T.Mesh(
@@ -376,8 +377,8 @@ function scoopFar() {
   return Math.min(scoopLimit, T.MathUtils.lerp(startZ, handZ, 1.5))
 }
 function cutFar() {
-  // サーブはラリーと異なる放物線で落ちる。床付近では延長しない。
-  if (cpuServe) return ball.position.y < cutFloor ? scoopFar() : cutLimit
+  // サーブと浮き球は通常のラリーと異なる放物線で落ちる。床付近では延長しない。
+  if (cpuPath) return ball.position.y < cutFloor ? scoopFar() : cutLimit
   return Math.min(cutLimit, T.MathUtils.lerp(startZ, handZ, 1.56))
 }
 const points = $('#points')
@@ -470,24 +471,24 @@ let score = 0,
   losses = 0,
   phase = 'idle',
   since = 0
-let path, cpuServe, pointAt, bounced, firstBounce, windup
+let path, cpuPath, pointAt, bounced, firstBounce, windup
 let switchedFace, earlyReturn
 let startZ, startY, from, to = 0
 // 移動や打球判定は球の中心を基準にし、ラケットの厚さや振り抜きの分は描画時にずらす。
 const cpuPoint = new T.Vector3(), cpuStart = new T.Vector3()
 let cpuLevel, receive, cpuFront, startFront
-function feed(now, origin, service) {
+function feed(now, origin, trajectory) {
   phase = 'in'
   earlyReturn = undefined
   bounced = firstBounce = false
   rubberHit(0.98, 0.78)
   path = undefined
-  cpuServe = service
+  cpuPath = trajectory
   startZ = origin.z
   startY = origin.y
   from = origin.x
   cpuPoint.copy(origin)
-  to = service ? service.at(service.impact).x : cpuAim(cpuLevel, from, Math.random())
+  to = trajectory ? trajectory.at(trajectory.impact).x : cpuAim(cpuLevel, from, Math.random())
   since = now
 }
 let soloStreak
@@ -527,7 +528,7 @@ function readyForServe(now) {
   flash.hidden = true
   phase = 'idle'
   since = now
-  path = cpuServe = windup = receive = undefined
+  path = cpuPath = windup = receive = undefined
   switchedFace = earlyReturn = undefined
   to = 0
   home.hitAt = -Infinity
@@ -631,7 +632,7 @@ function gripRoll(y, rotation) {
   return side * limit - Math.atan2(right.y, head.y)
 }
 function bounceTime() {
-  return cpuServe?.impact ?? cpuLevel.duration * bounceAt
+  return cpuPath?.impact ?? cpuLevel.duration * bounceAt
 }
 function swing(shot) {
   const { wrist } = home
@@ -706,15 +707,16 @@ function returnBall(now, shot) {
   if (phase === 'toss') {
     path = serve(ball.position.y, shot, { keepIn: true })
   } else {
-    // CPUのサーブでは2バウンド目を基準に、実際の軌道から打球タイミングを取る。
-    const hand = cpuServe?.receiveAt ?? cpuLevel.duration
+    // CPUのサーブと浮き球では自陣のバウンドを基準に、実際の軌道から打球タイミングを取る。
+    const hand = cpuPath?.receiveAt ?? cpuLevel.duration
     const bounce = bounceTime()
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
-    const incomingX = cpuServe?.vx ?? (to - from) / hand
-    path = flight(ball.position, incomingX, shot, timing)
+    const incomingX = cpuPath?.vx ?? (to - from) / hand
+    const smash = smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
+    path = flight(ball.position, incomingX, shot, timing, smash ? 'smash' : undefined)
   }
   firstBounce = false
-  cpuServe = undefined
+  cpuPath = undefined
   since = now
   phase = 'out'
   from = ball.position.x
@@ -752,16 +754,17 @@ function outgoing(now, seconds) {
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
-    feed(now, contact)
+    feed(now, contact, cpuLob(cpuLevel, receive, firstBounce, soloStreak !== undefined))
   }
 }
 function positionIncoming(elapsed) {
-  if (cpuServe) {
+  if (cpuPath) {
     const t = elapsed / 1000
-    serveBounce(cpuServe, t)
-    ball.position.copy(cpuServe.at(t))
+    if (cpuPath.first !== undefined) serveBounce(cpuPath, t)
+    else cpuPoint.x = cpuRecoveryX(cpuLevel, from, t)
+    ball.position.copy(cpuPath.at(t))
     ball.position.z *= -1
-    if (!bounced && t >= cpuServe.impact) {
+    if (!bounced && t >= cpuPath.impact) {
       bounced = true
       tableHit()
     }
@@ -790,6 +793,14 @@ function positionIncoming(elapsed) {
 }
 function incoming(now, elapsed) {
   positionIncoming(elapsed)
+  if (cpuPath && cpuPath.first === undefined) {
+    if (elapsed >= cpuPath.impact * 1000 && cpuPath.result !== 'イン') return point(now, 'player')
+    if (elapsed >= cpuPath.second * 1000) {
+      const next = cpuPath.at(cpuPath.second)
+      if (Math.abs(next.z) <= 2.5 && Math.abs(next.x) <= 1.6) return point(now, 'cpu')
+    }
+    if (ball.position.y < cutFloor) return point(now, 'cpu')
+  }
   if (earlyReturn && bounced) {
     const { shot, rotation } = earlyReturn
     earlyReturn = undefined
@@ -819,7 +830,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault()
     if (!e.repeat && phase !== 'idle')
       swing({
-        power: 0.6,
+        power: phase === 'in' && !e.altKey && smashWindow(cpuPath, (performance.now() - since) / 1000) ? 1 : 0.6,
         brush: e.altKey ? 1 : 0,
         face: e.shiftKey ? 'back' : 'front',
         direction: e.shiftKey ? 1 : -1,
@@ -983,14 +994,16 @@ function frame(now) {
   const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
   let targetX = path ? from : to
   if (phase === 'in')
-    targetX = bounced ? ball.position.x : cpuServe ? to : T.MathUtils.lerp(from, to, bounceAt)
+    targetX = bounced ? ball.position.x : cpuPath ? to : T.MathUtils.lerp(from, to, bounceAt)
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, tracking: phase === 'in' && bounced,
     pull, tossAge: mine ? tossAge : undefined })
   trackBall(now, dt, phase, tossAge)
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
-  updateBallMarkers()
+  const preview = phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
+  const chance = preview && smashWindow(cpuPath, (now - since) / 1000)
+  updateBallMarkers(preview, chance)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -1011,7 +1024,7 @@ function frame(now) {
   cpu.position.y += 0.12 * setup
   cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && returnCue(now - since, bounceTime(), cpuServe?.receiveAt ?? cpuLevel.duration))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration)))
   frameCourt(1, tossAge, mine)
 }
 function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }) {
@@ -1076,7 +1089,10 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   rig.backhand = backhand
   body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach)
 }
-function updateBallMarkers() {
+function updateBallMarkers(preview, chance) {
+  ball.material.color.setHex(preview || chance ? 0xffce32 : ballColor)
+  ball.material.emissive.setHex(preview || chance ? 0xbc8100 : ballGlow)
+  cue.material.color.set(chance ? 0xffbf26 : white)
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
   const height = Math.max(0, ball.position.y - 1.02 - radius)
@@ -1091,7 +1107,9 @@ function drawDuel(now, dt) {
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
   trackBall(now, dt, phase, age)
-  updateBallMarkers()
+  const chance = duel.smashCue(now)
+  const preview = !pending && duel.smashPreview(now)
+  updateBallMarkers(preview, chance)
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
     const receiving = !mine && phase === 'flight'
@@ -1106,8 +1124,6 @@ function drawDuel(now, dt) {
   }
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。
   const half = Math.floor(innerWidth / 2)
-  const chance = duel.smashCue(now)
-  cue.material.color.set(chance ? 0xffbf26 : white)
   for (let slot = 0; slot < 2; slot++) {
     const width = slot ? innerWidth - half : half
     renderer.setViewport(slot * half, 0, width, innerHeight)
@@ -1119,7 +1135,7 @@ function drawDuel(now, dt) {
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
-        returnCue(now - duel.since, path.impact, path.receiveAt, duel.leadMs)))
+        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, duel.leadMs)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }
