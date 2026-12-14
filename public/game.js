@@ -639,6 +639,9 @@ function gripRoll(y, rotation) {
 function bounceTime() {
   return cpuPath?.impact ?? cpuLevel.duration * bounceAt
 }
+function cpuSmashCue(seconds) {
+  return smashWindow(cpuPath, seconds) && smashPreview(cpuPath, seconds) && ball.position.z <= scoopFar()
+}
 function swing(shot) {
   const { wrist } = home
   const now = performance.now()
@@ -671,13 +674,18 @@ function swing(shot) {
   if (!correct) return
   if (serving) {
     if (tossAge < toss.reach) return
-  } else if (!bounced || !withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar())) return
+  } else {
+    if (!bounced) return
+    if (!withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()) &&
+        !(strongDrive(shot) && cpuSmashCue((now - since) / 1000))) return
+  }
   strike(now, shot, wrist)
 }
 function strike(now, shot, rotation) {
-  switchedFace = earlyReturn = undefined
+  switchedFace = undefined
   contactPose(home, now, shot, rotation, ball.position)
   returnBall(now, shot)
+  earlyReturn = undefined
 }
 function animateSwing(rig, shot, now) {
   rig.strikeFace = shot.face
@@ -717,7 +725,7 @@ function returnBall(now, shot) {
     const bounce = bounceTime()
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
     const incomingX = cpuPath?.vx ?? (to - from) / hand
-    const smash = smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
+    const smash = !earlyReturn && smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     path = flight(ball.position, incomingX, shot, timing, smash ? 'smash' : undefined)
   }
   firstBounce = false
@@ -808,9 +816,9 @@ function incoming(now, elapsed) {
   }
   if (earlyReturn && bounced) {
     const { shot, rotation } = earlyReturn
-    earlyReturn = undefined
     if (withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()))
       return strike(now, shot, rotation)
+    earlyReturn = undefined
   }
   if (ball.position.z > cutFar()) point(now, 'cpu')
 }
@@ -1008,7 +1016,7 @@ function frame(now) {
   trackBall(now, dt, phase, tossAge, smash)
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   const preview = phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
-  const chance = preview && smashWindow(cpuPath, (now - since) / 1000)
+  const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
   updateBallMarkers(preview, chance, smash, now)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1

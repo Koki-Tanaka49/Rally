@@ -1,6 +1,7 @@
 import { smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.22
+const lobSlack = 0.32
 
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
 export class Duel {
@@ -61,15 +62,17 @@ export class Duel {
     if (this.challenge || this.phase !== 'flight' ||
         !smashPreview(this.path, (now - this.since) / 1000, duelMargin)) return false
     const x = -this.path.at(this.path.smashAt).x
-    return Math.abs(x - this.stance(x, this.since + this.path.smashAt * 1000)) <= 0.55
+    return Math.abs(x - this.stance(x, this.since + this.path.smashAt * 1000)) <= lobSlack
   }
 
   // 金色の合図は表・裏どちらの横振りでも強打できる位置だけに出す。
   smashCue(now) {
     if (!this.smashWindow(now)) return false
     const { x, z } = this.position(1 - this.source)
-    return Math.abs(x - this.stance(x, now)) <= 0.55 &&
-      withinReach({ face: 'front', brush: 0 }, z, null, scoopLimit, cutLimit, duelMargin)
+    const descending = (now - this.since) / 1000 >= this.path.smashAt && this.smashPreview(now)
+    return Math.abs(x - this.stance(x, now)) <= lobSlack && (descending
+      ? z <= scoopLimit
+      : withinReach({ face: 'front', brush: 0 }, z, null, scoopLimit, cutLimit, duelMargin))
   }
 
   smashWindow(now) {
@@ -107,7 +110,8 @@ export class Duel {
     const minY = 0.7 + cutReach(shot.brush) * (cutFloor - 0.7)
     const x = this.position(slot).x
     return Math.abs(x - this.stance(x, now)) <= 1.08 && this.ball.y >= minY &&
-      withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin)
+      (withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin) ||
+        (!this.pending && strongDrive(shot) && this.smashCue(now)))
   }
 
   hit(slot, shot, now) {
@@ -117,8 +121,8 @@ export class Duel {
     } else {
       const { impact, receiveAt, vx } = this.path
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
-      const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > 0.55
-      const smash = this.smashWindow(now) && strongDrive(shot)
+      const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > lobSlack
+      const smash = !this.pending && this.smashWindow(now) && strongDrive(shot)
       const stroke = stretched ? 'lob' : smash ? 'smash' : undefined
       this.receiverX = this.path.at(0).x
       this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke)
@@ -189,9 +193,9 @@ export class Duel {
       return this.point(this.source, now)
     if (this.pending) {
       const { slot, shot } = this.pending
+      if (this.canReach(slot, shot, now)) return this.hit(slot, shot, now)
       this.pending = undefined
-      if (this.canReach(slot, shot, now)) this.hit(slot, shot, now)
-      else this.events.miss?.(slot, shot, now)
+      this.events.miss?.(slot, shot, now)
     }
   }
 }

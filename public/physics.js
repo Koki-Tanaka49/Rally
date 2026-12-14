@@ -30,8 +30,8 @@ export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, 
 export const cpuLevels = {
   easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65 },
   normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85 },
-  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.01 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.005 },
+  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.03 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.015 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
@@ -51,7 +51,7 @@ export function cpuReceive(level, startX, path) {
   return {
     forehand: contact.x < center,
     reachable: Math.abs(dx) <= reach,
-    stretched: Math.abs(dx) > reach - 0.52,
+    stretched: Math.abs(dx) > reach - 0.72,
     x: startX + Math.max(-reach, Math.min(reach, dx)),
     contact,
   }
@@ -68,17 +68,17 @@ export function cpuLob(level, receive, returningServe, challenge, random) {
   }, 0, 'lob')
 }
 
-const smashTolerance = 0.23
+const smashDelay = 0.08
 export function smashWindow(path, seconds) {
-  return path?.smashAt !== undefined && Math.abs(seconds - path.smashAt) <= smashTolerance
+  return path?.smashAt !== undefined && seconds >= path.impact + smashDelay && seconds < path.second
 }
 
 export function strongDrive(shot) {
-  return shot.power >= 0.38 && Math.abs(shot.brush) < scoopThreshold
+  return shot.power >= 0.25 && Math.abs(shot.brush) < scoopThreshold
 }
 
 export function smashPreview(path, seconds, margin = 0) {
-  if (path?.smashAt === undefined || seconds > path.smashAt + smashTolerance) return false
+  if (path?.smashAt === undefined || seconds >= path.second) return false
   return withinReach({ face: 'front', brush: 0 }, -path.at(path.smashAt).z, null, scoopLimit, cutLimit, margin)
 }
 
@@ -190,7 +190,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const drive = driveSpeed * (1 + 0.06 * timing)
   // 切るほど前進を抑える。後ろで拾う時は台に届く速さを確保する。
   const sliceSpeed = Math.max(drive * 0.68, (z + cutDepth) / Math.min(1.01, cutTime + 0.18))
-  const speed = stroke === 'lob' ? (z + 1.35) / 1.02 : stroke === 'smash' ? 10.5 : drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
+  const speed = stroke === 'lob' ? (z + 1.35) / 1.02 : stroke === 'smash' ? 12 : drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
   const netTime = z / speed
   const targetDepth = stroke === 'lob' ? 1.35 : stroke === 'smash' ? 1.9 : driveDepth * (1 - vertical) + cutDepth * vertical
   const time = (z + targetDepth) / speed

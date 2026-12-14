@@ -547,8 +547,8 @@ test('弱・中はサーブレシーブと苦しい返球が浮く。協力で�
   }
 })
 
-test('強は1%、最強は0.5%の境界で浮き球を判定し、協力と届かない球を除く', () => {
-  for (const [level, rate] of [[cpuLevels.hard, 0.01], [cpuLevels.expert, 0.005]]) {
+test('強は3%、最強は1.5%の境界で浮き球を判定し、協力と届かない球を除く', () => {
+  for (const [level, rate] of [[cpuLevels.hard, 0.03], [cpuLevels.expert, 0.015]]) {
     for (const stretched of [false, true]) for (const serve of [false, true]) {
       const receive = { contact: { ...center, z: -2.4 }, reachable: true, stretched }
       assert.equal(cpuLob(level, receive, serve, false, rate - 0.0001).result, 'イン')
@@ -565,9 +565,14 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
     assert.equal(path.result, 'イン')
     assert.ok(smashPreview(path, 0))
     assert.equal(smashWindow(path, path.impact), false)
+    assert.equal(smashWindow(path, path.impact + 0.079), false)
+    assert.ok(smashWindow(path, path.impact + 0.08))
     assert.ok(smashWindow(path, path.smashAt))
     assert.ok(smashPreview(path, path.smashAt + 0.13))
-    assert.equal(smashPreview(path, path.smashAt + 0.24), false)
+    assert.ok(smashPreview(path, path.smashAt + 0.24))
+    assert.ok(smashWindow(path, path.second - 0.001))
+    assert.equal(smashWindow(path, path.second), false)
+    assert.equal(smashPreview(path, path.second), false)
     const peak = path.at(path.smashAt)
     const smash = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 }, 0, 'smash')
     assert.equal(smash.result, 'イン')
@@ -580,12 +585,26 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
   assert.ok(strongDrive({ power: 0.7, brush: 0 }))
   assert.ok(strongDrive({ power: 1, brush: 0.4 }))
   for (const sign of [-1, 1]) {
-    assert.ok(strongDrive({ power: 0.38, brush: sign * 0.59 }))
+    assert.ok(strongDrive({ power: 0.25, brush: sign * 0.59 }))
     assert.equal(strongDrive({ power: 1, brush: sign * 0.6 }), false)
     const peak = { ...center, y: 2.4 }
     const flat = flight(peak, 0, shot, 0, 'smash')
     const angled = flight(peak, 0, { ...shot, brush: sign * 0.59 }, 0, 'smash')
     assert.deepEqual(angled.at(angled.impact), flat.at(flat.impact))
     assert.equal(angled.receiveAt, flat.receiveAt)
+  }
+})
+
+test('頂点からのスマッシュは従来の約0.45秒より早く手元に届く', () => {
+  const path = flight({ x: 0, y: 2.5, z: 2.3 }, 0, shot, 0, 'smash')
+  assert.equal(path.result, 'イン')
+  assert.ok(path.receiveAt < 0.41)
+})
+
+test('弱・中では守備範囲の限界に近づくと、届く球でも浮く', () => {
+  for (const [level, start] of [[cpuLevels.easy, 1.8], [cpuLevels.normal, 2.69]]) {
+    const receive = cpuReceive(level, start, flight(center, 0, shot))
+    assert.ok(receive.reachable)
+    assert.ok(cpuLob(level, receive, false, false, 0.99))
   }
 })
