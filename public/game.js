@@ -281,8 +281,8 @@ const cue = new T.Mesh(
 court.add(ball, shadow, cue)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function returnCue(elapsed, bounce, hand) {
-  return elapsed >= bounce * 1000 - returnLeadMs && elapsed <= hand * 1000
+function returnCue(elapsed, bounce, hand, lead = returnLeadMs) {
+  return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
@@ -524,6 +524,7 @@ function showScore() {
   points.setAttribute('aria-label', status + '・やり直し')
 }
 function readyForServe(now) {
+  flash.hidden = true
   phase = 'idle'
   since = now
   path = cpuServe = windup = receive = undefined
@@ -539,7 +540,17 @@ function readyForServe(now) {
   cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, mine ? 1.23 : 1.55, -toss.z)
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
+const flash = $('#point-flash')
+function flashScore(left) {
+  if (!result.hidden || duel.challenge || soloStreak !== undefined) return
+  flash.dataset.side = left ? 'left' : 'right'
+  flash.firstElementChild.textContent = $('#hits-label').textContent + '  ' + $('#score').textContent
+  flash.lastElementChild.textContent = $('#losses').textContent + '  ' + $('#misses-label').textContent
+  flash.hidden = false
+}
 function begin() {
+  flash.hidden = true
+  cue.material.color.set(white)
   pan = 0
   closeUp = 1
   updateTrail(0, false)
@@ -569,6 +580,7 @@ function point(now, winner) {
   if (winner === 'cpu') losses++
   if (winner !== 'let') celebrate(now)
   showScore()
+  if (winner !== 'let') flashScore(winner === 'player')
 }
 function throwBall(now) {
   if (!playerServes(score, losses)) cpuLevel = selectedLevel()
@@ -834,8 +846,10 @@ const duel = new Duel({
   point(winner, now) {
     if (winner !== null) celebrate(now)
     showScore()
+    if (winner !== null) flashScore(winner === 0)
   },
   reset() {
+    flash.hidden = true
     for (const rig of players) {
       rig.hitAt = -Infinity
       rig.strikeFace = undefined
@@ -930,6 +944,7 @@ function receiveInput(msg) {
   pairing()
 }
 function offline() {
+  flash.hidden = true
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
   for (const rig of players) rig.stance = undefined
@@ -1082,7 +1097,7 @@ function drawDuel(now, dt) {
     const receiving = !mine && phase === 'flight'
     const tracking = receiving && bounced
     let targetX = 0
-    if (receiving) targetX = tracking ? duel.position(slot).x : -path.at(path.impact).x
+    if (receiving) targetX = duel.stance(tracking ? duel.position(slot).x : -path.at(path.impact).x, now)
     if (mine && path) targetX = path.at(0).x
     const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.start, pending.contact) : 0
     drawHuman(rig, now, dt, {
@@ -1091,6 +1106,8 @@ function drawDuel(now, dt) {
   }
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。
   const half = Math.floor(innerWidth / 2)
+  const chance = duel.smashCue(now)
+  cue.material.color.set(chance ? 0xffbf26 : white)
   for (let slot = 0; slot < 2; slot++) {
     const width = slot ? innerWidth - half : half
     renderer.setViewport(slot * half, 0, width, innerHeight)
@@ -1101,7 +1118,8 @@ function drawDuel(now, dt) {
     players[1 - slot].body.setOpacity(1)
     cue.visible = !pending && (source === slot
       ? age >= toss.start
-      : phase === 'flight' && path.result === 'イン' && returnCue(now - duel.since, path.impact, path.receiveAt))
+      : phase === 'flight' && path.result === 'イン' && (chance ||
+        returnCue(now - duel.since, path.impact, path.receiveAt, duel.leadMs)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }

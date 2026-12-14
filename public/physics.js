@@ -18,11 +18,11 @@ export function cutReach(brush) {
 }
 
 // 通常の横振りは裏の方が体の近くまで引きつけられる。持ち替え時は面の端でも拾う。
-export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit) {
+export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, margin = 0) {
   if (shot.brush >= scoopThreshold) return z <= scoopFar
   const far = shot.face === 'front' ? 3.05 + paddleRadius : 3.7 + paddleRadius / 2
   const extra = shot.face === switchedFace ? paddleRadius + radius + 0.2 : paddleRadius / 2
-  const reach = Math.min(far + extra, scoopFar)
+  const reach = Math.min(far + extra + margin, scoopFar)
   return z <= reach + cutReach(shot.brush) * (cutFar - reach)
 }
 
@@ -144,7 +144,7 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
   return { result, first, impact, receiveAt, catchAt, second, vx, at }
 }
 
-export function flight({ x, y, z }, incomingX, shot, timing = 0) {
+export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const { direction, power, aim, sideTilt, twist, brush = 0 } = shot
   // 打ち始めの面を維持し、打球面は相手側（-Z）として既定の前傾を加える。
   const facing = Math.sqrt(Math.max(0, 1 - shot.lift ** 2 - sideTilt ** 2))
@@ -162,12 +162,12 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   const drive = driveSpeed * (1 + 0.06 * timing)
   // 切るほど前進を抑える。後ろで拾う時は台に届く速さを確保する。
   const sliceSpeed = Math.max(drive * 0.68, (z + cutDepth) / Math.min(1.01, cutTime + 0.18))
-  const speed = drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
+  const speed = stroke === 'lob' ? (z + 1.35) / 1.02 : stroke === 'smash' ? 9 : drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
   const netTime = z / speed
-  const targetDepth = driveDepth * (1 - vertical) + cutDepth * vertical
+  const targetDepth = stroke === 'lob' ? 1.35 : stroke === 'smash' ? 1.9 : driveDepth * (1 - vertical) + cutDepth * vertical
   const time = (z + targetDepth) / speed
   // 台より低い位置からは、持ち上げる高さの分だけ初速に余裕を持たせる。
-  const launchLimit = 6.95 + (0.65 + Math.max(0, tableY - y) * 3) * vertical + 1.05 * slice
+  const launchLimit = stroke === 'lob' ? Infinity : 6.95 + (0.65 + Math.max(0, tableY - y) * 3) * vertical + 1.05 * slice
   const launch = Math.min(launchLimit, (tableY - y) / time + gravity * time / 2)
   const clearance = (netY + 0.055 - y) / netTime + gravity * netTime / 2
   // 大きく伏せたときだけ徐々に補助を外す。
@@ -212,8 +212,8 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   // 一度弾んだ球をCPUが迎える。浅い球は前に出て取る。
   // 斜め上のドライブは着台後に伸び、すくい上げと下回転は失速する。
   const topspin = power * scoop * (1 - scoop)
-  const reboundSpeed = forwardSpeed * (1 + topspin - 0.36 * up - (0.17 + 0.32 * power) * slice)
-  const reboundY = down * (0.78 - 0.16 * Math.abs(brush) - 0.08 * lift)
+  const reboundSpeed = forwardSpeed * (stroke === 'lob' ? 0.6 : 1 + topspin - 0.36 * up - (0.17 + 0.32 * power) * slice)
+  const reboundY = down * (stroke === 'lob' ? 0.78 : 0.78 - 0.16 * Math.abs(brush) - 0.08 * lift)
   const reboundX = 0.65 * (landingX - x + curve) / land + spin * 0.85
   // 横に切れる球は、コートの外へ飛び出す前にCPUが迎える。
   const sideTime = (2.2 - Math.sign(reboundX) * landingX) / Math.abs(reboundX)
@@ -245,5 +245,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0) {
   }
   const receiveAt = land + Math.max(0.05, (2.4 - depth) / reboundSpeed)
   const second = land + 2 * reboundY / gravity
-  return { result, impact, catchAt, at, spin, receiveAt, second, vx: reboundX }
+  const peak = land + reboundY / gravity
+  const smashAt = result === 'イン' && at(peak).y >= netY + 0.65 ? peak : undefined
+  return { result, impact, catchAt, at, spin, receiveAt, second, vx: reboundX, smashAt }
 }

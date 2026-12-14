@@ -1,5 +1,7 @@
 import { cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
+const duelMargin = 0.22
+
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
 export class Duel {
   constructor(events = {}) {
@@ -18,6 +20,7 @@ export class Duel {
 
   resetBall() {
     if (this.over) return
+    this.receiverX = 0
     this.streak = 0
     if (this.challenge) this.events.count?.(this.streak)
     this.phase = 'idle'
@@ -45,6 +48,28 @@ export class Duel {
     this.since = now
   }
 
+  get leadMs() { return this.challenge ? returnLeadMs : 170 }
+
+  // 前の打点から相手の打球後に移動できた距離。残りは腕を伸ばして拾う。
+  stance(target, now) {
+    if (this.challenge) return target
+    const step = 3.4 * Math.max(0, (now - this.since) / 1000 - 0.04)
+    return this.receiverX + Math.max(-step, Math.min(step, target - this.receiverX))
+  }
+
+  // 金色の合図は表・裏どちらの横振りでも強打できる位置だけに出す。
+  smashCue(now) {
+    if (!this.smashWindow(now)) return false
+    const { x, z } = this.position(1 - this.source)
+    return Math.abs(x - this.stance(x, now)) <= 0.55 &&
+      withinReach({ face: 'front', brush: 0 }, z, null, scoopLimit, cutLimit, duelMargin)
+  }
+
+  smashWindow(now) {
+    return !this.challenge && this.phase === 'flight' && this.path.smashAt !== undefined &&
+      Math.abs((now - this.since) / 1000 - this.path.smashAt) <= 0.12
+  }
+
   swing(slot, shot, now) {
     this.advance(now)
     const serving = this.phase === 'toss'
@@ -62,9 +87,9 @@ export class Duel {
         return
       }
     } else if (correct && this.path?.result === 'イン') {
-      if (this.bounced && this.canReach(slot, shot)) return this.hit(slot, shot, now)
+      if (this.bounced && this.canReach(slot, shot, now)) return this.hit(slot, shot, now)
       const contact = this.since + this.path.impact * 1000
-      if (!this.bounced && contact - now <= returnLeadMs) {
+      if (!this.bounced && contact - now <= this.leadMs) {
         this.pending = { slot, shot, start: now, contact }
         return
       }
@@ -72,9 +97,11 @@ export class Duel {
     this.events.miss?.(slot, shot, now)
   }
 
-  canReach(slot, shot) {
+  canReach(slot, shot, now) {
     const minY = 0.7 + cutReach(shot.brush) * (cutFloor - 0.7)
-    return this.ball.y >= minY && withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit)
+    const x = this.position(slot).x
+    return Math.abs(x - this.stance(x, now)) <= 1.08 && this.ball.y >= minY &&
+      withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin)
   }
 
   hit(slot, shot, now) {
@@ -84,7 +111,11 @@ export class Duel {
     } else {
       const { impact, receiveAt, vx } = this.path
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
-      this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)))
+      const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > 0.55
+      const smash = this.smashWindow(now) && shot.power >= 0.7 && Math.abs(shot.brush) < 0.3
+      const stroke = stretched ? 'lob' : smash ? 'smash' : undefined
+      this.receiverX = this.path.at(0).x
+      this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke)
     }
     this.phase = 'flight'
     this.ball = pos
@@ -153,7 +184,8 @@ export class Duel {
     if (this.pending) {
       const { slot, shot } = this.pending
       this.pending = undefined
-      if (this.canReach(slot, shot)) this.hit(slot, shot, now)
+      if (this.canReach(slot, shot, now)) this.hit(slot, shot, now)
+      else this.events.miss?.(slot, shot, now)
     }
   }
 }
