@@ -536,14 +536,26 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
   }
 })
 
-test('弱・中のサーブレシーブと全難度の苦しい返球は浮く。協力と通常のラリーでは浮かない', () => {
-  for (const level of Object.values(cpuLevels)) {
+test('弱・中はサーブレシーブと苦しい返球が浮く。協力では浮かない', () => {
+  for (const level of [cpuLevels.easy, cpuLevels.normal]) {
     const receive = cpuReceive(level, 0, flight(center, 0, shot))
-    assert.equal(cpuLob(level, receive, false, false), undefined)
-    assert.equal(Boolean(cpuLob(level, receive, true, false)), [cpuLevels.easy, cpuLevels.normal].includes(level))
+    assert.equal(cpuLob(level, receive, false, false, 0), undefined)
+    assert.equal(cpuLob(level, receive, true, false, 0.99).result, 'イン')
     const wide = { ...receive, stretched: true }
-    assert.equal(cpuLob(level, wide, true, true), undefined)
-    assert.equal(cpuLob(level, wide, false, false).result, 'イン')
+    assert.equal(cpuLob(level, wide, true, true, 0), undefined)
+    assert.equal(cpuLob(level, wide, false, false, 0.99).result, 'イン')
+  }
+})
+
+test('強は1%、最強は0.5%の境界で浮き球を判定し、協力と届かない球を除く', () => {
+  for (const [level, rate] of [[cpuLevels.hard, 0.01], [cpuLevels.expert, 0.005]]) {
+    for (const stretched of [false, true]) for (const serve of [false, true]) {
+      const receive = { contact: { ...center, z: -2.4 }, reachable: true, stretched }
+      assert.equal(cpuLob(level, receive, serve, false, rate - 0.0001).result, 'イン')
+      assert.equal(cpuLob(level, receive, serve, false, rate), undefined)
+      assert.equal(cpuLob(level, receive, serve, true, 0), undefined)
+      assert.equal(cpuLob(level, { ...receive, reachable: false }, serve, false, 0), undefined)
+    }
   }
 })
 
@@ -559,6 +571,10 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
     const smash = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 }, 0, 'smash')
     assert.equal(smash.result, 'イン')
     assert.ok(smash.receiveAt < 0.6)
+    const drive = flight({ ...peak, z: -peak.z }, path.vx, { ...shot, power: 1 })
+    assert.ok(smash.receiveAt < drive.receiveAt)
+    assert.equal(drive.isSmash, false)
+    assert.equal(smash.isSmash, true)
   }
   assert.ok(strongDrive({ power: 0.7, brush: 0 }))
   assert.equal(strongDrive({ power: 1, brush: 0.4 }), false)

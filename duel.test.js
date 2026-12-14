@@ -315,6 +315,12 @@ test('浮き球の頂点で強く横に振ったときだけ速いスマッシ�
     assert.equal(game.source, 0)
     assert.equal(game.path.result, 'イン')
     assert.equal(game.path.receiveAt < 0.6, smash)
+    assert.equal(game.path.isSmash, smash)
+    if (smash) {
+      game.swing(1, back, game.since + game.path.receiveAt * 1000)
+      assert.equal(game.source, 1)
+      assert.equal(game.path.isSmash, false)
+    }
   }
 })
 

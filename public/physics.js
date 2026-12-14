@@ -30,8 +30,8 @@ export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, 
 export const cpuLevels = {
   easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65 },
   normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85 },
-  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true },
+  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.01 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.005 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
@@ -58,9 +58,10 @@ export function cpuReceive(level, startX, path) {
 }
 
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
-export function cpuLob(level, receive, returningServe, challenge) {
-  const practice = returningServe && (level === cpuLevels.easy || level === cpuLevels.normal)
-  if (challenge || !receive.reachable || !(practice || receive.stretched)) return
+export function cpuLob(level, receive, returningServe, challenge, random) {
+  if (challenge || !receive.reachable) return
+  const lob = level.lobRate === undefined ? returningServe || receive.stretched : random < level.lobRate
+  if (!lob) return
   const { x, y, z } = receive.contact
   return flight({ x, y, z: -z }, 0, {
     power: 0.5, direction: x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
@@ -187,7 +188,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const drive = driveSpeed * (1 + 0.06 * timing)
   // 切るほど前進を抑える。後ろで拾う時は台に届く速さを確保する。
   const sliceSpeed = Math.max(drive * 0.68, (z + cutDepth) / Math.min(1.01, cutTime + 0.18))
-  const speed = stroke === 'lob' ? (z + 1.35) / 1.02 : stroke === 'smash' ? 9 : drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
+  const speed = stroke === 'lob' ? (z + 1.35) / 1.02 : stroke === 'smash' ? 10.5 : drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
   const netTime = z / speed
   const targetDepth = stroke === 'lob' ? 1.35 : stroke === 'smash' ? 1.9 : driveDepth * (1 - vertical) + cutDepth * vertical
   const time = (z + targetDepth) / speed
@@ -272,5 +273,5 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const second = land + 2 * reboundY / gravity
   const peak = land + reboundY / gravity
   const smashAt = result === 'イン' && at(peak).y >= netY + 0.65 ? peak : undefined
-  return { result, impact, catchAt, at, spin, receiveAt, second, vx: reboundX, smashAt }
+  return { result, impact, catchAt, at, spin, receiveAt, second, vx: reboundX, smashAt, isSmash: stroke === 'smash' }
 }

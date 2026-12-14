@@ -754,7 +754,7 @@ function outgoing(now, seconds) {
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
-    feed(now, contact, cpuLob(cpuLevel, receive, firstBounce, soloStreak !== undefined))
+    feed(now, contact, cpuLob(cpuLevel, receive, firstBounce, soloStreak !== undefined, Math.random()))
   }
 }
 function positionIncoming(elapsed) {
@@ -1003,7 +1003,7 @@ function frame(now) {
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   const preview = phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = preview && smashWindow(cpuPath, (now - since) / 1000)
-  updateBallMarkers(preview, chance)
+  updateBallMarkers(preview, chance, (phase === 'out' || phase === 'bounce') && path?.isSmash)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -1089,9 +1089,9 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   rig.backhand = backhand
   body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach)
 }
-function updateBallMarkers(preview, chance) {
-  ball.material.color.setHex(preview || chance ? 0xffce32 : ballColor)
-  ball.material.emissive.setHex(preview || chance ? 0xbc8100 : ballGlow)
+function updateBallMarkers(preview, chance, smash) {
+  ball.material.color.setHex(smash ? 0xff285b : preview || chance ? 0xffce32 : ballColor)
+  ball.material.emissive.setHex(smash ? 0xd0002e : preview || chance ? 0xbc8100 : ballGlow)
   cue.material.color.set(chance ? 0xffbf26 : white)
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
@@ -1109,7 +1109,7 @@ function drawDuel(now, dt) {
   trackBall(now, dt, phase, age)
   const chance = duel.smashCue(now)
   const preview = !pending && duel.smashPreview(now)
-  updateBallMarkers(preview, chance)
+  updateBallMarkers(preview, chance, phase === 'flight' && path.isSmash)
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
     const receiving = !mine && phase === 'flight'
