@@ -20,7 +20,7 @@ test('奥の右利きCPUは画面左を表、右を裏で拾い、中央だけ�
 
 test('中は従来の強と同じで、強はさらに速く広く攻める', () => {
   const { easy, normal, hard } = cpuLevels
-  assert.deepEqual(normal, { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85 })
+  assert.deepEqual(normal, { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 })
   assert.equal(easy.duration, 0.92)
   assert.equal(hard.duration, 0.60)
   assert.ok(hard.reaction < normal.reaction && hard.speed > normal.speed)
@@ -537,9 +537,10 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
 })
 
 test('弱・中はサーブレシーブと苦しい返球が浮く。協力では浮かない', () => {
-  for (const level of [cpuLevels.easy, cpuLevels.normal]) {
+  for (const [level, rate] of [[cpuLevels.easy, 0.45], [cpuLevels.normal, 0.35]]) {
     const receive = cpuReceive(level, 0, flight(center, 0, shot))
-    assert.equal(cpuLob(level, receive, false, false, 0), undefined)
+    assert.ok(cpuLob(level, receive, false, false, rate - 0.0001))
+    assert.equal(cpuLob(level, receive, false, false, rate), undefined)
     assert.equal(cpuLob(level, receive, true, false, 0.99).result, 'イン')
     const wide = { ...receive, stretched: true }
     assert.equal(cpuLob(level, wide, true, true, 0), undefined)
@@ -547,8 +548,8 @@ test('弱・中はサーブレシーブと苦しい返球が浮く。協力で�
   }
 })
 
-test('強は3%、最強は1.5%の境界で浮き球を判定し、協力と届かない球を除く', () => {
-  for (const [level, rate] of [[cpuLevels.hard, 0.03], [cpuLevels.expert, 0.015]]) {
+test('強は30%、最強は25%の境界で浮き球を判定し、協力と届かない球を除く', () => {
+  for (const [level, rate] of [[cpuLevels.hard, 0.30], [cpuLevels.expert, 0.25]]) {
     for (const stretched of [false, true]) for (const serve of [false, true]) {
       const receive = { contact: { ...center, z: -2.4 }, reachable: true, stretched }
       assert.equal(cpuLob(level, receive, serve, false, rate - 0.0001).result, 'イン')
@@ -617,5 +618,22 @@ test('着台直後の低いスマッシュもネットを越え、同じ打点�
     const smash = flight(contact, 0, { ...shot, power: 1 }, 1, 'smash')
     assert.equal(smash.result, 'イン')
     assert.ok(smash.receiveAt < drive.receiveAt, '打点 z=' + z)
+  }
+})
+
+test('深い斜めカットは通常戦で拾え、協力と限界を越えた球は従来どおり', () => {
+  const cut = { face: 'front', brush: -0.5 }
+  assert.equal(withinReach(cut, 5, null, 4.8, 5.3, 0.25), true)
+  assert.equal(withinReach(cut, 5, null, 4.8, 5.3), false)
+  assert.equal(withinReach(cut, 5.31, null, 4.8, 5.3, 0.25), false)
+})
+
+test('正面で届くスマッシュも逆を突かれると強、最強の順に届かなくなる', () => {
+  const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
+  assert.equal(smash.result, 'イン')
+  const x = smash.at(smash.catchAt).x
+  for (const [offset, hard, expert] of [[0, true, true], [1.95, false, true], [2.25, false, false]]) {
+    assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
+    assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
 })

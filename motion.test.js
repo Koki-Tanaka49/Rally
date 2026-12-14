@@ -1138,3 +1138,27 @@ test('短いカットと軽い引き直後のカットを表裏とも一度だ�
     }
   }
 })
+
+test('右角の表と左角の裏は横が先行しても外向きの斜め下をカット一回として拾う', () => {
+  for (const alpha of [170, 350]) for (const start of [-5, -8, -10]) {
+    const d = ready()
+    d.orient(upright(alpha))
+    const hits = [[-10, start], [-10, -8], [-10, -9], [12, 6], [14, 6], [0, 0]]
+      .map(([x, y], i) => d.sample({ x, y, z: 0 }, 100 + i * 16)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].face, alpha === 170 ? 'front' : 'back')
+    assert.equal(hits[0].direction, alpha === 170 ? -1 : 1)
+    assert.equal(hits[0].brush, -1)
+  }
+})
+
+test('外向きでも横主体の逆振りはカットに変えない', () => {
+  for (const alpha of [170, 350]) {
+    const d = ready()
+    d.orient(upright(alpha))
+    const hits = [0.8, 1, 0.7, 0].map((s, i) =>
+      d.sample({ x: -10 * s, y: -7 * s, z: 0 }, 100 + i * 16)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].direction, alpha === 170 ? 1 : -1)
+  }
+})

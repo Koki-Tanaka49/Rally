@@ -6,7 +6,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, returnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, challengeLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -282,7 +282,10 @@ const cue = new T.Mesh(
 court.add(ball, shadow, cue)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function returnCue(elapsed, bounce, hand, lead = returnLeadMs) {
+function soloLeadMs() {
+  return soloStreak === undefined ? returnLeadMs : challengeLeadMs
+}
+function returnCue(elapsed, bounce, hand, lead = soloLeadMs()) {
   return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
@@ -664,7 +667,7 @@ function swing(shot) {
     if (phase !== 'in') return
     earlyReturn = undefined
     const contact = since + bounceTime() * 1000
-    if (correct && !bounced && contact - now <= returnLeadMs) {
+    if (correct && !bounced && contact - now <= soloLeadMs()) {
       earlyReturn = { shot, rotation: wrist.clone(), start: now, contact }
       home.hitAt = -Infinity
       return
@@ -676,7 +679,7 @@ function swing(shot) {
     if (tossAge < toss.reach) return
   } else {
     if (!bounced) return
-    if (!withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()) &&
+    if (!canReturn(shot) &&
         !(strongDrive(shot) && cpuSmashCue((now - since) / 1000))) return
   }
   strike(now, shot, wrist)
@@ -758,7 +761,7 @@ function outgoing(now, seconds) {
   }
   if (!receive) return
   const { contact, forehand, reachable, x } = receive
-  const progress = T.MathUtils.smoothstep(t, cpuLevel.reaction, path.catchAt)
+  const progress = T.MathUtils.smoothstep(t, receive.reaction, path.catchAt)
   cpuFront = T.MathUtils.lerp(startFront, Number(forehand), T.MathUtils.smoothstep(progress, 0, 0.54))
   cpuPoint.set(
     T.MathUtils.lerp(cpuStart.x, x, progress),
@@ -804,6 +807,9 @@ function positionIncoming(elapsed) {
     T.MathUtils.lerp(startZ, handZ, t),
   )
 }
+function canReturn(shot) {
+  return withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar(), soloStreak === undefined ? 0.25 : 0)
+}
 function incoming(now, elapsed) {
   positionIncoming(elapsed)
   if (cpuPath && cpuPath.first === undefined) {
@@ -816,7 +822,7 @@ function incoming(now, elapsed) {
   }
   if (earlyReturn && bounced) {
     const { shot, rotation } = earlyReturn
-    if (withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar()))
+    if (canReturn(shot))
       return strike(now, shot, rotation)
     earlyReturn = undefined
   }
@@ -1023,7 +1029,7 @@ function frame(now) {
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
   const finish = Math.sin(Math.PI * follow)
   const draw = path && receive && phase !== 'point'
-    ? Math.sin(Math.PI * T.MathUtils.smoothstep(elapsed / 1000, cpuLevel.reaction, path.catchAt)) : 0
+    ? Math.sin(Math.PI * T.MathUtils.smoothstep(elapsed / 1000, receive.reaction, path.catchAt)) : 0
   const cpuToss = mine ? undefined : tossAge
   const setup = cpuBody.servePose(cpuToss, dt)
   const pitchAngle = 0.18
