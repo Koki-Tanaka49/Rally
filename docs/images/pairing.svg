@@ -1,56 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 996" role="img" font-family="Arial, Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" text-anchor="middle" fill="#1e2329">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 996" role="img" font-family="Arial, Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" text-anchor="middle" fill="#172f31">
   <title>WebRTC接続・相互認証・プレイ中の通信シーケンス</title>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
-      <path d="M0 0L8 4L0 8Z" fill="#676c72"/>
+      <path d="M0 0L8 4L0 8Z" fill="#526b6b"/>
     </marker>
   </defs>
   <rect width="840" height="996" fill="white"/>
-  <path d="M145 70V924" fill="none" stroke="#676c72" stroke-width="1.5"/>
-  <rect x="54" y="12" width="182" height="58" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
-  <text x="145" y="48" font-size="20">PC</text>
-  <rect x="54" y="924" width="182" height="58" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
-  <text x="145" y="960" font-size="20">PC</text>
-  <path d="M420 70V924" fill="none" stroke="#676c72" stroke-width="1.5"/>
-  <rect x="329" y="12" width="182" height="58" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
-  <text x="420" y="48" font-size="20">PeerJS Cloud</text>
-  <rect x="329" y="924" width="182" height="58" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
-  <text x="420" y="960" font-size="20">PeerJS Cloud</text>
-  <path d="M695 70V924" fill="none" stroke="#676c72" stroke-width="1.5"/>
-  <rect x="604" y="12" width="182" height="58" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
-  <text x="695" y="48" font-size="20">スマホ</text>
-  <rect x="604" y="924" width="182" height="58" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
-  <text x="695" y="960" font-size="20">スマホ</text>
-  <path d="M145 124H420" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M145 70V924" fill="none" stroke="#aebfbd" stroke-width="1.5"/>
+  <rect x="54" y="12" width="182" height="58" rx="4" fill="#105859" stroke="#105859" stroke-width="1.2"/>
+  <text fill="white" font-weight="600" x="145" y="48" font-size="20">PC</text>
+  <rect x="54" y="924" width="182" height="58" rx="4" fill="#105859" stroke="#105859" stroke-width="1.2"/>
+  <text fill="white" font-weight="600" x="145" y="960" font-size="20">PC</text>
+  <path d="M420 70V924" fill="none" stroke="#aebfbd" stroke-width="1.5"/>
+  <rect x="329" y="12" width="182" height="58" rx="4" fill="#105859" stroke="#105859" stroke-width="1.2"/>
+  <text fill="white" font-weight="600" x="420" y="48" font-size="20">PeerJS Cloud</text>
+  <rect x="329" y="924" width="182" height="58" rx="4" fill="#105859" stroke="#105859" stroke-width="1.2"/>
+  <text fill="white" font-weight="600" x="420" y="960" font-size="20">PeerJS Cloud</text>
+  <path d="M695 70V924" fill="none" stroke="#aebfbd" stroke-width="1.5"/>
+  <rect x="604" y="12" width="182" height="58" rx="4" fill="#105859" stroke="#105859" stroke-width="1.2"/>
+  <text fill="white" font-weight="600" x="695" y="48" font-size="20">スマホ</text>
+  <rect x="604" y="924" width="182" height="58" rx="4" fill="#105859" stroke="#105859" stroke-width="1.2"/>
+  <text fill="white" font-weight="600" x="695" y="960" font-size="20">スマホ</text>
+  <path d="M145 124H420" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="282" y="110" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">ランダムな接続IDを登録</text>
   <text x="145" y="163" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">接続IDと鍵からQRを生成</text>
-  <path d="M145 177C215 164 215 212 145 201" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <path d="M145 252H695" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
+  <path d="M145 177C215 164 215 212 145 201" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M145 252H695" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 5"/>
   <text x="420" y="238" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">スマホがPC画面のQRを読み取る</text>
-  <path d="M695 304H420" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M695 304H420" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="557" y="290" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">接続先IDを指定して要求</text>
-  <path d="M420 356H145" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M420 356H145" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="282" y="342" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">接続要求を仲介</text>
-  <path d="M145 408H420" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M145 408H420" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="282" y="394" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">接続応答を送信</text>
-  <path d="M420 460H695" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M420 460H695" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="557" y="446" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">接続応答を転送</text>
-  <path d="M145 516H695" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+  <path d="M145 516H695" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
   <text x="420" y="502" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">WebRTC DataChannel を確立</text>
-  <path d="M145 570H695" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M145 570H695" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="420" y="556" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">認証用の乱数を送信</text>
-  <path d="M695 624H145" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M695 624H145" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="420" y="610" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">スマホ側の認証コードを送信（HMAC）</text>
-  <path d="M145 678H695" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M145 678H695" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="420" y="664" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">PC側の認証コードを送信（HMAC）</text>
-  <rect x="104" y="695" width="632" height="42" rx="0" fill="white" stroke="#79b58c" stroke-width="1.2"/>
+  <rect x="104" y="695" width="632" height="42" rx="0" fill="white" stroke="#729b96" stroke-width="1.2"/>
   <text x="420" y="723" font-size="18" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">相互認証・ペアリング完了</text>
-  <rect x="77" y="753" width="686" height="151" rx="0" fill="none" stroke="#aab3be" stroke-width="1.2"/>
-  <rect x="77" y="753" width="80" height="31" rx="0" fill="white" stroke="#aab3be" stroke-width="1.2"/>
+  <rect x="77" y="753" width="686" height="151" rx="0" fill="none" stroke="#bdcfcc" stroke-width="1.2"/>
+  <rect x="77" y="753" width="80" height="31" rx="0" fill="white" stroke="#bdcfcc" stroke-width="1.2"/>
   <text x="117" y="775" font-size="17">loop</text>
   <text x="420" y="777" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">［プレイ中］</text>
-  <path d="M695 830H145" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M695 830H145" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="420" y="816" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">姿勢・トス・スイング</text>
-  <path d="M145 884H695" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M145 884H695" fill="none" stroke="#526b6b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <circle cx="629" cy="884" r="7" fill="#f58b28" stroke="white" stroke-width="2"/>
   <text x="420" y="870" font-size="17" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">［打球時］強さとスマッシュの有無を通知</text>
 </svg>
