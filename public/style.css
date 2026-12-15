@@ -547,6 +547,7 @@ canvas {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+.readout span { white-space: pre-line }
 .readout b { display: block; color: var(--ice) }
 .readout + .readout b { color: var(--coral) }
 [data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }

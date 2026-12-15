@@ -959,8 +959,10 @@ function showStance(rig, msg) {
 function showSwing(rig, shot, status) {
   const brush = shot.brush < -0.25 ? '下' : shot.brush > 0.25 ? '上' : ''
   const direction = Math.abs(shot.brush) === 1 ? '' : shot.direction > 0 ? '右' : '左'
+  const twist = Math.round(Math.abs(shot.twist) * 100)
+  const turn = twist ? (shot.twist > 0 ? '右' : '左') + twist + '%' : 'なし'
   rig.readout.lastElementChild.textContent =
-    `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}`
+    `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}\nひねり　${turn}`
 }
 connectScreen(receiveInput, offline)
 function receiveInput(msg) {

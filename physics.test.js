@@ -324,7 +324,7 @@ test('日常的な傾きで台の端からでも返せ、面を伏せると速�
   }
 })
 
-test('表裏ともひねりで着地点が変わり、立てた構えで以前より速く返せる', () => {
+test('表裏ともひねりで着地点を変えずに曲がり、立てた構えで以前より速く返せる', () => {
   for (const direction of [-1, 1]) {
     const play = (twist) => flight(center, 0, { ...shot, direction, twist, aim: 0 })
     const straight = play(0)
@@ -334,8 +334,8 @@ test('表裏ともひねりで着地点が変わり、立てた構えで以前�
       const path = play(side * 0.5)
       assert.equal(path.result, 'イン')
       const x = path.at(path.impact).x
-      assert.ok(side * x > 0)
-      assert.ok(side * (x - neutral) > 0.5)
+      assert.ok(Math.abs(x - neutral) < 1e-8)
+      assert.ok(side * (neutral / 2 - path.at(path.impact / 2).x) > 0.05)
     }
   }
 })
@@ -383,7 +383,7 @@ test('台の後ろで落ちた球を打点からすくい、手前の縁を越�
   }
 })
 
-test('同じひねりでも速球だけが大きく曲がり、遅球・浮き球・後方からのすくいは直進する', () => {
+test('同じひねりでも速球だけが大きく曲がり、遅球は弱く曲がり、浮き球・後方からのすくいは直進する', () => {
   for (const twist of [-1, 1]) {
     for (const [params, fast, point = center] of [
       [{ power: 1, lift: -0.2 }, true],
@@ -403,6 +403,9 @@ test('同じひねりでも速球だけが大きく曲がり、遅球・浮き�
         const halfBend = (half.at(t).x / 2 - half.at(t / 2).x) * twist
         assert.ok(Math.abs(halfBend - 0.125) < 0.001)
         assert.ok((p.vx - half.vx) * twist > 0)
+      } else if (params.power === 0.25) {
+        assert.ok(bend > 0 && bend < 0.125)
+        assert.ok((p.vx - base.vx) * twist > 0)
       } else {
         assert.ok(Math.abs(bend) < 0.01)
         assert.ok(Math.abs(p.at(t + 0.1).x - base.at(t + 0.1).x) < 0.05)
@@ -433,7 +436,7 @@ test('表も裏もバウンド直後と遅い打点で、普通の振りと軽�
     for (const power of [0.25, 0.6]) {
       const p = flight({ x: 0, y, z }, 0, { ...shot, direction, power, aim: 0, twist: 1 }, timing)
       assert.equal(p.result, 'イン')
-      if (power === 0.25) assert.equal(p.spin, 0)
+      if (power === 0.25) assert.ok(p.spin >= 0 && p.spin <= 0.25)
     }
   }
 })
@@ -653,5 +656,36 @@ test('床に近い深い両角でも救済の浮き球が台に入る', () => {
     const p = flight({ x, y: 0.5, z: 5.3 }, 0, { ...shot, brush }, -1, 'lob')
     assert.equal(p.result, 'イン')
     assert.ok(p.smashAt)
+  }
+})
+
+test('面で左右を狙い、逆向きに強くひねっても着地点を保つ。着台後の速度は回転に従う', () => {
+  for (const side of [-1, 1]) for (const service of [false, true]) {
+    const play = twist => {
+      const hit = { ...shot, direction: -side, power: 1, sideTilt: side * 0.5, twist }
+      return service ? serve(1.6, hit, { keepIn: true }) : flight(center, 0, hit)
+    }
+    const straight = play(0)
+    const t = straight.impact
+    const target = straight.at(t).x
+    assert.ok(target * side > 0.5)
+    for (const twist of [-1, 1]) {
+      const p = play(twist)
+      assert.equal(p.result, 'イン')
+      assert.ok(Math.abs(p.at(t).x - target) < 1e-8)
+      const mid = ((p.first ?? 0) + t) / 2
+      assert.ok((straight.at(mid).x - p.at(mid).x) * twist > 0.09)
+      assert.ok((p.vx - straight.vx) * twist > 0)
+      assert.ok(Math.abs(p.at(t + 0.1).x - target - p.vx * 0.1) < 1e-8)
+      for (const at of [p.first, t].filter(Number.isFinite))
+        assert.ok(Math.abs(p.at(at + 1e-6).x - p.at(at - 1e-6).x) < 0.0001)
+    }
+  }
+})
+
+test('両端にひねったサーブでも中央から各難易度のCPUが受けられる', () => {
+  for (const direction of [-1, 1]) for (const twist of [-1, 1]) {
+    const p = serve(1.6, { ...shot, direction, sideTilt: direction * 0.5, twist }, { keepIn: true })
+    for (const level of Object.values(cpuLevels)) assert.ok(cpuReceive(level, 0, p).reachable)
   }
 })
