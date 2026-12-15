@@ -29,7 +29,7 @@ export function detector(onToss) {
   let peakTwist = 0, peakVertical = 0
   let lastUp = -Infinity, previousToward = 0, previousY = 0, previousTime = -Infinity
   function measureTurn(time) {
-    if (turning || settling) return 0
+    if (turning || settling || Math.abs(normal.z) < 0.2) return 0
     const x = rubberSign(face) * normal.x
     while (turns.length && time - turns[0].time > 150) turns.shift()
     // 画面の法線が赤。黒では反転し、面を開く動きと左右のひねりを分ける。
@@ -73,9 +73,12 @@ export function detector(onToss) {
     normal.set(0, 0, 1).applyQuaternion(relative)
     const facing = Math.abs(normal.z)
     const change = Math.abs(normal.z - previousZ)
-    const next = normal.z < 0 ? 'front' : 'back'
+    // 黒い面を水平に構えたときは、わずかな傾きで表裏やひねりを変えない。
+    const backUp = facing < 0.2 && normal.y < -Math.SQRT1_2
+    const next = !backUp && normal.z < 0 ? 'front' : 'back'
+    if (backUp) turns.length = 0
     // 真横を通過して、新しい面が相手に向かって開いていく区間を区別する。
-    turning = facing < 0.2 || (facing < 0.65 && change > 0.06)
+    turning = (facing < 0.2 && !backUp) || (facing < 0.65 && change > 0.06)
     opening = facing >= 0.2 && (next !== face || facing > Math.abs(previousZ))
     if (turning || next !== face) {
       turns.length = 0
@@ -90,7 +93,7 @@ export function detector(onToss) {
       }
       pull = undefined
     }
-    if (facing >= 0.2) face = next
+    if (facing >= 0.2 || backUp) face = next
     // 正面付近ではZがほとんど変化しない。横向きの変化も止まるまで持ち替えに含める。
     if (!turning && (Math.abs(normal.x) <= twistDeadzone || Math.hypot(normal.x - previousX, change) < 0.015))
       settling = false

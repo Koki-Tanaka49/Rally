@@ -275,7 +275,6 @@ let mode = 'menu'
 const ballColor = 0xff8d06, ballGlow = 0xb73600
 const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
-ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const cueInner = 1.42
 const normalRing = new T.RingGeometry(radius * cueInner, radius * 1.62, 48)
@@ -468,11 +467,12 @@ addEventListener('keydown', restoreAudio)
 
 // contacts.wav はラケット3打、台3打の順で各0.2秒。同じ音が続かないように鳴らす。
 let cheerClip, cheerSource
-let cheerAt = -Infinity
+let cheerAt = -Infinity, spinCrowd = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
   .catch(error => console.warn('歓声を読み込めません', error))
 
-function celebrate(now) {
+function celebrate(now, streak, smash) {
+  spinCrowd = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
   cheerAt = now
   if (!cheerClip || sound.state !== 'running') return
   cheerSource?.stop()
@@ -511,12 +511,13 @@ function feed(now, origin, trajectory) {
   to = trajectory ? trajectory.at(trajectory.impact).x : cpuAim(cpuLevel, from, Math.random())
   since = now
 }
-let soloStreak
+let soloChallenge, soloStreak
 function soloOver() {
-  return soloStreak === undefined ? gameOver(score, losses) : score + losses > 0
+  return !soloChallenge ? gameOver(score, losses) : score + losses > 0
 }
 function countReturn() {
-  if (soloStreak !== undefined) $('#score').textContent = ++soloStreak
+  soloStreak++
+  if (soloChallenge) $('#score').textContent = soloStreak
 }
 function showScore() {
   const vs = mode === 'duel'
@@ -524,7 +525,7 @@ function showScore() {
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
   result.hidden = !over
-  if (duel.challenge || soloStreak !== undefined) {
+  if (duel.challenge || soloChallenge) {
     const streak = vs ? duel.streak : soloStreak
     $('#score').textContent = streak
     points.dataset.server = points.dataset.winner = ''
@@ -548,6 +549,7 @@ function readyForServe(now) {
   if (windup) showSwing(home, windup.shot, '受付外')
   flash.hidden = true
   phase = 'idle'
+  soloStreak = 0
   since = now
   path = cpuPath = windup = receive = undefined
   switchedFace = earlyReturn = undefined
@@ -564,7 +566,7 @@ function readyForServe(now) {
 }
 const flash = $('#point-flash')
 function flashScore(left) {
-  if (!result.hidden || duel.challenge || soloStreak !== undefined) return
+  if (!result.hidden || duel.challenge || soloChallenge) return
   flash.dataset.side = left ? 'left' : 'right'
   flash.firstElementChild.textContent = $('#hits-label').textContent + '  ' + $('#score').textContent
   flash.lastElementChild.textContent = $('#losses').textContent + '  ' + $('#misses-label').textContent
@@ -576,6 +578,7 @@ function begin() {
   closeUp = 1
   updateTrail(0, false)
   cheerAt = -Infinity
+  spinCrowd = false
   cheerSource?.stop()
   cheerSource = undefined
   restart.blur()
@@ -587,7 +590,6 @@ function begin() {
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0
-    if (soloStreak !== undefined) soloStreak = 0
     readyForServe(performance.now())
   }
   showScore()
@@ -603,7 +605,7 @@ function point(now, winner) {
   pointAt = now
   if (winner === 'player') score++
   if (winner === 'cpu') losses++
-  if (winner !== 'let') celebrate(now)
+  if (winner !== 'let') celebrate(now, soloStreak, winner === 'player' ? path?.isSmash : cpuPath?.isSmash)
   showScore()
   if (winner !== 'let') flashScore(winner === 'player')
 }
@@ -659,14 +661,14 @@ function bounceTime() {
   return cpuPath?.impact ?? cpuLevel.duration * bounceAt
 }
 function cpuSmashCue(seconds) {
-  return soloStreak === undefined && smashPreview(cpuPath, seconds) &&
+  return !soloChallenge && smashPreview(cpuPath, seconds) &&
     seconds >= cpuPath.impact - smashLeadMs / 1000 && ball.position.z <= scoopFar()
 }
 function swing(shot) {
   const rotation = shot.rotation ?? home.wrist.clone()
   const now = performance.now()
   if (phase === 'toss') {
-    if (!playerServes(score, losses) || Math.abs(shot.brush) >= 0.85) return
+    if (!playerServes(score, losses) || !toss.canHit(shot)) return
     const age = positionToss(now)
     if (phase !== 'toss') return
     if (age < toss.start) return animateSwing(home, shot, now)
@@ -738,11 +740,11 @@ function returnBall(now, shot) {
     const bounce = bounceTime()
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
     const incomingX = cpuPath?.vx ?? (to - from) / hand
-    const smash = soloStreak === undefined && smashInput(earlyReturn, since + bounce * 1000) &&
+    const smash = !soloChallenge && smashInput(earlyReturn, since + bounce * 1000) &&
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
     if (shot.brush > -scoopThreshold && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
-    const perfect = soloStreak === undefined && cpuPath?.smashAt === undefined &&
+    const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
     path = flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
@@ -792,7 +794,7 @@ function outgoing(now, seconds) {
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
-    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloStreak !== undefined, Math.random()))
+    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random()))
   }
 }
 function positionIncoming(elapsed) {
@@ -831,7 +833,7 @@ function positionIncoming(elapsed) {
   )
 }
 function canReturn(shot) {
-  return withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar(), soloStreak === undefined ? 0.25 : 0)
+  return withinReach(shot, ball.position.z, switchedFace, scoopFar(), cutFar(), !soloChallenge ? 0.25 : 0)
 }
 function incoming(now, elapsed) {
   positionIncoming(elapsed)
@@ -897,7 +899,7 @@ const duel = new Duel({
   bounce: () => tableHit(),
   count(streak) { $('#score').textContent = streak },
   point(winner, now) {
-    if (winner !== null) celebrate(now)
+    if (winner !== null) celebrate(now, duel.streak, winner === duel.source && duel.path?.isSmash)
     showScore()
     if (winner !== null) flashScore(winner === 0)
   },
@@ -923,7 +925,7 @@ function pairing() {
 }
 function choose(next, challenge = false) {
   duel.challenge = next === 'duel' && challenge
-  soloStreak = next === 'solo' && challenge ? 0 : undefined
+  soloChallenge = next === 'solo' && challenge
   $('#losses').hidden = $('#final-score').hidden = challenge
   points.setAttribute('aria-describedby', challenge ? 'score' : 'hits-label score misses-label losses')
   mode = next
@@ -939,6 +941,8 @@ function choose(next, challenge = false) {
   players[1].side.visible = split
   home.body.setOpacity(0.38)
   court.rotation.y = 0
+  ball.material.emissiveIntensity = split ? 0.38 : 1
+  ball.material.roughness = split ? 0.26 : 0.38
   renderer.setScissorTest(split)
   shiftHeld = false
   resize()
@@ -1079,15 +1083,15 @@ function frame(now) {
     const contactAge = earlyReturn ? (earlyReturn.contact - since) / 1000 : cpuPath?.receiveAt ?? cpuLevel.duration
     const aimX = cpuPath ? cpuPath.at(contactAge).x : T.MathUtils.lerp(from, to, contactAge / cpuLevel.duration)
     approach = approachEdge(receiverX, aimX, (now - since) / 1000, earlyReturn,
-      soloStreak === undefined && cpuPath?.smashAt !== undefined)
+      !soloChallenge && cpuPath?.smashAt !== undefined)
   }
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, approach, tracking: phase === 'in' && bounced,
     pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
   const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
-  drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
-  const preview = soloStreak === undefined && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
+  drawCrowd(now, ball.position.x, (now - cheerAt) / 1000, spinCrowd)
+  const preview = !soloChallenge && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
   trackBall(now, dt, phase, tossAge, smash, chance)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
@@ -1124,7 +1128,7 @@ function frame(now) {
   }
   cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloStreak !== undefined)))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine)
 }
 const diveMs = 150
@@ -1257,8 +1261,9 @@ function updateBallMarkers(chance, smash) {
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
   const height = Math.max(0, ball.position.y - 1.02 - radius)
-  shadow.material.opacity = 0.52 / (1 + 1.7 * height)
-  shadow.scale.x = shadow.scale.z = 0.11 + height * 0.038
+  const split = mode === 'duel'
+  shadow.material.opacity = split ? 0.72 / (1 + height) : 0.52 / (1 + 1.7 * height)
+  shadow.scale.x = shadow.scale.z = (split ? 0.14 : 0.11) + height * 0.038
   shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }
@@ -1294,7 +1299,7 @@ function drawDuel(now, dt) {
     renderer.setViewport(slot * half, 0, width, innerHeight)
     renderer.setScissor(slot * half, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
-    drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000)
+    drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000, spinCrowd)
     players[slot].body.setOpacity(0.38)
     players[1 - slot].body.setOpacity(1)
     cue.visible = !pending && (source === slot

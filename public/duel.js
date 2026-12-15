@@ -90,7 +90,7 @@ export class Duel {
     this.advance(now)
     const serving = this.phase === 'toss'
     if (serving) {
-      if (slot !== this.server || Math.abs(shot.brush) >= 0.85) return
+      if (slot !== this.server || !toss.canHit(shot)) return
     } else if (this.phase !== 'flight' || slot === this.source) return
     if (serving) {
       const age = toss.time((now - this.since) / 1000, true)
@@ -215,9 +215,9 @@ export class Duel {
       if (p.result === 'レット') return this.point(null, now)
       if (p.result !== 'イン') return this.point(1 - this.source, now)
       // サーブだけは相手コートに届く前に自陣でバウンドする。
-      if (this.challenge && !this.firstBounce) {
+      if (!this.firstBounce) {
         this.streak++
-        this.events.count?.(this.streak)
+        if (this.challenge) this.events.count?.(this.streak)
       }
     }
     // 描画が飛んでも2バウンド目の位置で台に入ったか判定する。

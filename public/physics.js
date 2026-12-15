@@ -163,6 +163,8 @@ function descendingAt(y) {
 const tossRate = 0.94
 const reach = descendingAt(2.58)
 export const toss = {
+  // トスの上振りと手を下ろす動きは除き、黒い面を上に向けたカットは受け付ける。
+  canHit: ({ face, brush, lift }) => Math.abs(brush) < 0.85 || (face === 'back' && brush < 0 && lift > 0.42),
   z: 2.72,
   time: (seconds, player) => player ? seconds * tossRate : seconds,
   height: t => Math.max(radius, release + tossSpeed * t - gravity * t * t / 2),
