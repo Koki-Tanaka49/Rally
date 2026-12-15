@@ -1,40 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 696" width="960" height="696" role="img" font-family="Hiragino Sans, Yu Gothic, Noto Sans CJK JP, sans-serif"><title>QRを読み取ってから、最初の打球まで</title>
-<marker id="m465F77" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#465F77"/></marker>
-<marker id="m007463" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#007463"/></marker>
-<marker id="m195DC2" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#195DC2"/></marker>
-<marker id="mA34D05" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#A34D05"/></marker>
-<rect x="0" y="0" width="960" height="696" rx="20" fill="#F5F8FC" stroke="none" stroke-width="2"/>
-<rect x="28" y="23" width="56" height="38" rx="10" fill="#172D46" stroke="none" stroke-width="2"/>
-<text x="56" y="50" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">02</text>
-<text x="101" y="51" text-anchor="start" font-size="27" font-weight="700" fill="#172D46">QRを読み取ってから、最初の打球まで</text>
-<rect x="28" y="87" width="240" height="52" rx="14" fill="#195DC2" stroke="none" stroke-width="2"/>
-<text x="148" y="121" text-anchor="middle" font-size="23" font-weight="700" fill="#FFFFFF">PC</text>
-<path d="M148 139V655" stroke="#195DC2" stroke-width="2" stroke-opacity=".32" stroke-dasharray="5 6"/>
-<rect x="360" y="87" width="240" height="52" rx="14" fill="#465F77" stroke="none" stroke-width="2"/>
-<text x="480" y="121" text-anchor="middle" font-size="23" font-weight="700" fill="#FFFFFF">PeerJS Cloud</text>
-<path d="M480 139V655" stroke="#465F77" stroke-width="2" stroke-opacity=".32" stroke-dasharray="5 6"/>
-<rect x="692" y="87" width="240" height="52" rx="14" fill="#007463" stroke="none" stroke-width="2"/>
-<text x="812" y="121" text-anchor="middle" font-size="23" font-weight="700" fill="#FFFFFF">スマホ</text>
-<path d="M812 139V655" stroke="#007463" stroke-width="2" stroke-opacity=".32" stroke-dasharray="5 6"/>
-<text x="314.0" y="186" text-anchor="middle" font-size="20" font-weight="600" fill="#195DC2">接続先IDを登録</text>
-<path d="M148 199 L480 199" fill="none" stroke="#195DC2" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
-<rect x="236" y="217" width="488" height="44" rx="10" fill="#FFF1DB" stroke="none" stroke-width="2"/>
-<text x="480" y="246" text-anchor="middle" font-size="20" font-weight="600" fill="#A34D05">スマホでPCのQRを読み、IDと鍵を取得</text>
-<text x="646.0" y="306" text-anchor="middle" font-size="20" font-weight="600" fill="#007463">接続を要求</text>
-<path d="M812 319 L480 319" fill="none" stroke="#007463" stroke-width="3" stroke-dasharray="none" marker-end="url(#m007463)"/>
-<text x="314.0" y="306" text-anchor="middle" font-size="20" font-weight="600" fill="#465F77">要求を仲介</text>
-<path d="M480 319 L148 319" fill="none" stroke="#465F77" stroke-width="3" stroke-dasharray="none" marker-end="url(#m465F77)"/>
-<text x="314.0" y="369" text-anchor="middle" font-size="20" font-weight="600" fill="#195DC2">応答を送信</text>
-<path d="M148 382 L480 382" fill="none" stroke="#195DC2" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
-<text x="646.0" y="369" text-anchor="middle" font-size="20" font-weight="600" fill="#465F77">応答を転送</text>
-<path d="M480 382 L812 382" fill="none" stroke="#465F77" stroke-width="3" stroke-dasharray="none" marker-end="url(#m465F77)"/>
-<rect x="28" y="404" width="904" height="48" rx="10" fill="#172D46" stroke="none" stroke-width="2"/>
-<text x="480" y="436" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">ここからは WebRTC で直接通信</text>
-<rect x="320" y="459" width="320" height="202" rx="0" fill="#F5F8FC" stroke="none" stroke-width="2"/>
-<text x="480.0" y="496" text-anchor="middle" font-size="20" font-weight="600" fill="#195DC2">PCが乱数を送り、双方が鍵を照合</text>
-<path d="M148 509 L812 509" fill="none" stroke="#195DC2" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
-<text x="480.0" y="562" text-anchor="middle" font-size="20" font-weight="600" fill="#007463">スイングの強さ・向き・ひねり</text>
-<path d="M812 575 L148 575" fill="none" stroke="#007463" stroke-width="3" stroke-dasharray="none" marker-end="url(#m007463)"/>
-<text x="480.0" y="628" text-anchor="middle" font-size="20" font-weight="600" fill="#195DC2">球に当たったらスマホに通知</text>
-<path d="M148 641 L812 641" fill="none" stroke="#195DC2" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 214" role="img" font-family="sans-serif" text-anchor="middle" font-size="20" fill="#172D46">
+  <title>接続時はPeerJS Cloudが仲介し、プレイ中はスマホとPCが直接通信</title>
+  <rect width="800" height="214" rx="16" fill="#F6F8FB"/>
+  <g font-weight="bold">
+    <text x="85" y="65">接続時</text>
+    <text x="85" y="164">プレイ中</text>
+    <rect x="170" y="24" width="130" height="166" rx="12" fill="#DFF6EF"/>
+    <text x="235" y="115" fill="#007463">スマホ</text>
+    <rect x="644" y="24" width="130" height="166" rx="12" fill="#E5EFFF"/>
+    <text x="709" y="115" fill="#195DC2">PC</text>
+  </g>
+  <path d="M300 58H370M574 58H644" stroke="#60778C" stroke-width="3" stroke-dasharray="6 5"/>
+  <rect x="370" y="24" width="204" height="68" rx="12" fill="#E5EAF1"/>
+  <text x="472" y="52" font-weight="bold">PeerJS Cloud</text>
+  <text x="472" y="78" font-size="17">接続情報を仲介</text>
+  <text x="472" y="145">WebRTCで直接通信</text>
+  <path d="M300 164L314 157V162H630V157L644 164L630 171V166H314V171Z"/>
 </svg>
