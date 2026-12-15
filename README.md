@@ -4,6 +4,8 @@
 
 [**Web試用版をPCで開く**](https://rally-omega-eight.vercel.app/)　·　[打ち方とルール](docs/play.md)　·　[ローカル版の起動手順](docs/local.md)
 
+![Rallyのトップ画像。照明を浴びた卓球台の上で、赤いラケットとオレンジの球が向かい合う](public/matchpoint.jpg)
+
 ## 最初の1球を打つ
 
 PCとスマホを同じ家庭用Wi-Fiにつなぎます。Web試用版はインターネット接続が必要です。アプリのインストールやアカウント登録は不要です。
