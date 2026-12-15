@@ -13,7 +13,14 @@ async function loadContacts() {
     throw new Error('打音のデータ長が正しくありません')
   contacts = buffer
 }
-export const contactsReady = loadContacts().catch(error => console.warn('効果音を読み込めません', error))
+let contactsReady
+function prepareContacts() {
+  return contactsReady ??= loadContacts().catch(error => {
+    contactsReady = undefined
+    console.warn('効果音を読み込めません', error)
+  })
+}
+prepareContacts()
 
 function contactSound(first) {
   let next = 0
@@ -80,7 +87,20 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
   accent(3900, 5300, 0.045, 0.12)
   return tail
 }
-export function enableSound() {
+function resumeSound() {
   if (sound.state === 'suspended' || sound.state === 'interrupted')
     return sound.resume().catch(error => console.warn('効果音を開始できません', error))
+}
+
+// 一度再生できた後の割り込みでは、スマホ操作だけでも復帰を試す。
+// 再開できない間に状態が変わっても、同じ割り込みで繰り返し要求しない。
+let wasRunning = sound.state === 'running'
+sound.addEventListener('statechange', () => {
+  const stopped = wasRunning && sound.state !== 'running'
+  wasRunning = sound.state === 'running'
+  if (stopped && !document.hidden) resumeSound()
+})
+
+export function enableSound() {
+  return Promise.all([resumeSound(), prepareContacts()])
 }

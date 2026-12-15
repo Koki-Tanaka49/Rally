@@ -403,16 +403,40 @@ difficulty.onclick = e => {
 const music = $('#music')
 const audio = $('audio')
 audio.volume = 0.42
-music.onclick = async () => {
-  if (!audio.paused) return audio.pause()
+// ブラウザによる中断と、音符を押して止めた場合を区別する。
+let musicOn = false
+async function playMusic() {
+  if (audio.error) audio.load()
   try {
     await audio.play()
   } catch (error) {
     if (error.name !== 'AbortError') console.error('BGMを再生できません', error)
   }
 }
+music.onclick = () => {
+  musicOn = audio.paused || !!audio.error
+  if (musicOn) {
+    enableSound()
+    playMusic()
+  } else audio.pause()
+}
 audio.onplaying = () => music.setAttribute('aria-pressed', 'true')
 audio.onpause = audio.onerror = () => music.setAttribute('aria-pressed', 'false')
+
+function restoreMusic() {
+  if (musicOn && !document.hidden && audio.paused && !audio.error) playMusic()
+}
+function restoreAudio(event) {
+  if (document.hidden || event.composedPath().includes(music)) return
+  enableSound()
+  restoreMusic()
+}
+sound.addEventListener('statechange', () => {
+  if (sound.state === 'running') restoreMusic()
+})
+document.addEventListener('visibilitychange', restoreAudio)
+addEventListener('pointerdown', restoreAudio)
+addEventListener('keydown', restoreAudio)
 
 // contacts.wav はラケット3打、台3打の順で各0.2秒。同じ音が続かないように鳴らす。
 let cheerClip, cheerSource
@@ -432,9 +456,6 @@ function celebrate(now) {
   cheerSource.connect(gain).connect(sound.destination)
   cheerSource.start(sound.currentTime + 0.07)
 }
-
-addEventListener('pointerdown', enableSound)
-addEventListener('keydown', enableSound)
 
 let score = 0,
   losses = 0,
