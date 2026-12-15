@@ -21,7 +21,7 @@ export function detector(onToss) {
   // 打球直前の横向きの変化。持ち替えをひねりに含めない。
   const turns = []
   let turning = false, opening = false, settling = false
-  let turnQuiet = 0, turnBrake = 0, depthOnly = false, confirmSwing = false
+  let turnQuiet = 0, turnBrake = 0, depthOnly = false, confirmSwing
   let sentFace, sentAt, sentLift
   let lastPullAt = -Infinity
   let liftSamples = 0, lastLift = -Infinity
@@ -219,8 +219,12 @@ export function detector(onToss) {
 
     // 回転中から続く奥行きの加速に小さな横揺れが乗っても、振り始めにしない。
     depthOnly = (turning || depthOnly) && settling && Math.abs(a.z) >= threshold && plane < threshold
-    if (confirmSwing) {
-      confirmSwing = false
+    // 面を素早く向けた瞬間だけの横揺れを除く。逆向きの強い制動は振り抜きとして残す。
+    if (confirmSwing === 'rotation') {
+      if (time - last <= 40 && speed < quiet &&
+          Math.abs(normal.x - tilt.set(0, 0, 1).applyQuaternion(peakPose).x) > 2 * twistDeadzone)
+        peak = 0
+    } else if (confirmSwing === 'drive') {
       // 軽い振りはすぐに勢いが落ちる細かな揺れと区別する。
       const minimum = peak < threshold ? base * (lateral ? 0.72 : 0.75) : quiet
       if (face !== strikeFace || (turning && !opening) || time - last > 40 ||
@@ -228,6 +232,7 @@ export function detector(onToss) {
         peak = 0
       else peakPose.copy(relative)
     }
+    confirmSwing = undefined
     if (turning && !peak && !(opening && toward >= lightThreshold && Math.abs(a.x) >= lightThreshold)) return
     const twist = measureTurn(time)
     // 構え直しの一瞬の揺れを除き、画面座標の上向き加速を測る。
@@ -251,6 +256,8 @@ export function detector(onToss) {
     previousToward = toward
     previousY = y < 0 && !falling ? 0 : y
     previousTime = time
+    if (!peak && toward <= -quiet) lastPullAt = time
+    const lightDrive = time - lastPullAt >= pullWindow && toward >= lightThreshold
     if (sentFace && !peak) {
       const sameFace = !pull && face === sentFace
       const drive = sameFace && toward >= threshold
@@ -260,7 +267,7 @@ export function detector(onToss) {
       impulse = braking ? impulse + toward * interval : 0
       // 加速から減速への移り目も一瞬静かになる。同じ面で制動と区別しにくい
       // 動きだけは静けさが続いたか確認し、持ち替えや再加速はすぐ拾う。
-      const separate = !sameFace || rise >= 7 || descending || (braking >= 2 ? toward <= -threshold : drive)
+      const separate = !sameFace || rise >= 7 || descending || (braking >= 2 ? toward <= -threshold : drive || lightDrive)
       const rested = still >= 2 && time - (separate ? last : quietSince) >= pullWindow
       // トスの制動中は横揺れを無視し、上下の加速が収まれば静止を挟まず横振りを通す。
       const afterLift = sentLift && time - sentAt >= pullWindow && speed >= threshold && Math.abs(y) < quiet
@@ -357,10 +364,9 @@ export function detector(onToss) {
     // 面を返し終わる前は、端末の奥行きだけの加速も左右の動きに見える。
     // 画面に沿った動きがあれば、前へ押しながらの横振りもその場で拾う。
     // 引きを止めた反動を除き、正方向の軽い横振りも次の測定まで続いたら拾う。
-    if (toward <= -quiet) lastPullAt = time
-    const lightDrive = time - lastPullAt >= pullWindow && toward >= lightThreshold
     if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
-      confirmSwing = turning || speed < threshold
+      if (turning || speed < threshold) confirmSwing = 'drive'
+      else if (toward > 0 && speed < fullPower / 2 && !vertical) confirmSwing = 'rotation'
       peakTwist = twist
       peakPose.copy(relative)
       strikeFace = face

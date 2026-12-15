@@ -281,7 +281,10 @@ const cue = new T.Mesh(
   new T.RingGeometry(radius * 1.42, radius * 1.62, 48),
   new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
 )
-court.add(ball, shadow, cue)
+// 浮き球の周りを漂う光。球と影は実際の打点に保つ。
+const halo = new T.Mesh(cue.geometry, cue.material.clone())
+halo.material.color.setHex(0xffda57)
+court.add(ball, shadow, cue, halo)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
 function returnCue(elapsed, bounce, hand, challenge = soloStreak !== undefined) {
@@ -1226,6 +1229,18 @@ function updateBallMarkers(preview, chance, smash, now) {
     ball.material.color.setHex(preview || chance ? 0xffce32 : ballColor)
     ball.material.emissive.setHex(preview || chance ? 0xbc8100 : ballGlow)
   }
+  halo.visible = preview || chance
+  if (halo.visible) {
+    const sway = Math.sin(now / 105)
+    const bob = Math.sin(now / 72)
+    halo.position.copy(ball.position)
+    halo.position.x += radius * 0.65 * sway
+    halo.position.y += radius * (0.55 * bob - 0.35)
+    halo.rotation.z = 0.32 * sway
+    halo.scale.set(2.1 + 0.22 * bob, 1.05 + 0.24 * sway, 1)
+    halo.material.opacity = chance ? 0.38 : 0.55 + 0.18 * bob
+  }
+  cue.scale.setScalar(chance ? 1.35 + 0.13 * Math.sin(now / 46) : 1)
   cue.material.color.set(chance ? 0xffbf26 : white)
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5

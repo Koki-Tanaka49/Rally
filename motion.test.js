@@ -1188,3 +1188,40 @@ test('振りのピーク後に手首を返しても打球面と柄は同じ時�
   assert.equal(hit.sideTilt, face.x)
   assert.equal(hit.lift, face.y)
 })
+
+test('同じ面で静止後に軽く振り直せる。早すぎる再加速や引きの反動は除く', () => {
+  for (const [angle, light] of [[350, 3.5], [170, 4.2]]) {
+    for (const [gap, count] of [
+      [Array(7).fill(0), 2], [Array(5).fill(0), 1],
+      [[...Array(6).fill(0), -3], 1], [[0, 0, 0, 0, -3, 0, 0], 1],
+    ]) {
+      const d = ready()
+      d.orient(upright(angle))
+      const hits = [8, ...gap, light, light, 0].map((x, i) => d.sample({ ...idle, x }, 100 + 16 * i)).filter(Boolean)
+      assert.equal(hits.length, count)
+    }
+  }
+})
+
+test('面を横に向ける一瞬の揺れを除き、加速が続く振りと急停止した振りは拾う', () => {
+  for (const angle of [350, 170]) for (const rotation of [-1, 1]) {
+    for (const [peak, next, count] of [[5.5, 0, 0], [5.5, 4, 1], [5.5, -6, 1], [10, 0, 1]]) {
+      const d = ready()
+      const hits = [peak, next, 0].map((x, i) => {
+        d.orient(upright(angle + rotation * (i + 1) * 10))
+        return d.sample({ ...idle, x }, 100 + 16 * i)
+      }).filter(Boolean)
+      assert.equal(hits.length, count)
+    }
+  }
+})
+
+test('引いた後に加速が続けば、振り抜きで面を返しても打てる', () => {
+  for (const angle of [350, 170]) {
+    const d = ready()
+    d.orient(upright(angle))
+    for (const [i, x] of [-5, 6, 7].entries()) assert.equal(d.sample({ ...idle, x }, 100 + 16 * i), undefined)
+    d.orient(upright(angle + 15))
+    assert.equal(d.sample(idle, 148)?.power, 7 / 16)
+  }
+})

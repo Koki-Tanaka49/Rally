@@ -65,13 +65,13 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     const tone = sound.createOscillator()
     const gain = sound.createGain()
     const peak = smash ? 0.42 : 0.26 + power * 0.24
-    const release = now + (smash ? 0.065 : 0.045)
+    const release = now + (smash ? 0.055 : 0.045)
     if (frequency === 0) {
-      tone.frequency.setValueAtTime(smash ? 640 : 420, now)
-      tone.frequency.setTargetAtTime(smash ? 310 : 185, now, 0.018)
+      tone.frequency.setValueAtTime(smash ? 820 : 420, now)
+      tone.frequency.setTargetAtTime(smash ? 240 : 185, now, 0.018)
     } else tone.frequency.value = frequency
     gain.gain.setValueAtTime(0, now)
-    gain.gain.linearRampToValueAtTime(peak, now + (smash ? 0.022 : 0.010))
+    gain.gain.linearRampToValueAtTime(peak, now + (smash ? 0.016 : 0.010))
     gain.gain.setValueAtTime(peak, release)
     gain.gain.linearRampToValueAtTime(0, release + 0.05)
     tone.connect(gain).connect(sound.destination)
@@ -80,11 +80,11 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
   }
   if (!smash) return play(0.97 + power * 0.09, 0.64 + power * 0.36)
   // 短い打音に、上へ抜ける高音とその倍音を重ねる。
-  play(1.65, 0.84)
-  const tail = play(1.18, 0.44, 0.012)
-  if (frequency === undefined) accent(640, 310, 0.12, 0.10)
-  accent(1950, 2650, 0.14, 0.24)
-  accent(3900, 5300, 0.045, 0.12)
+  play(1.85, 0.96)
+  const tail = play(1.06, 0.56, 0.006)
+  if (frequency === undefined) accent(820, 240, 0.24, 0.14)
+  accent(1550, 3200, 0.17, 0.16)
+  accent(3100, 6400, 0.065, 0.09)
   return tail
 }
 function resumeSound() {
