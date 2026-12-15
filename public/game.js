@@ -1161,7 +1161,8 @@ function rollRacket(player, tumble, stanceX, upright) {
 
 // 打点が確定するまでは小さな踏み込みだけ。予約中は打点に向かって身を乗り出す。
 function approachEdge(startX, endX, seconds, pending, smashable) {
-  if (!edgeRoll(startX, endX) || smashable || pending?.shot.brush <= -scoopThreshold) return
+  const direction = mode === 'duel' ? duel.rollDirection(endX) : edgeRoll(startX, endX)
+  if (!direction || smashable || pending?.shot.brush <= -scoopThreshold) return
   const step = Math.min(1, seconds * 1.8)
   return T.MathUtils.lerp(startX, endX, 0.50 * step)
 }
@@ -1210,7 +1211,12 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
   const tumble = rollProgress(rig.rollDirection, now - hitAt)
   const dive = approach === undefined ? 0 : pull
   const footX = approach === undefined ? targetX : T.MathUtils.lerp(approach, targetX, 0.32 * dive ** 2)
-  stanceX = T.MathUtils.damp(stanceX, footX, tumble ? 8 : tracking ? 38 : 10, dt)
+  const nextX = T.MathUtils.damp(stanceX, footX, tumble ? 8 : tracking ? 38 : 10, dt)
+  // 対人戦では追う先が急に変わっても、足は打点まで一歩ずつ運ぶ。
+  const stepX = 4.8 * dt
+  stanceX = mode === 'duel' && !duel.challenge
+    ? T.MathUtils.clamp(nextX, stanceX - stepX, stanceX + stepX)
+    : nextX
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)

@@ -64,8 +64,10 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     // 打音のピークを避けて低音を立ち上げる。スマッシュは二つ目の打音も待つ。
     const tone = sound.createOscillator()
     const gain = sound.createGain()
-    const peak = smash ? 0.42 : 0.26 + power * 0.24
-    const release = now + (smash ? 0.055 : 0.045)
+    // 振動APIがない場合は低音を一定にし、打音本体で強弱を表す。
+    const peak = smash || typeof navigator.vibrate !== 'function' ? 0.42 : 0.26 + power * 0.24
+    // スマホの標準音は音量を上げずに低音の響きを25ms延ばす。
+    const release = now + (smash ? 0.055 : 0.045) + (frequency === 0 ? 0.025 : 0)
     if (frequency === 0) {
       tone.frequency.setValueAtTime(smash ? 820 : 420, now)
       tone.frequency.setTargetAtTime(smash ? 240 : 185, now, 0.018)
