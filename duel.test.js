@@ -590,3 +590,36 @@ test('輪が合っても協力、弱打、カット、すくい、逆振りで�
     assert.equal(game.path.isSmash, false)
   }
 })
+
+test('裏を上にして切るサーブは早振り・直接打球とも有効。手を下ろすだけの動きとすくいは除く', () => {
+  for (const time of [800, 1060]) {
+    const hits = []
+    const game = new Duel({ hit: (_, shot) => hits.push(shot) })
+    game.toss(0, 0)
+    game.swing(0, { ...back, brush: -1 }, time)
+    game.swing(0, { ...front, brush: -1, lift: 0.91 }, time)
+    game.swing(0, { ...back, brush: 1, lift: 1 }, time)
+    assert.equal(game.phase, 'toss')
+    assert.equal(game.pending, undefined)
+    const cut = { ...back, brush: -1, lift: 1 }
+    game.swing(0, cut, time)
+    game.advance(1100)
+    assert.deepEqual(hits, [cut])
+    assert.equal(game.path.result, 'イン')
+  }
+})
+
+test('通常の対人戦は得点表示を変えず両者のインを数え、次のサーブでリセットする', () => {
+  const game = new Duel({ count: () => assert.fail('チャレンジ専用の表示') })
+  start(game)
+  for (let i = 0; i <= 10; i++) {
+    const at = game.since + game.path.receiveAt * 1000
+    game.advance(at)
+    assert.equal(game.streak, i)
+    if (i < 10) game.swing(1 - game.source, { ...back, aim: 0, sideTilt: -0.2 }, at)
+  }
+  game.advance(30000)
+  assert.equal(game.streak, 10)
+  game.advance(32000)
+  assert.equal(game.streak, 0)
+})

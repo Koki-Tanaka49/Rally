@@ -1225,3 +1225,39 @@ test('引いた後に加速が続けば、振り抜きで面を返しても打�
     assert.equal(d.sample(idle, 148)?.power, 7 / 16)
   }
 })
+
+test('トス後、黒い面をほぼ真上にして横から下に切ると、裏で一度だけ打てる', () => {
+  for (const beta of [175, 180, -179]) for (const lateral of [0, 6]) {
+    let tosses = 0
+    const d = detector(() => tosses++)
+    d.orient(upright(0))
+    for (let i = 0; i < 30; i++) d.sample(idle, i)
+    d.orient({ alpha: 0, beta: 0, gamma: 0 })
+    for (const t of [100, 116]) d.sample({ ...idle, z: 4 }, t)
+    assert.equal(tosses, 1)
+    d.orient(upright(180))
+    const hits = [0, 0, 0, 7, 9, 7, 0, 0].map((down, i) => {
+      const pose = { alpha: 0, beta, gamma: i % 2 ? 1 : -1 }
+      assert.equal(d.orient(pose).stance, 'back')
+      const angle = beta * Math.PI / 180
+      return d.sample({ x: down ? lateral : 0, y: -down * Math.sin(angle), z: -down * Math.cos(angle) }, 900 + i * 16)
+    }).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].face, 'back')
+    assert.ok(hits[0].lift > 0.95 && hits[0].brush < -0.4)
+    assert.equal(hits[0].twist, 0)
+  }
+})
+
+test('黒い面を上にして手首を左右に傾けたカットを拾い、面が横向きなら持ち替えとして扱う', () => {
+  for (const gamma of [-25, -20, -10, 10, 20, 25, 80]) {
+    const d = ready()
+    const angle = gamma * Math.PI / 180
+    const hits = [0, 0, 0, -7, -9, -7, 0].map((y, i) => {
+      d.orient({ alpha: 350, beta: 180, gamma })
+      return d.sample({ x: y * Math.sin(angle), y: 0, z: -y * Math.cos(angle) }, 800 + i * 16)
+    }).filter(Boolean)
+    assert.equal(hits.length, gamma === 80 ? 0 : 1)
+    if (hits.length) assert.equal(hits[0].brush, -1)
+  }
+})

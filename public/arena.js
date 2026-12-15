@@ -113,16 +113,29 @@ export function arena(scene) {
   const actor = new T.Mesh(spectator)
   const weights = actor.morphTargetInfluences
   const { track, lean, raise, open } = actor.morphTargetDictionary
-  const fans = groups.flatMap((seats, group) => seats.map((_, index) => ({
-    mesh: audience[group], index,
+  const fans = groups.flatMap((seats, group) => seats.map((seat, index) => ({
+    mesh: audience[group], index, seat,
     offset: random() * 6.28, speed: 1.1 + random(), delay: 0.05 + random() * 0.48,
     tempo: 8 + random() * 5, attention: 0.5 + random() * 0.5,
   })))
-  return (now, ballX, elapsed) => {
+  let spinning = false
+  return (now, ballX, elapsed, spin) => {
+    const active = spin && elapsed >= 0 && elapsed < 1.3
+    const updateSeats = active || spinning
+    spinning = active
     const time = now / 1000
     const focus = T.MathUtils.clamp(ballX / 1.7, -1, 1)
-    fans.forEach(({ mesh, index, offset, speed, delay, tempo, attention }) => {
+    fans.forEach(({ mesh, index, seat, offset, speed, delay, tempo, attention }) => {
       const age = elapsed - delay
+      if (updateSeats) {
+        const [x, y, z, w, h, d, , turn] = seat
+        const progress = T.MathUtils.smoothstep(age, 0, 0.72)
+        pose.position.set(x, y, z)
+        pose.rotation.set(0, turn + (active && progress < 1 ? progress * 2 * Math.PI : 0), 0)
+        pose.scale.set(w, h, d)
+        pose.updateMatrix()
+        mesh.setMatrixAt(index, pose.matrix)
+      }
       const cheer = T.MathUtils.smoothstep(age, 0, 0.22) * (1 - T.MathUtils.smoothstep(age, 0.79, 1.61))
       const sway = Math.sin(time * speed + offset)
       weights[track] = focus * attention * (1 - cheer) + 0.14 * sway
@@ -131,6 +144,9 @@ export function arena(scene) {
       weights[open] = cheer ? cheer * Math.abs(Math.cos(age * tempo)) : 0
       mesh.setMorphAt(index, actor)
     })
-    for (const mesh of audience) mesh.morphTexture.needsUpdate = true
+    for (const mesh of audience) {
+      mesh.morphTexture.needsUpdate = true
+      if (updateSeats) mesh.instanceMatrix.needsUpdate = true
+    }
   }
 }
