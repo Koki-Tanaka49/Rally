@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 474" width="960" height="474" role="img" font-family="Hiragino Sans, Yu Gothic, Noto Sans CJK JP, sans-serif"><title>スマホで操作し、PCで試合を進める</title>
+<marker id="m465F77" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#465F77"/></marker>
+<marker id="m007463" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#007463"/></marker>
+<marker id="m195DC2" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#195DC2"/></marker>
+<marker id="mA34D05" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#A34D05"/></marker>
+<rect x="0" y="0" width="960" height="474" rx="20" fill="#F5F8FC" stroke="none" stroke-width="2"/>
+<rect x="28" y="23" width="56" height="38" rx="10" fill="#172D46" stroke="none" stroke-width="2"/>
+<text x="56" y="50" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">01</text>
+<text x="101" y="51" text-anchor="start" font-size="27" font-weight="700" fill="#172D46">スマホで操作し、PCで試合を進める</text>
+<rect x="28" y="89" width="280" height="352" rx="18" fill="#FFFFFF" stroke="#DCE5EE" stroke-width="2"/>
+<rect x="38" y="99" width="260" height="178" rx="14" fill="#DFF6EF" stroke="none" stroke-width="2"/>
+<rect x="147" y="115" width="42" height="70" rx="8" fill="#007463" stroke="none" stroke-width="2"/>
+<rect x="151" y="120" width="34" height="54" rx="4" fill="#FFFFFF" stroke="none" stroke-width="2"/>
+<rect x="163" y="177" width="10" height="3" rx="1" fill="#FFFFFF" stroke="none" stroke-width="2"/>
+<text x="168" y="222" text-anchor="middle" font-size="28" font-weight="700" fill="#007463">スマホ</text>
+<text x="168" y="253" text-anchor="middle" font-size="19" font-weight="500" fill="#465F77">1人につき1台</text>
+<text x="168" y="320" text-anchor="middle" font-size="21" font-weight="500" fill="#172D46">向きと加速度を計測</text>
+<text x="168" y="363" text-anchor="middle" font-size="21" font-weight="500" fill="#172D46">スイングを検出</text>
+<text x="168" y="406" text-anchor="middle" font-size="21" font-weight="500" fill="#172D46">打球音・光・振動</text>
+<rect x="652" y="89" width="280" height="352" rx="18" fill="#FFFFFF" stroke="#DCE5EE" stroke-width="2"/>
+<rect x="662" y="99" width="260" height="178" rx="14" fill="#EAF2FF" stroke="none" stroke-width="2"/>
+<rect x="743" y="119" width="98" height="58" rx="6" fill="#195DC2" stroke="none" stroke-width="2"/>
+<rect x="748" y="124" width="88" height="48" rx="3" fill="#FFFFFF" stroke="none" stroke-width="2"/>
+<rect x="788" y="176" width="8" height="8" rx="0" fill="#195DC2" stroke="none" stroke-width="2"/>
+<rect x="769" y="182" width="46" height="4" rx="2" fill="#195DC2" stroke="none" stroke-width="2"/>
+<text x="792" y="222" text-anchor="middle" font-size="28" font-weight="700" fill="#195DC2">PC</text>
+<text x="792" y="253" text-anchor="middle" font-size="19" font-weight="500" fill="#465F77">2人でも1台</text>
+<text x="792" y="320" text-anchor="middle" font-size="21" font-weight="500" fill="#172D46">打球の成否を判定</text>
+<text x="792" y="363" text-anchor="middle" font-size="21" font-weight="500" fill="#172D46">軌道と得点を計算</text>
+<text x="792" y="406" text-anchor="middle" font-size="21" font-weight="500" fill="#172D46">Three.jsで3D描画</text>
+<rect x="382" y="116" width="196" height="42" rx="21" fill="#172D46" stroke="none" stroke-width="2"/>
+<text x="480" y="145" text-anchor="middle" font-size="23" font-weight="700" fill="#FFFFFF">WebRTC</text>
+<text x="480" y="218" text-anchor="middle" font-size="21" font-weight="700" fill="#007463">姿勢・トス・スイング</text>
+<path d="M326 239 L634 239" fill="none" stroke="#007463" stroke-width="3" stroke-dasharray="none" marker-end="url(#m007463)"/>
+<text x="480" y="317" text-anchor="middle" font-size="21" font-weight="700" fill="#195DC2">打った人に打球を通知</text>
+<path d="M634 337 L326 337" fill="none" stroke="#195DC2" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
+<text x="480" y="399" text-anchor="middle" font-size="18" font-weight="500" fill="#465F77">ブラウザ同士の直接通信</text>
+</svg>
