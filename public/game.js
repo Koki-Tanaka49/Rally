@@ -1014,7 +1014,7 @@ function frame(now) {
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, tracking: phase === 'in' && bounced,
-    pull, tossAge: mine ? tossAge : undefined })
+    pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
   const smash = (phase === 'out' || phase === 'bounce') && path?.isSmash
   trackBall(now, dt, phase, tossAge, smash)
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
@@ -1044,29 +1044,38 @@ function frame(now) {
     (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration)))
   frameCourt(1, tossAge, mine)
 }
-function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }) {
+function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingShot, tossAge }) {
   const { player, body, wrist, pose, stance, strikeFace, hitAt, swingBrush, gripAngle,
     strikeGripX, swingCenter, contactRotation } = rig
   let { backhand, stanceX } = rig
   const progress = T.MathUtils.clamp((now - hitAt) / 420, 0, 1)
-  // 振り抜きで手首が返っても、最初の140msは体とラケットを打った側に揃える。
   const contactEnd = 1 / 3
-  const keepStroke = stance ? returning && progress < contactEnd : progress < 1
-  const face = keepStroke ? strikeFace : (stance ?? (shiftHeld ? 'back' : 'front'))
+  const face = progress < 1 ? strikeFace : (shiftHeld ? 'back' : 'front')
   if (!stance)
     pose.setFromAxisAngle(up, face === 'back' ? Math.PI : 0)
       .premultiply(pitch)
   wrist.slerp(pose, 1 - Math.exp(-32 * dt))
-  // 面を返したら、前の振り抜きを解く。インパクトでは必ず面を球に合わせる。
-  backhand = T.MathUtils.damp(backhand, face === 'back' ? 1 : 0, 24, dt)
+  const tilt = head.copy(up).applyQuaternion(wrist).x
+  let targetBackhand = face === 'back' ? 1 : 0
+  if (stance) {
+    // 上端が右なら右構え。面を返すだけでは手と体を反対側に移さない。
+    targetBackhand = 1 - T.MathUtils.smoothstep(tilt, -0.5, 0.5)
+    // 横振りでは振り出す側に引き、打球後140msはその側で球を捉える。
+    if (pendingShot || (returning && progress < contactEnd)) {
+      const direction = pendingShot?.direction ?? rig.swingDirection
+      const brush = pendingShot?.brush ?? swingBrush
+      const weight = (pendingShot ? pull : 1) * (1 - Math.abs(brush))
+      targetBackhand = T.MathUtils.lerp(targetBackhand, direction > 0 ? 1 : 0, weight)
+    }
+  }
+  backhand = T.MathUtils.damp(backhand, targetBackhand, 24, dt)
   const change = strikeFace === 'back' ? 1 - backhand : backhand
-  const followThrough = 1 - change * T.MathUtils.smoothstep(progress, 0, 0.25)
+  const followThrough = stance ? 1 : 1 - change * T.MathUtils.smoothstep(progress, 0, 0.25)
   const stroke = Math.sin(Math.PI * progress) * followThrough
   const reach = returning ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : 0
   player.quaternion.copy(wrist)
   // 表の引きでラケットの先を右に倒す。すでに右に傾けている分は引く。
   const ready = (1 - backhand) * (1 - reach)
-  const tilt = head.copy(up).applyQuaternion(wrist).x
   const backswing = stance ? 0 : 0.26 * ready * (1 - T.MathUtils.smoothstep(tilt, 0, 0.92))
   player.quaternion.multiply(roll.setFromAxisAngle(localZ, gripAngle * reach - backswing))
   // インパクト後は実際の手首の向きへ滑らかに戻す。
@@ -1079,7 +1088,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
-  const forehand = strikeFace === 'front'
+  const forehand = stance ? rig.swingDirection < 0 : strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
   const sweep = (rig.swingDirection ?? 1) * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
@@ -1142,7 +1151,7 @@ function drawDuel(now, dt) {
     if (mine && path) targetX = path.at(0).x
     const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.start, pending.contact) : 0
     drawHuman(rig, now, dt, {
-      returning: mine && !!path, targetX, tracking, pull, tossAge: mine ? age : undefined,
+      returning: mine && !!path, targetX, tracking, pull, pendingShot: pending?.slot === slot ? pending.shot : undefined, tossAge: mine ? age : undefined,
     })
   }
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。

@@ -214,7 +214,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const breath = Math.sin(time * 0.003 + sign) * 0.026
     let leanX = T.MathUtils.clamp((grip.x + offset) * 0.42, -0.45, 0.45)
     if (near) {
-      // 表の打点は右斜め前、裏は正面。振り抜きには胸を追従させない。
+      // 右構えの打点は右斜め前、左構えは正面。振り抜きには胸を追従させない。
       const readyGap = T.MathUtils.lerp(0.69, -0.42, cross)
       const hitGap = T.MathUtils.lerp(0.64, -0.08, cross)
       const target = root.position.x - handX + T.MathUtils.lerp(readyGap, hitGap, reach)
