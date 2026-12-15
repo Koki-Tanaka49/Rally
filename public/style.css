@@ -322,11 +322,13 @@ canvas {
 }
 #tuning [aria-pressed="true"] { background: #c81026; color: white }
 #tuning #try-smash { margin-top: 10px; background: transparent; border: 1px solid #b8afb0 }
+#hit-switch {
+  position: absolute;
+  opacity: 0;
+}
 #hit-indicator:not([hidden]) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
+  position: relative;
+  text-align: center;
   pointer-events: none;
   font-weight: 700;
 }

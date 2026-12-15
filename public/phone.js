@@ -39,8 +39,8 @@ for (const sample of samples) {
   }
 }
 const hitIndicator = document.querySelector('#hit-indicator')
-// Safariではスイッチが切り替わっても、OSによっては振動しない。
-const useSwitch = typeof navigator.vibrate !== 'function' && document.querySelector('#hit-switch').switch
+const hitSwitch = document.querySelector('#hit-switch')
+const useSwitch = typeof navigator.vibrate !== 'function' && hitSwitch.switch
 const key = location.hash.slice(1)
 let socket, detect, timer, stance, sentAt, screenLock
 async function keepScreenOn(session) {
@@ -74,8 +74,11 @@ document.addEventListener('visibilitychange', () => {
 function onHit({ power, smash }) {
   if (restart.hidden || document.hidden) return
   hitBall(power, smash, Number(selected.value))
-  if (useSwitch) hitIndicator.click()
-  else navigator.vibrate?.(15)
+  if (useSwitch) {
+    // 毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
+    hitSwitch.checked = false
+    hitIndicator.click()
+  } else navigator.vibrate?.(15)
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
       { boxShadow: 'inset 0 0 42px 8px #ffedb5' },
