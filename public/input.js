@@ -3,15 +3,24 @@ const encoder = new TextEncoder()
 const validPose = pose => Array.isArray(pose) && pose.length === 4 &&
   pose.every(Number.isFinite) && Math.abs(Math.hypot(...pose) - 1) < 1e-6
 
-// 端末からは席番号を受け取らず、許可した項目だけをゲームへ渡す。
-export function controllerInput(data, ready) {
+function parse(data) {
   if (typeof data !== 'string' || data.length > 512 || encoder.encode(data).length > 512) return
-  let msg
   try {
-    msg = JSON.parse(data)
+    return JSON.parse(data)
   } catch {
     return
   }
+}
+
+export function hitFeedback(data) {
+  const { slot, power, smash } = parse(data) ?? {}
+  if ((slot === 0 || slot === 1) && Number.isFinite(power) && power >= 0 && power <= 1 &&
+      typeof smash === 'boolean') return { slot, power, smash }
+}
+
+// 端末からは席番号を受け取らず、許可した項目だけをゲームへ渡す。
+export function controllerInput(data, ready) {
+  const msg = parse(data)
   if (msg?.ready === false) return { ready: false }
   if (!ready && msg?.ready !== true) return
   const { stance, pose } = msg ?? {}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { controllerInput } from './public/input.js'
+import { controllerInput, hitFeedback } from './public/input.js'
 
 const pose = { stance: 'back', pose: [0, 0, 0, 1] }
 const swing = { power: 0.6, face: 'back', direction: 1, aim: 0, twist: 0, brush: 0, sideTilt: 0, lift: 0 }
@@ -46,4 +46,15 @@ test('打球時の姿勢も単位四元数に限る', () => {
   assert.deepEqual(controllerInput(JSON.stringify(hit), true), hit)
   for (const strikePose of [null, [], [0, 0, 0, 2], [0, '0', 0, 1]])
     assert.equal(controllerInput(JSON.stringify({ ...hit, strikePose }), true), undefined)
+})
+
+test('打球通知は席・強さ・スマッシュ判定を検証し、他の操作を含めない', () => {
+  for (const slot of [0, 1]) {
+    const hit = { slot, power: slot, smash: slot === 1 }
+    assert.deepEqual(hitFeedback(JSON.stringify({ ...hit, restart: true })), hit)
+    for (const invalid of [{ slot: 2 }, { slot: '0' }, { power: -1 }, { power: 1.1 }, { smash: 1 }])
+      assert.equal(hitFeedback(JSON.stringify({ ...hit, ...invalid })), undefined)
+  }
+  for (const data of ['{', 'null', '{}', JSON.stringify(swing), null])
+    assert.equal(hitFeedback(data), undefined)
 })

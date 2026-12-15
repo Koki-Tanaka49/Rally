@@ -1,3 +1,4 @@
+import { enableSound, hitBall } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
@@ -34,6 +35,16 @@ document.addEventListener('visibilitychange', () => {
   if (socket.open) socket.send(JSON.stringify({ ready: false }))
   stop('構え直す')
 })
+function onHit({ power, smash }) {
+  if (restart.hidden || document.hidden) return
+  hitBall(power, smash, true)
+  navigator.vibrate?.(15)
+  if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
+    document.body.animate([
+      { boxShadow: 'inset 0 0 42px 8px #ffedb5' },
+      { boxShadow: 'inset 0 0 0 0 transparent' },
+    ], { duration: 150, easing: 'ease-out' })
+}
 function connect() {
   button.disabled = true
   button.textContent = '接続中…'
@@ -43,12 +54,13 @@ function connect() {
   }, message => {
     stop(message)
     button.onclick = connect
-  })
+  }, onHit)
   if (!socket) button.textContent = 'QRを読み直す'
 }
 async function start() {
   const current = socket
   if (!current.open || document.hidden) return
+  enableSound()
   stop('静止…')
   button.disabled = true
   current.send(JSON.stringify({ ready: false }))

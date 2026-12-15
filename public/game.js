@@ -1,3 +1,4 @@
+import { sound, loadSound, enableSound, rubberHit, tableHit, hitBall } from './sound.js'
 import { connectScreen } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle } from './equipment.js'
@@ -412,23 +413,6 @@ audio.onplaying = () => music.setAttribute('aria-pressed', 'true')
 audio.onpause = audio.onerror = () => music.setAttribute('aria-pressed', 'false')
 
 // contacts.wav はラケット3打、台3打の順で各0.2秒。同じ音が続かないように鳴らす。
-const sound = new AudioContext()
-const clipLength = 0.2
-let contacts
-async function loadSound(url) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error('HTTP ' + response.status)
-  return sound.decodeAudioData(await response.arrayBuffer())
-}
-async function loadContacts() {
-  const buffer = await loadSound('/contacts.wav')
-  // 音声出力の周波数に変換する際の丸めで、末尾の無音が1サンプルずれることがある。
-  if (Math.abs(buffer.length - Math.round(6 * clipLength * buffer.sampleRate)) > 1)
-    throw new Error('打音のデータ長が正しくありません')
-  contacts = buffer
-}
-loadContacts().catch(error => console.warn('効果音を読み込めません', error))
-
 let cheerClip, cheerSource
 let cheerAt = -Infinity
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
@@ -447,48 +431,6 @@ function celebrate(now) {
   cheerSource.start(sound.currentTime + 0.07)
 }
 
-function contactSound(first) {
-  let next = 0
-  return (rate = 1, volume = 1, delay = 0) => {
-    // 接触した瞬間だけ発音し、再生許可や読み込みを待った音は後から流さない。
-    if (!contacts || sound.state !== 'running') return
-    const source = sound.createBufferSource()
-    source.buffer = contacts
-    source.playbackRate.value = rate
-    const gain = sound.createGain()
-    gain.gain.value = volume
-    source.connect(gain).connect(sound.destination)
-    source.start(sound.currentTime + delay, (first + next) * clipLength, clipLength)
-    next = (next + 1) % 3
-  }
-}
-const rubberHit = contactSound(0)
-const tableHit = contactSound(3)
-function hitBall(power, smash) {
-  if (!smash) return rubberHit(0.97 + power * 0.09, 0.64 + power * 0.36)
-  if (!contacts || sound.state !== 'running') return
-  // 鋭い打音の直後に少し低い音を重ね、短い余韻を残す。
-  rubberHit(1.32, 0.88)
-  rubberHit(0.72, 0.54, 0.012)
-  const now = sound.currentTime
-  function accent(from, to, volume, duration) {
-    const tone = sound.createOscillator()
-    const gain = sound.createGain()
-    tone.frequency.setValueAtTime(from, now)
-    tone.frequency.setTargetAtTime(to, now, 0.018)
-    gain.gain.setValueAtTime(volume, now)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
-    tone.connect(gain).connect(sound.destination)
-    tone.start(now)
-    tone.stop(now + duration)
-  }
-  accent(270, 110, 0.15, 0.12)
-  accent(1840, 1440, 0.085, 0.2)
-}
-function enableSound() {
-  if (sound.state === 'suspended' || sound.state === 'interrupted')
-    sound.resume().catch(error => console.warn('効果音を開始できません', error))
-}
 addEventListener('pointerdown', enableSound)
 addEventListener('keydown', enableSound)
 
@@ -747,7 +689,8 @@ function returnBall(now, shot) {
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
     path = flight(ball.position, incomingX, shot, timing, rescue ? 'lob' : smash ? 'smash' : undefined)
   }
-  hitBall(shot.power, path.isSmash)
+  if (shot.slot === undefined) hitBall(shot.power, path.isSmash)
+  else sendHit({ slot: shot.slot, power: shot.power, smash: !!path.isSmash })
   firstBounce = false
   cpuPath = undefined
   since = now
@@ -881,7 +824,7 @@ const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
   hit(slot, shot, pos, now) {
     contactPose(players[slot], now, shot, shot.rotation, pos)
-    hitBall(shot.power, duel.path.isSmash)
+    sendHit({ slot, power: shot.power, smash: !!duel.path.isSmash })
   },
   miss(slot, shot, now) {
     showSwing(players[slot], shot, '受付外')
@@ -983,7 +926,7 @@ function showSwing(rig, shot, status) {
   rig.readout.lastElementChild.textContent =
     `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}\nひねり　${turn}`
 }
-connectScreen(receiveInput, offline)
+const sendHit = connectScreen(receiveInput, offline)
 function receiveInput(msg) {
   const rig = players[msg.slot]
   if (msg.restart) {

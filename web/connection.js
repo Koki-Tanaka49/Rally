@@ -1,7 +1,7 @@
 import { pairingProof } from './proof.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
-import { controllerInput } from '../public/input.js'
+import { controllerInput, hitFeedback } from '../public/input.js'
 
 const options = { secure: true, config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] } }
 const timeout = 15000
@@ -122,11 +122,15 @@ export function connectScreen(receive, offline) {
       receive({ slot: seat.slot, ...msg })
     })
   })
+  return hit => {
+    const seat = seats[hit.slot]
+    if (seat.ready && seat.link?.open) seat.link.send(JSON.stringify(hit))
+  }
 }
 
 // 再接続用の鍵はこのページを閉じるまでメモリにだけ保持する。
 let resumeKey
-export function connectPhone(fragment, connected, closed) {
+export function connectPhone(fragment, connected, closed, receive) {
   const params = new URLSearchParams(fragment)
   const id = params.get('id'), key = params.get('key')
   if (!/^[a-f0-9-]{36}$/.test(id) || !/^[a-f0-9]{48}$/.test(key)) return
@@ -170,7 +174,13 @@ export function connectPhone(fragment, connected, closed) {
       connected()
     }
     link.on('data', async message => {
-      if (checking || open) return finish('QRを読み直す')
+      if (ended) return
+      if (open) {
+        const hit = hitFeedback(message)
+        if (!hit) return finish('QRを読み直す')
+        return receive(hit)
+      }
+      if (checking) return finish('QRを読み直す')
       checking = true
       try {
         await authenticate(message)
