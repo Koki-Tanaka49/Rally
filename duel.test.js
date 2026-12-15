@@ -19,7 +19,7 @@ test('サーバーだけがトス可能。空振りは無失点、早めの正�
   assert.equal(game.phase, 'idle')
   game.toss(0, 10)
   game.swing(1, back, 1050)
-  game.swing(0, { ...back, direction: -1 }, 1060)
+  game.swing(0, { ...back, direction: -1 }, 100)
   game.advance(1300)
   assert.equal(game.phase, 'idle')
   assert.deepEqual(game.score, [0, 0])
@@ -58,20 +58,23 @@ test('2人から同じ1球が逆側に見え、同じ人は連打できず、打
   assert.deepEqual(game.score, [0, 0])
 })
 
-test('早めの振りは自陣のバウンドで1度だけ有効。別の面への変更で解除', () => {
-  for (const cancel of [false, true]) {
+test('早めの振りは自陣のバウンドで1度だけ有効。別の面への変更でも維持', () => {
+  for (const turn of [false, true]) {
     const game = new Duel()
     start(game)
     const at = game.since + game.path.impact * 1000
     game.turn(1, 'front')
     game.swing(1, { ...front, direction: 1 }, at - 85)
     game.swing(1, front, at - 65)
-    if (cancel) game.turn(1, 'back')
+    if (turn) game.turn(1, 'back')
     game.advance(at - 10)
     assert.equal(game.source, 0)
     game.advance(at + 8)
-    assert.equal(game.source, cancel ? 0 : 1)
-    if (cancel) game.swing(1, back, at + 56)
+    assert.equal(game.source, 0)
+    game.advance(at + 25)
+    assert.equal(game.source, 1)
+    assert.ok(game.ball.z > 1.87 && game.ball.z < 1.90)
+    if (turn) game.swing(1, back, at + 56)
     assert.equal(game.source, 1)
   }
 })
@@ -118,8 +121,8 @@ test('2バウンド目が台上ならその時点で決着、台外では球が�
   const path = game.path
   assert.ok(path.at(path.second + 0.08).y < 1.113)
   const late = game.since + 1000 * (path.receiveAt + 0.30)
-  game.swing(1, front, late)
-  assert.equal(game.source, 0)
+  game.advance(late)
+  assert.equal(game.canReach(1, front, late), false)
   game.swing(1, { ...front, brush: 1 }, late + 5)
   assert.equal(game.source, 1)
   assert.equal(game.path.result, 'イン')
@@ -150,9 +153,9 @@ test('サーブ交代、デュース、2点差で決着、リスタートまで�
   assert.equal(game.phase, 'idle')
 })
 
-test('持ち替えの有無によらず両面で200ms前から振れ、描画が遅れても一度だけ返す', () => {
+test('持ち替えの有無によらず両面で350ms前から振れ、描画が遅れても一度だけ返す', () => {
   for (const shot of [front, back]) for (const turn of [false, true]) {
-    for (const lead of [10, 120, 130, 131, 140, 170, 171, 200, 201]) for (const delay of [5, 65]) {
+    for (const lead of [10, 120, 130, 131, 140, 170, 171, 200, 201, 300, 350, 351]) for (const delay of [5, 65]) {
       const hits = []
       const game = new Duel({ hit: slot => hits.push(slot) })
       start(game)
@@ -161,14 +164,15 @@ test('持ち替えの有無によらず両面で200ms前から振れ、描画が
       game.swing(1, shot, at - lead)
       assert.equal(game.source, 0)
       game.advance(at + delay)
-      game.advance(at + delay + 10)
-      assert.deepEqual(hits, lead <= 200 ? [0, 1] : [0])
+      if (delay === 5) assert.deepEqual(hits, [0])
+      game.advance(at + delay + 25)
+      assert.deepEqual(hits, lead <= 350 ? [0, 1] : [0])
     }
   }
 })
 
-test('早振りしても、打点を過ぎた球や低く落ちた球、台で2回弾んだ球は返せない', () => {
-  for (const [shot, delay] of [[front, 450], [{ ...back, brush: 1 }, 550]]) {
+test('早振りしても、床近くまで落ちた球、台で2回弾んだ球は返せない', () => {
+  for (const [shot, delay] of [[front, 620], [{ ...back, brush: 1 }, 720]]) {
     const game = new Duel()
     start(game)
     const at = game.since + game.path.impact * 1000
@@ -186,19 +190,20 @@ test('早振りしても、打点を過ぎた球や低く落ちた球、台で2�
   assert.deepEqual(game.score, [1, 0])
 })
 
-test('持ち替えなしの横振りでも少し遅れたサーブを返せるが、深い球には届かない', () => {
+test('持ち替えなしの横振りでも少し遅れたサーブを返せるが、深い球は浮く', () => {
   for (const [shot, delay] of [[front, 280], [back, 370]]) {
     for (const extra of [0, 20]) {
       const game = new Duel()
       start(game)
       game.swing(1, shot, game.since + game.path.receiveAt * 1000 + delay + extra)
-      assert.equal(game.source, extra ? 0 : 1)
+      assert.equal(game.source, 1)
+      assert.equal(!!game.path.smashAt, !!extra)
     }
   }
 })
 
-test('手元を抜けた深い球は表裏のカットだけで拾え、見送ると失点する', () => {
-  for (const shot of [front, back, null]) {
+test('手元を抜けた深い球は表裏のカットなら浮かさず拾え、見送ると失点する', () => {
+  for (const shot of [front, back, null]) for (const brush of [0, 1, -0.1, -1]) {
     const game = new Duel()
     game.phase = 'flight'
     game.since = 0
@@ -211,11 +216,8 @@ test('手元を抜けた深い球は表裏のカットだけで拾え、見送�
       assert.deepEqual(game.score, [1, 0])
       continue
     }
-    for (const brush of [0, 1, -0.1]) {
-      game.swing(1, { ...shot, brush }, late)
-      assert.equal(game.source, 0)
-    }
-    game.swing(1, { ...shot, brush: -1 }, late)
+    game.swing(1, { ...shot, brush }, late)
+    assert.equal(!!game.path.smashAt, brush !== -1)
     assert.equal(game.source, 1)
     assert.equal(game.path.result, 'イン')
   }
@@ -291,20 +293,21 @@ function corner(previousX, challenge = false, shot = back) {
   game.receiverX = previousX
   game.path = flight({ x: 0, y: 1.6, z: 2.4 }, 0, { ...back, power: 1, sideTilt: 0.55 })
   game.swing(1, shot, game.path.impact * 1000 + 1)
+  game.advance(game.pending.contact)
   return game
 }
 
-test('角で横振りが届かない球も斜めカットで拾え、浮き球にならない', () => {
-  assert.equal(corner(1.9).source, 0)
+test('角で横振りだと浮く球も斜めカットで拾え、浮き球にならない', () => {
+  assert.ok(corner(1.9).path.smashAt)
   const cut = corner(1.9, false, { ...back, brush: -0.7, twist: 0.2 })
   assert.ok(cut.path.spin > 0)
   assert.equal(cut.source, 1)
   assert.equal(cut.path.smashAt, undefined)
   assert.equal(cut.path.result, 'イン')
-  assert.equal(corner(2.2, false, { ...back, brush: -1 }).source, 0)
+  assert.ok(corner(2.2, false, { ...back, brush: -1 }).path.smashAt)
 })
 
-test('逆を突かれたときだけ返球が浮き、さらに遠い球には届かない。協力では制限しない', () => {
+test('逆を突かれると遠い球も浮き球で返せる。協力では制限しない', () => {
   for (const game of [corner(0), corner(2.2, true)]) {
     assert.equal(game.source, 1)
     assert.equal(game.path.smashAt, undefined)
@@ -313,9 +316,9 @@ test('逆を突かれたときだけ返球が浮き、さらに遠い球には�
   assert.equal(lob.source, 1)
   assert.ok(lob.path.at(lob.path.smashAt).y > 2.3)
   const wide = corner(2.2)
-  assert.equal(wide.source, 0)
-  wide.advance(2000)
-  assert.deepEqual(wide.score, [1, 0])
+  assert.equal(wide.source, 1)
+  assert.ok(wide.path.smashAt)
+  assert.equal(wide.path.result, 'イン')
 })
 
 test('浮き球は頂点の前後でも普通の横振りでスマッシュでき、ごく弱い振りは通常球になる', () => {
@@ -355,20 +358,27 @@ test('頂点で表の横振りが届かないほど深い球には金色の輪�
   assert.ok(lob.smashCue(peak))
 })
 
-test('協力の早振りと遅れの許容は従来どおり', () => {
+test('協力でも350ms前から振れ、遅い球は浮く', () => {
   for (const shot of [front, back]) for (const extra of [0, 1]) {
     const game = new Duel()
     game.challenge = true
     start(game)
     const bounce = game.since + game.path.impact * 1000
-    game.swing(1, shot, bounce - 130 - extra)
+    game.swing(1, shot, bounce - 350 - extra)
     game.advance(bounce + 5)
+    assert.equal(game.source, 0)
+    game.advance(bounce + 25)
     assert.equal(game.source, extra ? 0 : 1)
     game.restart()
     start(game)
     const delay = shot === front ? 200 : 300
-    game.swing(1, shot, game.since + game.path.receiveAt * 1000 + delay + extra * 20)
-    assert.equal(game.source, extra ? 0 : 1)
+    const at = game.since + game.path.receiveAt * 1000 + delay + extra * 20
+    game.advance(at)
+    assert.equal(game.canReach(1, shot, at), !extra)
+    game.swing(1, shot, at)
+    assert.equal(game.source, 1)
+    assert.equal(game.path.result, 'イン')
+    if (extra) assert.ok(game.path.smashAt)
   }
 })
 
@@ -389,7 +399,11 @@ test('浮き球は再着台の1ms前までスマッシュでき、台上で2度�
       assert.equal(game.path.result, 'イン')
     } else if (z === 0.8) {
       assert.deepEqual(game.score, [1, 0])
-    } else assert.equal(game.source, 0)
+    } else {
+      assert.equal(game.source, 1)
+      assert.ok(game.path.smashAt)
+      assert.equal(game.path.isSmash, false)
+    }
   }
 })
 
@@ -404,9 +418,15 @@ test('以前は通常球だった横移動の遅れでも浮く。先行入力�
   assert.equal(game.path.isSmash, false)
 })
 
-test('受付開始直後のスマッシュは台に入り、深い球への先行入力は通常の距離までしか届かない', () => {
+test('受付開始直後のスマッシュは台に入り、深い球への先行入力は浮く', () => {
   const early = corner(1.5)
   early.swing(0, front, early.since + early.path.impact * 1000 + 1)
+  assert.equal(early.source, 1)
+  const contact = early.pending.contact
+  early.advance(contact - 1)
+  assert.equal(early.source, 1)
+  early.advance(contact)
+  assert.equal(early.source, 0)
   assert.ok(early.path.isSmash)
   assert.equal(early.path.result, 'イン')
   const game = new Duel()
@@ -416,6 +436,29 @@ test('受付開始直後のスマッシュは台に入り、深い球への先�
   game.swing(1, front, game.path.impact * 1000 - 50)
   assert.ok(game.pending)
   game.advance(game.path.second * 1000 - 1)
-  assert.equal(game.source, 0)
+  assert.equal(game.source, 1)
+  assert.ok(game.path.smashAt)
   assert.equal(game.pending, undefined)
+})
+
+test('引きだけでも返せ、続けて本振りを検出したらその方向で一度だけ打つ', () => {
+  for (const retry of [false, true]) {
+    const hits = []
+    const game = new Duel({ hit: (slot, shot) => hits.push(shot) })
+    start(game)
+    const at = game.since + game.path.impact * 1000 + 1
+    const reverse = { ...back, direction: -1, power: 0.5 }
+    game.swing(1, reverse, at)
+    assert.equal(game.pending.shot, reverse)
+    if (retry) game.swing(1, back, at + 80)
+    game.advance(at + 130)
+    assert.deepEqual(hits, [back, retry ? back : reverse])
+  }
+})
+
+test('サーブも表裏と逆向きの横振りを受け付ける', () => {
+  const game = new Duel()
+  start(game, 0, { ...back, direction: -1 })
+  assert.equal(game.path.result, 'イン')
+  assert.ok(game.path.at(game.path.impact).x < 0)
 })

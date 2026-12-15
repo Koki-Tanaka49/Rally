@@ -6,8 +6,21 @@ export const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
-export const challengeLeadMs = 130
-export const returnLeadMs = 200
+export const returnLeadMs = 350
+
+const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1)
+
+// 着台から手元までの2割だけ引きつける。遅い浮き球でも待ちすぎない。
+export function contactTime(shot, now, bounce, hand) {
+  const earliest = bounce + Math.min(45, Math.max(0, hand - bounce) * 0.2)
+  // 強い引きの直後は手元に来るまで本振りを優先する。
+  return reverseSwing(shot) ? Math.max(earliest, Math.min(now + 120, hand)) : earliest
+}
+
+// 着台後に振って打点だけを待った場合はスマッシュの対象にする。
+export function smashInput(pending, bounce) {
+  return !pending || (pending.start >= bounce && !reverseSwing(pending.shot))
+}
 export const scoopLimit = 4.8
 export const cutLimit = 5.3
 export const cutFloor = 0.5
@@ -139,10 +152,19 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
   const depth = keepIn ? softenEdge(targetDepth, 2.1, 0.25) : targetDepth
   const net = first + firstZ / forward
   const land = net + depth / forward
-  // 面とひねりでコースを細かく調整しつつ、振った側へ送る。
-  const targetWidth = 0.64 + 0.42 * power - 0.25 * aim + direction * (0.78 * sideTilt + 0.37 * twist)
-  const width = keepIn ? softenEdge(targetWidth, 1.2, 0.3) : targetWidth
-  const vx = direction * Math.max(0.12, width) / land
+  // 人のサーブはラリーと同じ感度で左右を狙い、両端で滑らかに抑える。
+  const targetX = direction * (0.64 + 0.42 * power - 0.25 * aim) +
+    (keepIn ? 4.1 : 0.78) * sideTilt
+  const vx = (keepIn ? Math.sign(targetX) * softenEdge(Math.abs(targetX), 1.2, 0.3) : targetX) / land
+  // 自陣のバウンド後に曲がり、狙った位置で着台してから横に抜ける。
+  const curve = twist * 0.42
+  const reboundX = vx + curve / (land - first)
+  function horizontal(t) {
+    if (t <= first) return vx * t
+    if (t >= land) return vx * land + reboundX * (t - land)
+    const u = (t - first) / (land - first)
+    return vx * t + curve * u * (u - 1)
+  }
   const arc = t => tableY + gravity * (t - first) * (land - t) / 2
   const inBounds = depth <= 2.5 && Math.abs(vx * land) <= 1.6
   const touches = arc(net) <= netY
@@ -160,18 +182,19 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
       z: toss.z - speed * t,
     }
     if (blocked && t >= net) return {
-      x: vx * net, y: Math.max(tableY, arc(net) - gravity * (t - net) ** 2 / 2), z: radius,
+      x: horizontal(net), y: Math.max(tableY, arc(net) - gravity * (t - net) ** 2 / 2), z: radius,
     }
     const after = t - land
     const z = firstZ - forward * (t - first)
     let h = arc(t)
     if (after >= 0 && inBounds) h = tableY + rebound * after - gravity * after ** 2 / 2
     else if (touches && t > net && t < land) h += (t - net) * (land - t)
-    const above = Math.abs(z) <= 2.5 && Math.abs(vx * t) <= 1.6
-    return { x: vx * t, y: Math.max(above && inBounds ? tableY : radius, h), z }
+    const x = horizontal(t)
+    const above = Math.abs(z) <= 2.5 && Math.abs(x) <= 1.6
+    return { x, y: Math.max(above && inBounds ? tableY : radius, h), z }
   }
   const second = land + 2 * rebound / gravity
-  return { result, first, impact, receiveAt, catchAt, second, vx, at }
+  return { result, first, impact, receiveAt, catchAt, second, vx: reboundX, at }
 }
 
 export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
@@ -224,13 +247,13 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
 
   // 狙うコースは面を基準にする。打点の左右や滞空時間で狙いがずれすぎないようにする。
   const sweep = direction * (0.38 + 0.38 * power + 0.24 * timing * (1 - vertical)) * (0.85 - 0.5 * aim) * (1 - Math.abs(brush))
-  // 低い速球だけ強く曲げる。遠くからすくった球は前進速度が速くても浮き球。
+  // 軽い横振りにも回転を残し、低い速球で最も強く曲げる。
   const apex = height(Math.max(0, vy) / gravity)
   const fast = Math.max(0, Math.min(1, (Math.min(slice > 0 ? drive : speed, driveSpeed) - 4.9) / 0.48))
   const low = Math.max(0, Math.min(1, (2.75 + 1.1 * slice - apex) / 0.3))
   // 高く浮いたカットでも、横にこすった分は曲げる。
-  const spin = twist * (low * fast * (1 - vertical) + 0.56 * power * slice)
-  const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1 + spin * 2.2
+  const spin = twist * (low * (0.25 + 0.75 * fast) * (1 - vertical) + 0.56 * power * slice)
+  const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1
   // 左右どちらを狙っても、端の打点ほど外れにくくする。極端な傾きは残す。
   const edge = Math.max(0, Math.min(2.1, Math.abs(x)) - 0.9)
   const width = 1.54 - 0.05 * edge

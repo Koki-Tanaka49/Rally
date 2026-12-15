@@ -1162,3 +1162,15 @@ test('外向きでも横主体の逆振りはカットに変えない', () => {
     assert.equal(hits[0].direction, alpha === 170 ? 1 : -1)
   }
 })
+
+test('振りのピーク後に手首を返しても打球面と柄は同じ時点の姿勢を使う', () => {
+  const d = ready()
+  const pose = d.orient({ alpha: 5, beta: 80, gamma: 10 }).pose
+  d.sample({ ...idle, x: 12 }, 100)
+  d.orient(upright(350))
+  const hit = d.sample(idle, 116)
+  assert.deepEqual(hit.strikePose, pose)
+  const face = new Vector3(0, 0, -1).applyQuaternion(new Quaternion().fromArray(pose))
+  assert.equal(hit.sideTilt, face.x)
+  assert.equal(hit.lift, face.y)
+})

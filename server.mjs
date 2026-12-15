@@ -1,4 +1,4 @@
-import { controllerInput } from './public/input.js'
+import { controllerInput, hitFeedback } from './public/input.js'
 import http from 'node:http'
 import https from 'node:https'
 import { networkInterfaces } from 'node:os'
@@ -69,6 +69,8 @@ const mac = http.createServer(
     'spectator.json',
     'arena.js',
     'game.js',
+    'sound.js',
+    'input.js',
     'duel.js',
     'rally.mp3',
     'contacts.wav',
@@ -87,6 +89,9 @@ const mobile = https.createServer(
   pages(phone, [
     'phone.html',
     'phone.js',
+    'sound.js',
+    'input.js',
+    'contacts.wav',
     'motion.js',
     'style.css',
     'connection.js',
@@ -122,6 +127,12 @@ for (const [server, origin] of [
       client.on('pong', () => (client.alive = true))
       if (server === mac) {
         screens.add(client)
+        client.on('message', (data, binary) => {
+          const hit = !binary && hitFeedback(data.toString())
+          if (!hit) return client.close(1008)
+          const target = seats[hit.slot]
+          if (target.stance) target.controller.send(JSON.stringify(hit))
+        })
         for (const { slot, stance, pose } of seats)
           client.send(JSON.stringify({ slot, ready: !!stance, stance, pose }))
         client.on('close', () => screens.delete(client))

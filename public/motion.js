@@ -37,8 +37,9 @@ export function detector(onToss) {
     const delta = x - turns.find(sample => time - sample.time <= 90).x
     return Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - twistDeadzone) / 0.38, 0, 1)
   }
-  const peakNormal = new Vector3()
-  const pullNormal = new Vector3()
+  const peakPose = new Quaternion()
+  const pullPose = new Quaternion()
+  const tilt = new Vector3()
   let calibrated = false,
     reference,
     count = 0,
@@ -95,25 +96,26 @@ export function detector(onToss) {
       settling = false
     return { stance: face, pose: relative.toArray() }
   }
-  function shot(time, hitFace, direction, strength, push, tilt, twist, brush) {
+  function shot(time, hitFace, direction, strength, push, pose, twist, brush) {
     sentFace = hitFace
     sentAt = time
-    sentLift = brush === 1 && tilt.y >= screenUp
     still = braking = impulse = turnQuiet = turnBrake = 0
+    tilt.set(0, 0, 1).applyQuaternion(pose)
+    sentLift = brush === 1 && tilt.y >= screenUp
     const sign = rubberSign(hitFace)
     return {
       power: Math.min(1, strength / fullPower), face: hitFace, direction,
       aim: push / Math.hypot(strength, push), twist, brush,
-      sideTilt: sign * tilt.x, lift: sign * tilt.y,
+      strikePose: pose.toArray(), sideTilt: sign * tilt.x, lift: sign * tilt.y,
     }
   }
   // 横と下の合成加速度を強さに使い、下向きの割合を負の値で渡す。
-  function stroke(time, hitFace, direction, lateral, vertical, push, tilt, twist) {
+  function stroke(time, hitFace, direction, lateral, vertical, push, pose, twist) {
     const strength = Math.hypot(lateral, vertical)
     const ratio = vertical / strength
     if (vertical >= 0) {
       const brush = ratio * MathUtils.smoothstep(ratio, 0.3, 0.6)
-      return shot(time, hitFace, direction, lateral, push, tilt, twist, brush)
+      return shot(time, hitFace, direction, lateral, push, pose, twist, brush)
     }
     // 斜め下でも切りやすくし、真横と真下の強さは保つ。
     const down = ratio * ratio
@@ -128,14 +130,14 @@ export function detector(onToss) {
       const cutTwist = Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - 0.035) / 0.15, 0, 1)
       // 自分から見て上端が右なら両面とも右回転。倒したままでも効かせる。
       // 面が水平に近いときは端末の左右軸で回転を判別しない。
-      const bank = rubberSign(face) * screenRight.set(1, 0, 0).applyQuaternion(relative).y
+      const bank = rubberSign(face) * screenRight.set(1, 0, 0).applyQuaternion(pose).y
       const roll = Math.sign(bank) * MathUtils.clamp((Math.abs(bank) - 0.035) / 0.17, 0, 1)
       const weight = MathUtils.smoothstep(Math.abs(bank), 0.035, 0.085) *
-        MathUtils.smoothstep(Math.abs(normal.z), 0.2, 0.5)
+        MathUtils.smoothstep(Math.abs(tilt.set(0, 0, 1).applyQuaternion(pose).z), 0.2, 0.5)
       const spin = MathUtils.lerp(cutTwist, roll, weight)
       twist = MathUtils.lerp(twist, spin, slice)
     }
-    return shot(time, hitFace, direction, strength, push, tilt, twist, -slice)
+    return shot(time, hitFace, direction, strength, push, pose, twist, -slice)
   }
   // 逆向きの制動で、先に検出した縦振りの向きを変えない。
   function verticalPeak(peak, value) {
@@ -224,7 +226,7 @@ export function detector(onToss) {
       if (face !== strikeFace || (turning && !opening) || time - last > 40 ||
           toward < minimum || plane < quiet || depthOnly)
         peak = 0
-      else peakNormal.copy(normal)
+      else peakPose.copy(relative)
     }
     if (turning && !peak && !(opening && toward >= lightThreshold && Math.abs(a.x) >= lightThreshold)) return
     const twist = measureTurn(time)
@@ -293,7 +295,7 @@ export function detector(onToss) {
           pull.vertical = verticalPeak(pull.vertical, vertical)
           if (speed > pull.peak) {
             pull.twist = twist
-            pullNormal.copy(normal)
+            pullPose.copy(relative)
             pull.peak = speed
             pull.forward = -acceleration.z
           }
@@ -318,7 +320,7 @@ export function detector(onToss) {
           direction = -direction
           peakTwist = pull.twist
           peakVertical = pull.vertical
-          peakNormal.copy(pullNormal)
+          peakPose.copy(pullPose)
           peak = pull.peak
           forward = pull.forward
           pull = undefined
@@ -330,13 +332,13 @@ export function detector(onToss) {
       if (face === strikeFace && along > 0) peakVertical = verticalPeak(peakVertical, vertical)
       if (along > peak) {
         peakTwist = face === strikeFace ? twist : 0
-        peakNormal.copy(normal)
+        peakPose.copy(relative)
         peak = along
         forward = -acceleration.z
       }
       if (pull && peak < fullPower / 2 && time - last < pullWindow) return
       if (along >= peak && time - last < 50) return
-      const hit = stroke(time, strikeFace, direction, peak, peakVertical, forward, peakNormal, peakTwist)
+      const hit = stroke(time, strikeFace, direction, peak, peakVertical, forward, peakPose, peakTwist)
       peak = 0
       return hit
     }
@@ -344,12 +346,12 @@ export function detector(onToss) {
       if (!confirmedDown) return
       if (fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
       last = time
-      return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, normal, twist)
+      return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, relative, twist)
     }
     // ほぼ縦にすくう時は、わずかな横揺れで面を取り違えない。
     if (rise >= 7 && speed < threshold && Math.abs(normal.z) >= 0.2) {
       last = time
-      return shot(time, face, cross, rise, -acceleration.z, normal, twist, 1)
+      return shot(time, face, cross, rise, -acceleration.z, relative, twist, 1)
     }
     if (y >= 7 && speed < 6 && !rising) return
     // 面を返し終わる前は、端末の奥行きだけの加速も左右の動きに見える。
@@ -360,7 +362,7 @@ export function detector(onToss) {
     if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
       confirmSwing = turning || speed < threshold
       peakTwist = twist
-      peakNormal.copy(normal)
+      peakPose.copy(relative)
       strikeFace = face
       direction = Math.sign(acceleration.x)
       peakVertical = vertical

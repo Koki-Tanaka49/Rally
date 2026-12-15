@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 :root {
+  --qr-size: clamp(112px, 17vmin, 186px);
   --accent-warm: #ff9638;
   --ice: #77ccff;
   --coral: #ff7678;
@@ -155,7 +156,7 @@ canvas {
   right: var(--edge);
 }
 #qr {
-  width: clamp(112px, 17vmin, 186px);
+  width: var(--qr-size);
   background: white;
   border-radius: 6px;
   padding: 5px;
@@ -286,6 +287,52 @@ canvas {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+#try-sound {
+  color: white;
+  background: #80051a55;
+  border: 1px solid #ffffff90;
+  box-shadow: none;
+}
+#tuning {
+  width: min(360px, 92vw);
+  padding: 24px 20px;
+  border: 0;
+  border-radius: 24px;
+  color: #121f33;
+  background: #fffaf6;
+}
+#tuning::backdrop { background: #21021199 }
+#tuning h2 { margin: 0; font-size: 22px }
+#tuning p { line-height: 1.6; font-size: 14px; color: #495366 }
+.tones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#tuning button {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 4px;
+  font-size: 15px;
+  letter-spacing: 0;
+  border-radius: 14px;
+  box-shadow: none;
+  background: #f0e9e5;
+  color: inherit;
+}
+#tuning [aria-pressed="true"] { background: #c81026; color: white }
+#tuning #try-smash { margin-top: 10px; background: transparent; border: 1px solid #b8afb0 }
+#hit-switch {
+  position: absolute;
+  opacity: 0;
+}
+#hit-indicator:not([hidden]) {
+  position: relative;
+  text-align: center;
+  pointer-events: none;
+  font-weight: 700;
+}
+#tuning #finish-tuning { background: #121f33; color: white }
 .grip {
   height: 100%;
   width: min(44vw, 20dvh);
@@ -488,6 +535,23 @@ canvas {
   border-radius: 10px;
   font-weight: bold;
 }
+.wifi {
+  display: none;
+  background: var(--panel);
+  color: white;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-align: center;
+  text-wrap: balance;
+}
+.court:not(.offline) img[src]:not([hidden]) + .paired + .wifi { display: block }
+#qr + .paired + .wifi {
+  position: absolute;
+  top: calc(var(--edge) + var(--qr-size) + 8px);
+  right: var(--edge);
+  width: max(144px, var(--qr-size));
+}
 #qr + .paired {
   position: absolute;
   top: var(--edge);
@@ -514,4 +578,25 @@ canvas {
 @keyframes point-flash {
   0%, 100% { opacity: 0 }
   12%, 80% { opacity: 1 }
+}
+
+.readout {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  padding: .55em .9em;
+  background: var(--panel);
+  box-shadow: var(--line);
+  border-radius: 8px;
+  font-size: clamp(11px, 1.7vmin, 16px);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.readout span { white-space: pre-line }
+.readout b { display: block; color: var(--ice) }
+.readout + .readout b { color: var(--coral) }
+[data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }
+@media (max-width: 760px) {
+  [data-mode="duel"] .readout { top: calc(var(--edge) + 58px); max-width: 45vw }
 }
