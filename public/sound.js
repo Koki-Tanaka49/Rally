@@ -53,29 +53,29 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     tone.start(now)
     tone.stop(now + duration)
   }
-  if (frequency) {
-    // 指定した周波数を短く保ち、両端の音量を滑らかに変える。
+  if (frequency !== undefined) {
+    // 打音のピークを避けて低音を立ち上げる。スマッシュは二つ目の打音も待つ。
     const tone = sound.createOscillator()
     const gain = sound.createGain()
-    const peak = smash ? 0.36 : 0.12 + power * 0.14
-    const release = now + (smash ? 0.035 : 0.022)
-    tone.frequency.value = frequency
+    const peak = smash ? 0.62 : 0.26 + power * 0.24
+    const release = now + (smash ? 0.065 : 0.045)
+    if (frequency === 0) {
+      tone.frequency.setValueAtTime(smash ? 270 : 420, now)
+      tone.frequency.setTargetAtTime(185, now, 0.018)
+    } else tone.frequency.value = frequency
     gain.gain.setValueAtTime(0, now)
-    gain.gain.linearRampToValueAtTime(peak, now + 0.004)
+    gain.gain.linearRampToValueAtTime(peak, now + (smash ? 0.022 : 0.010))
     gain.gain.setValueAtTime(peak, release)
     gain.gain.linearRampToValueAtTime(0, release + 0.05)
     tone.connect(gain).connect(sound.destination)
     tone.start(now)
     tone.stop(release + 0.05)
   }
-  if (!smash) {
-    if (frequency === 0) accent(420, 185, 0.08 + power * 0.12, 0.085)
-    return play(0.97 + power * 0.09, 0.64 + power * 0.36)
-  }
+  if (!smash) return play(0.97 + power * 0.09, 0.64 + power * 0.36)
   // 鋭い打音の直後に少し低い音を重ね、短い余韻を残す。
   play(1.32, 0.88)
   const tail = play(0.72, 0.54, 0.012)
-  if (!frequency) accent(270, 110, 0.15, 0.12)
+  if (frequency === undefined) accent(270, 110, 0.15, 0.12)
   accent(1840, 1440, 0.085, 0.2)
   return tail
 }
