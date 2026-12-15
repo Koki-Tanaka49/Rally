@@ -3,7 +3,29 @@ import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import { controllerInput, hitFeedback } from '../public/input.js'
 
-const options = { secure: true, config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] } }
+let relayExpiring = false
+async function connectionOptions() {
+  try {
+    const response = await fetch('/api/turn', { method: 'POST', signal: AbortSignal.timeout(6000) })
+    if (!response.ok) throw new Error('HTTP ' + response.status)
+    const { iceServers, ttl } = await response.json()
+    if (!Array.isArray(iceServers) || !iceServers.length || !Number.isFinite(ttl))
+      throw new Error('Invalid TURN response')
+    for (const hint of document.querySelectorAll('.wifi')) hint.textContent = 'スマホのカメラで読み取ってください'
+    const reload = document.querySelector('#reload')
+    if (reload) setTimeout(() => {
+      relayExpiring = true
+      reload.textContent = '中継期限が近いため再読込'
+      reload.hidden = false
+    }, (ttl - 300) * 1000)
+    return { secure: true, config: { iceServers } }
+  } catch (error) {
+    console.warn('中継を利用できないため直接接続します', error.message)
+    return { secure: true, config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] } }
+  }
+}
+
+const options = await connectionOptions()
 const timeout = 15000
 
 function watchLink(link) {
@@ -50,7 +72,7 @@ export function connectScreen(receive, offline) {
     registered = true
     seats.forEach(invite)
     document.body.classList.remove('offline')
-    document.querySelector('#reload').hidden = true
+    document.querySelector('#reload').hidden = !relayExpiring
   })
   peer.on('close', offline)
   peer.on('disconnected', () => {
@@ -138,7 +160,7 @@ export function connectPhone(fragment, connected, closed, receive) {
   const phoneId = crypto.randomUUID()
   const peer = new Peer(phoneId, options)
   let link, open = false, ended = false
-  const timer = setTimeout(() => finish('Wi-Fiを確認・再接続'), timeout)
+  const timer = setTimeout(() => finish('通信を確認・再接続'), timeout)
   function finish(message) {
     if (ended) return
     ended = true
