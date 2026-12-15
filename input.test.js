@@ -40,3 +40,10 @@ test('QRの認証は相手・役割・接続ごとに異なり、別の席や過
     assert.equal(await other.verify('phone', response), false)
   }
 })
+
+test('打球時の姿勢も単位四元数に限る', () => {
+  const hit = { ...swing, strikePose: pose.pose }
+  assert.deepEqual(controllerInput(JSON.stringify(hit), true), hit)
+  for (const strikePose of [null, [], [0, 0, 0, 2], [0, '0', 0, 1]])
+    assert.equal(controllerInput(JSON.stringify({ ...hit, strikePose }), true), undefined)
+})

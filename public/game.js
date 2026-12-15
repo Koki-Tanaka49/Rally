@@ -6,7 +6,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, challengeLeadMs, returnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -262,6 +262,7 @@ function human(slot) {
   side.add(player)
   const body = athlete(side, true, player, gripHeight, slot === 0)
   return {
+    readout: document.querySelectorAll('.readout')[slot],
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
     hitAt: -Infinity, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
@@ -282,10 +283,8 @@ const cue = new T.Mesh(
 court.add(ball, shadow, cue)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function soloLeadMs() {
-  return soloStreak === undefined ? returnLeadMs : challengeLeadMs
-}
-function returnCue(elapsed, bounce, hand, lead = soloLeadMs()) {
+function returnCue(elapsed, bounce, hand, challenge = soloStreak !== undefined) {
+  const lead = challenge ? 130 : 200
   return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
@@ -533,6 +532,7 @@ function showScore() {
   points.setAttribute('aria-label', status + '・やり直し')
 }
 function readyForServe(now) {
+  if (windup) showSwing(home, windup.shot, '受付外')
   flash.hidden = true
   phase = 'idle'
   since = now
@@ -568,7 +568,10 @@ function begin() {
   cheerSource = undefined
   restart.blur()
   cpuBody.reset()
-  for (const rig of players) rig.body.reset()
+  for (const rig of players) {
+    rig.body.reset()
+    rig.readout.lastElementChild.textContent = 'スイング待ち'
+  }
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0
@@ -583,6 +586,7 @@ points.onclick = begin
 restart.onclick = begin
 function point(now, winner) {
   phase = 'point'
+  if (earlyReturn) showSwing(home, earlyReturn.shot, '受付外')
   earlyReturn = undefined
   pointAt = now
   if (winner === 'player') score++
@@ -646,56 +650,49 @@ function cpuSmashCue(seconds) {
   return smashWindow(cpuPath, seconds) && smashPreview(cpuPath, seconds) && ball.position.z <= scoopFar()
 }
 function swing(shot) {
-  const { wrist } = home
+  const rotation = shot.rotation ?? home.wrist.clone()
   const now = performance.now()
-  const { face, direction } = shot
-  const correct = direction === (face === 'front' ? -1 : 1)
-  const serving = phase === 'toss'
-  let tossAge
-  if (serving) {
-    if (!playerServes(score, losses) || windup || Math.abs(shot.brush) >= 0.85) return
-    tossAge = positionToss(now)
+  if (phase === 'toss') {
+    if (!playerServes(score, losses) || Math.abs(shot.brush) >= 0.85) return
+    const age = positionToss(now)
     if (phase !== 'toss') return
-    // 落下中に少し早く振ったら、引きから打点に合わせて振り抜く。
-    if (correct && tossAge >= toss.start && tossAge < toss.reach) {
-      windup = { shot, rotation: wrist.clone(), start: tossAge }
+    if (age < toss.start) return animateSwing(home, shot, now)
+    if (age < toss.reach) {
+      windup = { shot, rotation, start: age }
       return
     }
   } else {
     if (phase !== 'in') return
     incoming(now, now - since)
     if (phase !== 'in') return
-    earlyReturn = undefined
-    const contact = since + bounceTime() * 1000
-    if (correct && !bounced && contact - now <= soloLeadMs()) {
-      earlyReturn = { shot, rotation: wrist.clone(), start: now, contact }
+    const bounce = since + bounceTime() * 1000
+    if (bounce - now > returnLeadMs) return animateSwing(home, shot, now)
+    const hand = since + (cpuPath?.receiveAt ?? cpuLevel.duration) * 1000
+    const contact = contactTime(shot, now, bounce, hand)
+    if (!bounced || contact > now) {
+      earlyReturn = { shot, rotation, start: now, contact }
       home.hitAt = -Infinity
       return
     }
+    earlyReturn = undefined
   }
-  animateSwing(home, shot, now)
-  if (!correct) return
-  if (serving) {
-    if (tossAge < toss.reach) return
-  } else {
-    if (!bounced) return
-    if (!canReturn(shot) &&
-        !(strongDrive(shot) && cpuSmashCue((now - since) / 1000))) return
-  }
-  strike(now, shot, wrist)
+  strike(now, shot, rotation)
 }
 function strike(now, shot, rotation) {
-  switchedFace = undefined
   contactPose(home, now, shot, rotation, ball.position)
   returnBall(now, shot)
+  switchedFace = undefined
   earlyReturn = undefined
 }
 function animateSwing(rig, shot, now) {
+  rig.swingDirection = shot.direction
   rig.strikeFace = shot.face
   rig.hitAt = now
   rig.swingBrush = shot.brush
 }
 function contactPose(rig, now, shot, rotation, position) {
+  rig.lastHit = shot
+  showSwing(rig, shot, '打球')
   animateSwing(rig, shot, now)
   const { player, swingCenter, contactRotation } = rig
   normal.copy(localZ).applyQuaternion(rotation)
@@ -729,7 +726,8 @@ function returnBall(now, shot) {
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
     const incomingX = cpuPath?.vx ?? (to - from) / hand
     const smash = !earlyReturn && smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
-    path = flight(ball.position, incomingX, shot, timing, smash ? 'smash' : undefined)
+    const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
+    path = flight(ball.position, incomingX, shot, timing, rescue ? 'lob' : smash ? 'smash' : undefined)
   }
   firstBounce = false
   cpuPath = undefined
@@ -820,13 +818,9 @@ function incoming(now, elapsed) {
     }
     if (ball.position.y < cutFloor) return point(now, 'cpu')
   }
-  if (earlyReturn && bounced) {
-    const { shot, rotation } = earlyReturn
-    if (canReturn(shot))
-      return strike(now, shot, rotation)
-    earlyReturn = undefined
-  }
-  if (ball.position.z > cutFar()) point(now, 'cpu')
+  if (ball.position.z > cutFar()) return point(now, 'cpu')
+  if (earlyReturn && bounced && now >= earlyReturn.contact)
+    strike(now, earlyReturn.shot, earlyReturn.rotation)
 }
 let shiftHeld = false
 addEventListener('keyup', (e) => { shiftHeld = e.shiftKey })
@@ -870,7 +864,10 @@ const duel = new Duel({
     contactPose(players[slot], now, shot, shot.rotation, pos)
     hitBall(shot.power)
   },
-  miss(slot, shot, now) { animateSwing(players[slot], shot, now) },
+  miss(slot, shot, now) {
+    showSwing(players[slot], shot, '受付外')
+    animateSwing(players[slot], shot, now)
+  },
   bounce: () => tableHit(),
   count(streak) { $('#score').textContent = streak },
   point(winner, now) {
@@ -889,6 +886,8 @@ const duel = new Duel({
 const bothReady = () => players.every(rig => rig.stance)
 const cards = document.querySelectorAll('#pairing article')
 function pairing() {
+  for (const rig of players)
+    rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
   $('#qr').hidden = mode !== 'solo' || !!home.stance
   $('#pairing').hidden = mode !== 'duel' || bothReady() || duel.over
   cards.forEach((card, slot) => {
@@ -938,6 +937,31 @@ $('#challenge').onclick = () => {
 }
 $('#back').onclick = menu
 
+function racketRotation(pose) {
+  return new T.Quaternion().fromArray(pose).normalize().multiply(turnOver).premultiply(pitch)
+}
+const faceLabel = face => face === 'front' ? '表' : '裏'
+function angleLabel(degrees, minus, plus) {
+  const n = Math.round(degrees)
+  return n ? (n < 0 ? minus : plus) + Math.abs(n) + '°' : '0°'
+}
+function showStance(rig, msg) {
+  const axis = normal.copy(localZ).applyQuaternion(rig.pose).applyQuaternion(inversePitch)
+  if (msg.stance === 'front') axis.negate()
+  const yaw = T.MathUtils.radToDeg(Math.atan2(axis.x, Math.abs(axis.z)))
+  const lift = T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(axis.y, -1, 1)))
+  const side = Math.abs(axis.z) < 0.2 ? '面の境目' : faceLabel(msg.stance)
+  const horizontal = Math.abs(axis.y) > 0.999 ? '—' : angleLabel(yaw, '左', '右')
+  const label = '構え　' + side + '　' + horizontal + '　' + angleLabel(lift, '下', '上')
+  const line = rig.readout.firstElementChild
+  if (line.textContent !== label) line.textContent = label
+}
+function showSwing(rig, shot, status) {
+  const brush = shot.brush < -0.25 ? '下' : shot.brush > 0.25 ? '上' : ''
+  const direction = Math.abs(shot.brush) === 1 ? '' : shot.direction > 0 ? '右' : '左'
+  rig.readout.lastElementChild.textContent =
+    `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}`
+}
 connectScreen(receiveInput, offline)
 function receiveInput(msg) {
   const rig = players[msg.slot]
@@ -946,16 +970,21 @@ function receiveInput(msg) {
     return
   }
   if (msg.toss || 'power' in msg) {
-    if (mode === 'solo' && rig === home) return msg.toss ? requestToss() : swing(msg)
-    if (mode !== 'duel' || !bothReady()) return
+    const solo = mode === 'solo' && rig === home
+    if (!solo && !(mode === 'duel' && bothReady())) return
     const now = performance.now()
-    if (msg.toss) duel.toss(msg.slot, now)
-    else duel.swing(msg.slot, { ...msg, rotation: rig.wrist.clone() }, now)
+    if (msg.toss) return solo ? requestToss() : duel.toss(msg.slot, now)
+    const shot = { ...msg, rotation: msg.strikePose ? racketRotation(msg.strikePose) : rig.pose.clone() }
+    if (solo) swing(shot)
+    else duel.swing(msg.slot, shot, now)
+    const pending = solo ? windup ?? earlyReturn : duel.pending
+    if (pending?.shot === shot) showSwing(rig, shot, '予約')
+    else if (rig.lastHit !== shot) showSwing(rig, shot, '受付外')
     return
   }
   if (msg.ready) {
-    // スマホの画面（端末の +Z）に赤いラバー（モデルの −Z）を合わせる。
-    rig.pose.fromArray(msg.pose).normalize().multiply(turnOver).premultiply(pitch)
+    rig.pose.copy(racketRotation(msg.pose))
+    showStance(rig, msg)
     if (!rig.stance) rig.wrist.copy(rig.pose)
     if (rig.stance === msg.stance) return
   }
@@ -968,8 +997,9 @@ function receiveInput(msg) {
     if (!msg.ready && rig.stance && phase === 'toss' && playerServes(score, losses))
       readyForServe(performance.now())
     switchedFace = rig.stance && msg.stance
-    earlyReturn = undefined
+    if (!msg.ready) earlyReturn = undefined
   }
+  if (!msg.ready) rig.readout.lastElementChild.textContent = 'スイング待ち'
   rig.stance = msg.stance
   pairing()
 }
@@ -977,7 +1007,10 @@ function offline() {
   flash.hidden = true
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
-  for (const rig of players) rig.stance = undefined
+  for (const rig of players) {
+    rig.stance = undefined
+    rig.readout.lastElementChild.textContent = 'スイング待ち'
+  }
   switchedFace = earlyReturn = undefined
   $('#reload').hidden = false
   document.body.classList.add('offline')
@@ -1070,7 +1103,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   // 表の引きでラケットの先を右に倒す。すでに右に傾けている分は引く。
   const ready = (1 - backhand) * (1 - reach)
   const tilt = head.copy(up).applyQuaternion(wrist).x
-  const backswing = 0.26 * ready * (1 - T.MathUtils.smoothstep(tilt, 0, 0.92))
+  const backswing = stance ? 0 : 0.26 * ready * (1 - T.MathUtils.smoothstep(tilt, 0, 0.92))
   player.quaternion.multiply(roll.setFromAxisAngle(localZ, gripAngle * reach - backswing))
   // インパクト後は実際の手首の向きへ滑らかに戻す。
   if (returning && progress < 0.6)
@@ -1084,7 +1117,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
   const forehand = strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
-  const sweep = returning ? (forehand ? -0.33 : 0.4) : (forehand ? -0.07 : 0.04)
+  const sweep = (rig.swingDirection ?? 1) * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
   player.position.y =
     T.MathUtils.lerp(T.MathUtils.lerp(1.22 + 0.06 * ready, 1.34, setup), swingCenter.y - head.y, reach) +
@@ -1161,7 +1194,7 @@ function drawDuel(now, dt) {
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
-        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, duel.leadMs)))
+        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, duel.challenge)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }

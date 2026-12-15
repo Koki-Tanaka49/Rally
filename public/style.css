@@ -533,3 +533,23 @@ canvas {
   0%, 100% { opacity: 0 }
   12%, 80% { opacity: 1 }
 }
+
+.readout {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  padding: .55em .9em;
+  background: var(--panel);
+  box-shadow: var(--line);
+  border-radius: 8px;
+  font-size: clamp(11px, 1.7vmin, 16px);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.readout b { display: block; color: var(--ice) }
+.readout + .readout b { color: var(--coral) }
+[data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }
+@media (max-width: 760px) {
+  [data-mode="duel"] .readout { top: calc(var(--edge) + 58px); max-width: 45vw }
+}

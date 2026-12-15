@@ -637,3 +637,21 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
 })
+
+test('左右どちらに振っても面を30度向けた側にサーブと返球を打ち分けられる', () => {
+  for (const direction of [-1, 1]) for (const sideTilt of [-0.5, 0.5]) {
+    const hit = { ...shot, direction, sideTilt }
+    for (const p of [serve(1.6, hit, { keepIn: true }), flight(center, 0, hit)]) {
+      assert.equal(p.result, 'イン')
+      assert.ok(p.at(p.impact).x * sideTilt > 0)
+    }
+  }
+})
+
+test('床に近い深い両角でも救済の浮き球が台に入る', () => {
+  for (const x of [-3.5, 3.5]) for (const brush of [-1, 0, 1]) {
+    const p = flight({ x, y: 0.5, z: 5.3 }, 0, { ...shot, brush }, -1, 'lob')
+    assert.equal(p.result, 'イン')
+    assert.ok(p.smashAt)
+  }
+})

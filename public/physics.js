@@ -6,8 +6,13 @@ export const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
-export const challengeLeadMs = 130
-export const returnLeadMs = 200
+export const returnLeadMs = 350
+
+// 強い引きの直後は本振りを優先する。手元を過ぎたら待たない。
+export function contactTime(shot, now, bounce, hand) {
+  const reverse = shot.direction !== (shot.face === 'front' ? -1 : 1)
+  return reverse ? Math.max(bounce, Math.min(now + 120, hand)) : bounce
+}
 export const scoopLimit = 4.8
 export const cutLimit = 5.3
 export const cutFloor = 0.5
@@ -139,10 +144,10 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
   const depth = keepIn ? softenEdge(targetDepth, 2.1, 0.25) : targetDepth
   const net = first + firstZ / forward
   const land = net + depth / forward
-  // 面とひねりでコースを細かく調整しつつ、振った側へ送る。
-  const targetWidth = 0.64 + 0.42 * power - 0.25 * aim + direction * (0.78 * sideTilt + 0.37 * twist)
-  const width = keepIn ? softenEdge(targetWidth, 1.2, 0.3) : targetWidth
-  const vx = direction * Math.max(0.12, width) / land
+  // 人のサーブはラリーと同じ感度で左右を狙い、両端で滑らかに抑える。
+  const targetX = direction * (0.64 + 0.42 * power - 0.25 * aim) +
+    (keepIn ? 4.1 : 0.78) * sideTilt + 0.37 * twist
+  const vx = (keepIn ? Math.sign(targetX) * softenEdge(Math.abs(targetX), 1.2, 0.3) : targetX) / land
   const arc = t => tableY + gravity * (t - first) * (land - t) / 2
   const inBounds = depth <= 2.5 && Math.abs(vx * land) <= 1.6
   const touches = arc(net) <= netY

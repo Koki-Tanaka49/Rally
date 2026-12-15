@@ -1,4 +1,4 @@
-import { challengeLeadMs, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { contactTime, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
@@ -40,7 +40,6 @@ export class Duel {
 
   turn(slot, face) {
     this.switched[slot] = face
-    if (this.phase === 'flight' && this.pending?.slot === slot) this.pending = undefined
   }
 
   toss(slot, now) {
@@ -48,8 +47,6 @@ export class Duel {
     this.phase = 'toss'
     this.since = now
   }
-
-  get leadMs() { return this.challenge ? challengeLeadMs : returnLeadMs }
 
   // 前の打点から相手の打球後に移動できた距離。残りは腕を伸ばして拾う。
   stance(target, now) {
@@ -83,11 +80,9 @@ export class Duel {
     this.advance(now)
     const serving = this.phase === 'toss'
     if (serving) {
-      if (slot !== this.server || this.pending || Math.abs(shot.brush) >= 0.85) return
+      if (slot !== this.server || Math.abs(shot.brush) >= 0.85) return
     } else if (this.phase !== 'flight' || slot === this.source) return
-    this.pending = undefined
-    const correct = shot.direction === (shot.face === 'front' ? -1 : 1)
-    if (correct && serving) {
+    if (serving) {
       const age = toss.time((now - this.since) / 1000, true)
       if (age >= toss.reach) return this.hit(slot, shot, now)
       if (age >= toss.start) {
@@ -95,12 +90,16 @@ export class Duel {
         this.pending = { slot, shot, start: now, contact }
         return
       }
-    } else if (correct && this.path?.result === 'イン') {
-      if (this.bounced && this.canReach(slot, shot, now)) return this.hit(slot, shot, now)
-      const contact = this.since + this.path.impact * 1000
-      if (!this.bounced && contact - now <= this.leadMs) {
-        this.pending = { slot, shot, start: now, contact }
-        return
+    } else if (this.path.result === 'イン') {
+      const bounce = this.since + this.path.impact * 1000
+      if (bounce - now <= returnLeadMs) {
+        const contact = contactTime(shot, now, bounce, this.since + this.path.receiveAt * 1000)
+        if (!this.bounced || contact > now) {
+          this.pending = { slot, shot, start: now, contact }
+          return
+        }
+        this.pending = undefined
+        return this.hit(slot, shot, now)
       }
     }
     this.events.miss?.(slot, shot, now)
@@ -123,7 +122,8 @@ export class Duel {
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
       const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > lobSlack
       const smash = !this.pending && this.smashWindow(now) && strongDrive(shot)
-      const stroke = stretched && shot.brush > -scoopThreshold ? 'lob' : smash ? 'smash' : undefined
+      const rescue = !this.canReach(slot, shot, now) || (stretched && shot.brush > -scoopThreshold)
+      const stroke = rescue ? 'lob' : smash ? 'smash' : undefined
       this.receiverX = this.path.at(0).x
       this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke)
     }
@@ -137,6 +137,7 @@ export class Duel {
   }
 
   point(winner, now) {
+    if (this.pending) this.events.miss?.(this.pending.slot, this.pending.shot, now)
     this.phase = 'point'
     this.pending = undefined
     this.pointAt = now
@@ -191,11 +192,9 @@ export class Duel {
     }
     if (-this.ball.z > cutLimit || Math.abs(this.ball.x) > 3.5 || this.ball.y < cutFloor)
       return this.point(this.source, now)
-    if (this.pending) {
+    if (this.pending && now >= this.pending.contact) {
       const { slot, shot } = this.pending
-      if (this.canReach(slot, shot, now)) return this.hit(slot, shot, now)
-      this.pending = undefined
-      this.events.miss?.(slot, shot, now)
+      this.hit(slot, shot, now)
     }
   }
 }
