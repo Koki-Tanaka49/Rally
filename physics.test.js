@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { radius, edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -617,6 +617,29 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
     assert.deepEqual(angled.at(angled.impact), flat.at(flat.impact))
     assert.equal(angled.receiveAt, flat.receiveAt)
   }
+})
+
+test('浮き球は頂点付近をゆっくり通り、上下に揺り返さずCPUも同じ高さで返せる', () => {
+  const level = cpuLevels.normal
+  const path = cpuLob(level, { contact: { x: 0, y: 1.35, z: -2.4 }, reachable: true }, true, false)
+  const { impact, smashAt, second, at } = path
+  const floor = at(impact).y
+  const top = at(smashAt).y
+  assert.ok(Math.abs(at(second).y - floor) < 1e-9)
+  assert.ok(Math.abs(top - 2.53114) < 0.00001)
+  for (const sign of [-1, 1]) {
+    let previous = top
+    for (let i = 1; i <= 40; i++) {
+      const y = at(smashAt + sign * (smashAt - impact) * i / 40).y
+      assert.ok(y < previous)
+      previous = y
+    }
+    // 頂点から150ms離れても、球の直径の半分以内に留まる。
+    assert.ok(top - at(smashAt + sign * 0.15).y < radius)
+  }
+  const receive = cpuReceive(level, 0, path)
+  assert.ok(top - receive.contact.y < 0.02)
+  assert.equal(cpuLob(level, receive, true, false).result, 'イン')
 })
 
 test('頂点からのスマッシュは前進速度14.4で約0.34秒で手元に届く', () => {

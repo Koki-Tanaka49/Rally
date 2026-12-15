@@ -273,12 +273,9 @@ const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
 const ballColor = 0xff8d06, ballGlow = 0xb73600
-// 親は打球判定に使う位置。浮き球の揺れは子の描画だけに加える。
-const ball = new T.Group()
-ball.position.set(0, 1.6, -2.35)
-const ballMesh = oval(radius, radius, radius, ballColor, 0, 0, 0, ball)
-ballMesh.material.emissive.setHex(ballGlow)
-ballMesh.material.roughness = 0.38
+const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
+ball.material.emissive.setHex(ballGlow)
+ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const cue = new T.Mesh(
   new T.RingGeometry(radius * 1.42, radius * 1.62, 48),
@@ -296,7 +293,7 @@ function ballTrail() {
   const count = 32, sides = 8
   const tint = new T.Color()
   const ember = new T.Color(0xeb0902), flame = new T.Color(0xffb543)
-  const samples = Array.from({ length: count }, () => ({ time: 0, point: new T.Vector3(), floating: false }))
+  const samples = Array.from({ length: count }, () => ({ time: 0, point: new T.Vector3() }))
   const geometry = new T.BufferGeometry()
   const positions = new T.BufferAttribute(new Float32Array(count * sides * 3), 3)
   const colors = new T.BufferAttribute(new Float32Array(count * sides * 4), 4)
@@ -317,15 +314,14 @@ function ballTrail() {
   court.add(trail)
   const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
   let length = 0, wasSmash = false
-  return (now, active, smash = false, floating = false) => {
+  return (now, active, smash = false) => {
     const lifetime = smash ? 210 : 145
     if (!active || smash !== wasSmash || now - samples[0].time > lifetime) length = 0
     wasSmash = smash
     if (active) {
       const sample = samples.pop()
       sample.time = now
-      sample.point.addVectors(ball.position, ballMesh.position)
-      sample.floating = floating
+      sample.point.copy(ball.position)
       samples.unshift(sample)
       length = Math.min(count, length + 1)
       while (length && now - samples[length - 1].time > lifetime) length--
@@ -333,7 +329,7 @@ function ballTrail() {
     trail.visible = length > 1
     if (!trail.visible) return
     for (let i = 0; i < length; i++) {
-      const { point, time, floating } = samples[i]
+      const { point, time } = samples[i]
       const strength = 1 - (now - time) / lifetime
       direction.subVectors(samples[Math.max(0, i - 1)].point, samples[Math.min(length - 1, i + 1)].point).normalize()
       across.set(0, direction.z, -direction.y).normalize()
@@ -352,7 +348,6 @@ function ballTrail() {
         positions.setXYZ(i * sides + j, point.x + vertical.x * y,
           point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
         if (smash) colors.setXYZW(i * sides + j, tint.r, tint.g, tint.b, 0.9 * Math.sqrt(strength))
-        else if (floating) colors.setXYZW(i * sides + j, 0.85, 0.93, 1, 0.13 * strength)
         else colors.setXYZW(i * sides + j, 1, 0.64, 0.21, 0.23 * strength)
       }
     }
@@ -363,11 +358,10 @@ function ballTrail() {
 }
 const updateTrail = ballTrail()
 let pan = 0, closeUp = 1
-function trackBall(now, dt, state, age, smash, preview, chance) {
-  const floating = !smash && (preview || chance)
-  updateBallMarkers(floating, chance, smash, now, dt)
+function trackBall(now, dt, state, age, smash, chance) {
+  updateBallMarkers(chance, smash)
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
-  updateTrail(now, flying, smash, floating)
+  updateTrail(now, flying, smash)
   pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
@@ -556,7 +550,6 @@ function flashScore(left) {
   flash.hidden = false
 }
 function begin() {
-  ballMesh.position.set(0, 0, 0)
   flash.hidden = true
   pan = 0
   closeUp = 1
@@ -1073,7 +1066,7 @@ function frame(now) {
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   const preview = soloStreak === undefined && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
-  trackBall(now, dt, phase, tossAge, smash, preview, chance)
+  trackBall(now, dt, phase, tossAge, smash, chance)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -1231,24 +1224,16 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
   const bodyRoll = Math.abs(tumble) < Math.abs(rig.lean) ? rig.lean : tumble
   body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach, bodyRoll)
 }
-function updateBallMarkers(floating, chance, smash, now, dt) {
-  ballMesh.material.color.setHex(smash ? 0xffab36 : floating ? 0xf3f8ff : ballColor)
-  ballMesh.material.emissive.setHex(smash ? 0xff4506 : floating ? 0x646e7c : ballGlow)
-
-  // 高く浮くほど大きく揺らし、台に近づくと軌道に戻す。
-  const height = Math.max(0, ball.position.y - 1.02 - radius)
-  const drift = floating ? radius * T.MathUtils.smoothstep(height, 0, 0.8) : 0
-  // 横に流れる速さに緩急をつけ、打てる距離では振れ幅を小さくする。
-  const sway = Math.sin(now / 130 + 0.7 * Math.sin(now / 300))
-  const offset = ballMesh.position
-  offset.x = T.MathUtils.damp(offset.x, drift * (chance ? 0.74 : 1.2) * sway, 28, dt)
-  offset.y = T.MathUtils.damp(offset.y, drift * 0.28 * Math.sin(now / 155), 28, dt)
+function updateBallMarkers(chance, smash) {
+  ball.material.color.setHex(smash ? 0xffab36 : ballColor)
+  ball.material.emissive.setHex(smash ? 0xff4506 : ballGlow)
   cue.scale.setScalar(chance ? 1.25 : 1)
-  cue.position.addVectors(ball.position, offset)
-  shadow.visible = Math.abs(cue.position.x) <= 1.6 && Math.abs(cue.position.z) <= 2.5
+  cue.position.copy(ball.position)
+  shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
+  const height = Math.max(0, ball.position.y - 1.02 - radius)
   shadow.material.opacity = 0.52 / (1 + 1.7 * height)
   shadow.scale.x = shadow.scale.z = 0.11 + height * 0.038
-  shadow.position.x = cue.position.x
+  shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }
 function drawDuel(now, dt) {
@@ -1259,7 +1244,7 @@ function drawDuel(now, dt) {
   const smash = phase === 'flight' && path.isSmash
   const chance = duel.smashCue(now)
   const preview = !pending && duel.smashPreview(now)
-  trackBall(now, dt, phase, age, smash, preview, chance)
+  trackBall(now, dt, phase, age, smash, chance)
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
     const receiving = !mine && phase === 'flight'

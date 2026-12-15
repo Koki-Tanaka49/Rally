@@ -299,6 +299,11 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
     0.34, Math.max(0.14, (2.4 - depth) / reboundSpeed),
     reboundY * 1.8 / gravity, Math.max(sideTime, (1.36 - depth) / reboundSpeed),
   )
+  const receiveAt = land + Math.max(0.05, (2.4 - depth) / reboundSpeed)
+  const second = land + 2 * reboundY / gravity
+  const peak = land + reboundY / gravity
+  const peakY = tableY + reboundY ** 2 / (2 * gravity)
+  const smashAt = result === 'イン' && peakY >= netY + 0.65 ? peak : undefined
   function at(t) {
     const after = t - impact
     if (after >= 0 && netHit) {
@@ -309,9 +314,14 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
       }
     }
     const bounced = after >= 0 && onTable
-    const h = bounced
+    let h = bounced
       ? tableY + reboundY * after - gravity * after * after / 2
       : height(t)
+    // 浮き球は頂点付近の落差を抑え、着台時の高さと速度は保つ。
+    if (smashAt !== undefined && bounced && t < second) {
+      const u = (t - peak) / (peak - land)
+      h += (peakY - h) * 0.8 * Math.max(0, 1 - u * u) ** 3
+    }
     const forward = bounced ? -depth - reboundSpeed * after : z - forwardSpeed * t
     const lateral = bounced ? landingX + reboundX * after : horizontal(t)
     const above = Math.abs(forward) <= 2.5 && Math.abs(lateral) <= tableHalfWidth
@@ -321,9 +331,5 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
       z: onTable && depth <= 0 ? Math.max(radius, forward) : forward,
     }
   }
-  const receiveAt = land + Math.max(0.05, (2.4 - depth) / reboundSpeed)
-  const second = land + 2 * reboundY / gravity
-  const peak = land + reboundY / gravity
-  const smashAt = result === 'イン' && at(peak).y >= netY + 0.65 ? peak : undefined
   return { result, impact, catchAt, at, spin, receiveAt, second, vx: reboundX, smashAt, isSmash: stroke === 'smash' }
 }
