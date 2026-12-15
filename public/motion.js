@@ -3,7 +3,7 @@ import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
 const fullPower = 16
 const pullWindow = 120
 const quiet = 2
-const screenUp = 0.7
+const screenUp = 0.42 // 画面が水平から約65度まで傾いても上向きとする。
 const twistDeadzone = 0.07
 const gravity = 9.81
 const hasAxes = v => v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)

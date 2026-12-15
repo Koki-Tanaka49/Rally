@@ -21,7 +21,7 @@ function ready() {
 }
 
 test('赤い画面を上にした軽い上振りで、傾きや重力の符号にかかわらず一度だけトスできる', () => {
-  for (const polarity of [-1, 1]) for (const beta of [0, 5, 25, 40, -30]) {
+  for (const polarity of [-1, 1]) for (const beta of [0, 5, 25, 40, -30, 65, -65]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -35,6 +35,20 @@ test('赤い画面を上にした軽い上振りで、傾きや重力の符号�
       t += 16
     }
     assert.equal(tosses, 2)
+  }
+})
+
+test('横に65度傾けてもトスでき、66度では反応しない', () => {
+  for (const gamma of [-66, -65, 65, 66]) {
+    let tosses = 0
+    const d = detector(() => tosses++)
+    d.orient(upright(0))
+    for (let i = 0; i < 30; i++) d.sample(idle, i)
+    d.orient({ alpha: 0, beta: 0, gamma })
+    const angle = gamma * Math.PI / 180
+    const up = { x: -4 * Math.sin(angle), y: 0, z: 4 * Math.cos(angle) }
+    for (const t of [100, 116]) d.sample(up, t)
+    assert.equal(tosses, Math.abs(gamma) === 65 ? 1 : 0)
   }
 })
 
@@ -57,7 +71,7 @@ test('傾けるだけ、単発の揺れ、横振り、下振り、裏が上、�
 })
 
 test('傾けてトスし、手を止めずに縦へ戻してから表でも裏でも横振りできる', () => {
-  for (const alpha of [0, 180]) {
+  for (const start of [25, 60]) for (const alpha of [0, 180]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -68,8 +82,8 @@ test('傾けてトスし、手を止めずに縦へ戻してから表でも裏�
       const angle = beta * Math.PI / 180
       d.sample({ x: 0, y: strength * Math.sin(angle), z: strength * Math.cos(angle) }, t += 16)
     }
-    for (const v of [5, 9, 6]) lift(25, v)
-    for (let i = 1; i <= 44; i++) lift(25 + 65 * i / 44, 2.75)
+    for (const v of [5, 9, 6]) lift(start, v)
+    for (let i = 1; i <= 44; i++) lift(start + (90 - start) * i / 44, 2.75)
     const hits = [8, 12, 7, 0].map(x => d.sample({ ...idle, x }, t += 16)).filter(Boolean)
     assert.equal(tosses, 1)
     assert.equal(hits.length, 1)
@@ -78,7 +92,7 @@ test('傾けてトスし、手を止めずに縦へ戻してから表でも裏�
   }
 })
 
-test('トスを止めるときの横揺れが、本振りを消費しない', () => {
+for (const start of [25, 60]) test(`上振りを${start}度で止めるときの横揺れが、本振りを消費しない`, () => {
   const d = ready()
   const hits = []
   let time = 100
@@ -88,8 +102,8 @@ test('トスを止めるときの横揺れが、本振りを消費しない', ()
     const hit = d.sample({ x, y: up * Math.sin(angle), z: up * Math.cos(angle) }, time += 16)
     if (hit) hits.push(hit)
   }
-  for (const up of [5, 10, 8]) move(25, 0, up)
-  for (let i = 0; i < 14; i++) move(25 + 65 * Math.min(1, i / 12), i === 10 || i === 11 ? 5 : 0, -2.5)
+  for (const up of [5, 10, 8]) move(start, 0, up)
+  for (let i = 0; i < 14; i++) move(start + (90 - start) * Math.min(1, i / 12), i === 10 || i === 11 ? 5 : 0, -2.5)
   for (let i = 0; i < 32; i++) move(90, 0, 2.75)
   for (const x of [8, 12, 7, 0]) move(90, x, 0)
   assert.equal(hits.length, 2)
