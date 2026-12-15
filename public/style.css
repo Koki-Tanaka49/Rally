@@ -322,6 +322,33 @@ canvas {
 }
 #tuning [aria-pressed="true"] { background: #c81026; color: white }
 #tuning #try-smash { margin-top: 10px; background: transparent; border: 1px solid #b8afb0 }
+#haptic-test {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid #ded8d5;
+  font-weight: 700;
+}
+#haptic-test input { font-size: 17px }
+#haptic-test button, #haptic-test p { grid-column: 1 / -1 }
+#tuning #haptic-status { margin: 0; font-weight: 400 }
+#haptic-test .use-haptic {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+#hit-indicator:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  font-weight: 700;
+}
 #tuning #finish-tuning { background: #121f33; color: white }
 .grip {
   height: 100%;

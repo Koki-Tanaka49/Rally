@@ -15,6 +15,9 @@
         リスタート
       </button>
       <button id="try-sound" hidden>打感を試す</button>
+      <label id="hit-indicator" hidden aria-hidden="true">
+        打球テスト <input id="hit-switch" type="checkbox" switch tabindex="-1" />
+      </label>
     </div>
     <dialog id="tuning" aria-labelledby="tuning-title">
       <h2 id="tuning-title">打感を試す</h2>
@@ -28,7 +31,14 @@
         <button value="315" aria-pressed="false">315 Hz</button>
       </div>
       <button id="try-smash">スマッシュを試す</button>
-      <p role="status">再読み込みすると標準に戻ります。</p>
+      <p id="sound-status" role="status">再読み込みすると標準に戻ります。</p>
+      <section id="haptic-test" aria-label="Safariの振動テスト">
+        <label for="test-switch">① スイッチを直接タップ</label>
+        <input type="checkbox" switch id="test-switch" />
+        <button id="try-haptic">② 6秒後に自動で切り替える</button>
+        <p id="haptic-status" role="status">手動と自動で振動を比べます。音は出ません。</p>
+        <label class="use-haptic"><input type="checkbox" id="use-haptic" autocomplete="off" /> 打球時にも試す</label>
+      </section>
       <button id="finish-tuning">この音で戻る</button>
     </dialog>
     <svg class="grip" viewBox="0 0 180 360" preserveAspectRatio="none" aria-hidden="true">

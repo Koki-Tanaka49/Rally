@@ -9,7 +9,7 @@ restart.onclick = () => {
 }
 const trySound = document.querySelector('#try-sound')
 const tuning = document.querySelector('#tuning')
-const status = tuning.querySelector('[role="status"]')
+const status = tuning.querySelector('#sound-status')
 const hint = status.textContent
 let selected = tuning.querySelector('[aria-pressed="true"]')
 trySound.onclick = () => tuning.showModal()
@@ -38,6 +38,33 @@ for (const sample of samples) {
     }
   }
 }
+// Safariの実験用。スイッチの状態から実際の振動の有無は判定できない。
+const useHaptic = document.querySelector('#use-haptic')
+const hitIndicator = document.querySelector('#hit-indicator')
+const testSwitch = document.querySelector('#test-switch')
+const tryHaptic = document.querySelector('#try-haptic')
+const hapticStatus = document.querySelector('#haptic-status')
+const hapticHint = hapticStatus.textContent
+let hapticTimer
+function resetHapticTest() {
+  clearTimeout(hapticTimer)
+  tryHaptic.disabled = false
+  hapticStatus.textContent = hapticHint
+}
+tuning.addEventListener('close', resetHapticTest)
+tryHaptic.onclick = () => {
+  tryHaptic.disabled = true
+  hapticStatus.textContent = '画面から指を離して6秒お待ちください。'
+  hapticTimer = setTimeout(() => {
+    resetHapticTest()
+    if (!tuning.open || document.hidden) return
+    const before = testSwitch.checked
+    testSwitch.labels[0].click()
+    hapticStatus.textContent = testSwitch.checked !== before
+      ? '自動で切り替わりました。振動を感じましたか？'
+      : '自動で切り替わりませんでした。'
+  }, 6000)
+}
 const key = location.hash.slice(1)
 let socket, detect, timer, stance, sentAt, screenLock
 async function keepScreenOn(session) {
@@ -52,6 +79,7 @@ async function keepScreenOn(session) {
 }
 function stop(message) {
   restart.hidden = true
+  hitIndicator.hidden = true
   trySound.hidden = !socket?.open
   clearTimeout(timer)
   detect = undefined
@@ -63,14 +91,17 @@ function stop(message) {
   button.disabled = false
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden || !detect) return
+  if (!document.hidden) return
+  resetHapticTest()
+  if (!detect) return
   if (socket.open) socket.send(JSON.stringify({ ready: false }))
   stop('構え直す')
 })
 function onHit({ power, smash }) {
   if (restart.hidden || document.hidden) return
   hitBall(power, smash, Number(selected.value))
-  navigator.vibrate?.(15)
+  if (useHaptic.checked) hitIndicator.click()
+  else navigator.vibrate?.(15)
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
       { boxShadow: 'inset 0 0 42px 8px #ffedb5' },
@@ -151,6 +182,7 @@ function sample(e) {
     button.disabled = false
     socket.send(JSON.stringify(result))
     restart.hidden = false
+    hitIndicator.hidden = !useHaptic.checked
     keepScreenOn(detect)
   }
   if (result?.face) socket.send(JSON.stringify(result))
