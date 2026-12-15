@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { radius, edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -792,4 +792,33 @@ test('CPUは届く大きな横移動で確率によらず高く返し、協力�
       }
     }
   }
+})
+
+test('CPUは余裕を持って打てる高い浮き球を、ロブの抽選より優先してスマッシュする', () => {
+  for (const level of Object.values(cpuLevels)) for (const direction of [-1, 1]) {
+    const path = flight(center, 0, { ...shot, direction }, 0, 'lob')
+    const receive = cpuReceive(level, 0, path)
+    for (const random of [0, 1]) {
+      const smash = cpuReturn(level, receive, path, false, random)
+      assert.equal(smash.isSmash, true)
+      assert.equal(smash.result, 'イン')
+      assert.ok(smash.receiveAt < 0.5)
+      assert.deepEqual(smash.at(0), { ...receive.contact, z: -receive.contact.z })
+      assert.equal(cpuReturn(level, receive, path, true, random), undefined)
+    }
+    for (const conditions of [{ reachable: false }, { stretched: true }, { rollDirection: 1 },
+      { contact: { ...receive.contact, y: 1.6 } }]) {
+      assert.ok(!cpuReturn(level, { ...receive, ...conditions }, path, false, 0)?.isSmash)
+    }
+    const drive = flight(center, 0, shot)
+    assert.ok(!cpuReturn(level, cpuReceive(level, 0, drive), drive, false, 0)?.isSmash)
+  }
+})
+
+test('通常のCPU球は各難易度で手元を狙える。深いサーブと短い球ではバウンド間に収める', () => {
+  for (const { duration } of Object.values(cpuLevels)) {
+    assert.ok(perfectReturn({ ...shot, face: 'back', brush: 0 }, duration * 1000, 0, duration * bounceAt, duration))
+  }
+  assert.equal(perfectTimeMs(0.8, 0.81, 1.1), 850)
+  assert.equal(perfectTimeMs(0.8, 1.3, 1.1), 1050)
 })

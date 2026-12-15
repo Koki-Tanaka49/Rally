@@ -5,6 +5,7 @@ const gravity = 17
 export const radius = 0.093
 const tableY = 1.02 + radius
 const netY = 1.397 + radius
+const smashHeight = netY + 0.65
 export const paddleRadius = 0.328
 export const returnLeadMs = 350
 export const smashLeadMs = 80
@@ -32,9 +33,10 @@ export function smashInput(pending, bounce) {
 }
 
 // 白い輪が球に合う時刻。深いサーブでも着台前には重ねない。
-export const perfectWindowMs = 15
+export const perfectWindowMs = 50
 export function perfectTimeMs(bounce, hand, second = Infinity) {
-  return Math.max(bounce * 1000 + 2 * perfectWindowMs, (bounce + Math.min(hand, second)) * 500)
+  // 手元を中心に、受付が着台から2バウンドまでに収まるようにする。
+  return Math.min(second * 1000 - perfectWindowMs, Math.max(bounce * 1000 + perfectWindowMs, hand * 1000))
 }
 
 export function perfectReturn(shot, inputAt, since, bounce, hand, second) {
@@ -94,6 +96,17 @@ export function cpuReceive(level, startX, path) {
     x: startX + Math.max(-reach, Math.min(reach, dx)),
     contact,
   }
+}
+
+export function cpuReturn(level, receive, path, challenge, random) {
+  const { contact, reachable, stretched, rollDirection } = receive
+  if (!challenge && reachable && !stretched && !rollDirection &&
+      smashWindow(path, path.catchAt) && contact.y >= smashHeight) {
+    return flight({ ...contact, z: -contact.z }, path.vx, {
+      power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
+    }, 0, 'smash')
+  }
+  return cpuLob(level, receive, path.first !== undefined, challenge, random)
 }
 
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
@@ -315,7 +328,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   const second = land + 2 * reboundY / gravity
   const peak = land + reboundY / gravity
   const peakY = tableY + reboundY ** 2 / (2 * gravity)
-  const smashAt = result === 'イン' && peakY >= netY + 0.65 ? peak : undefined
+  const smashAt = result === 'イン' && peakY >= smashHeight ? peak : undefined
   function at(t) {
     const after = t - impact
     if (after >= 0 && netHit) {

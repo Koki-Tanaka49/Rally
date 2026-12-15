@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete, rollAngle } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, scoopThreshold, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -279,11 +279,14 @@ ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const cueInner = 1.42
 const normalRing = new T.RingGeometry(radius * cueInner, radius * 1.62, 48)
-const perfectRing = new T.RingGeometry(radius * cueInner, radius * 1.72, 48)
+const perfectRing = new T.RingGeometry(radius * cueInner, radius * 1.88, 48)
 const cue = new T.Mesh(
   normalRing,
   new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
 )
+const pulse = new T.Mesh(normalRing, cue.material.clone())
+pulse.material.color.setHex(0x82edff)
+cue.add(pulse)
 court.add(ball, shadow, cue)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
@@ -298,6 +301,10 @@ function returnCue(elapsed, bounce, hand, incoming, challenge) {
   if (distanceMs <= perfectWindowMs) {
     cue.geometry = perfectRing
     cue.material.opacity = 1
+    const progress = (elapsed - target + perfectWindowMs) / (2 * perfectWindowMs)
+    pulse.visible = true
+    pulse.scale.setScalar((1.3 + 0.8 * progress) / cue.scale.x)
+    pulse.material.opacity = 0.85 * (1 - progress)
   }
   return elapsed <= Math.max(hand * 1000, target + perfectWindowMs)
 }
@@ -492,7 +499,8 @@ function feed(now, origin, trajectory) {
   phase = 'in'
   earlyReturn = undefined
   bounced = firstBounce = false
-  rubberHit(0.98, 0.78)
+  if (trajectory?.isSmash) hitBall(1, true)
+  else rubberHit(0.98, 0.78)
   receiverX = path?.at(0).x ?? 0
   path = undefined
   cpuPath = trajectory
@@ -784,7 +792,7 @@ function outgoing(now, seconds) {
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
-    feed(now, contact, cpuLob(cpuLevel, receive, firstBounce, soloStreak !== undefined, Math.random()))
+    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloStreak !== undefined, Math.random()))
   }
 }
 function positionIncoming(elapsed) {
@@ -1077,7 +1085,7 @@ function frame(now) {
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   drawHuman(home, now, dt, { returning: !!path, targetX, approach, tracking: phase === 'in' && bounced,
     pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
-  const smash = (phase === 'out' || phase === 'bounce') && path?.isSmash
+  const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
   const preview = soloStreak === undefined && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
@@ -1242,6 +1250,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
 function updateBallMarkers(chance, smash) {
   ball.material.color.setHex(smash ? 0xffab36 : ballColor)
   ball.material.emissive.setHex(smash ? 0xff4506 : ballGlow)
+  pulse.visible = false
   cue.geometry = normalRing
   cue.material.opacity = 0.9
   cue.scale.setScalar(chance ? 1.25 : 1)

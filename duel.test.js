@@ -557,15 +557,15 @@ test('足と腕が届かないスマッシュも端から端でなければ横�
   assert.ok(game.path.smashAt)
 })
 
-test('普通の返球は輪が合う前後15msだけスマッシュ。早い予約は打点まで待っても対象外', () => {
-  for (const shot of [front, back]) for (const delta of [-16, -15, 0, 15, 16]) {
+test('普通の返球は輪が合う前後50msだけスマッシュ。早い予約は打点まで待っても対象外', () => {
+  for (const shot of [front, back]) for (const delta of [-51, -50, 0, 50, 51]) {
     const game = new Duel()
     start(game)
-    const { impact, receiveAt } = game.path
-    const target = game.since + (impact + receiveAt) * 500
+    const { receiveAt } = game.path
+    const target = game.since + receiveAt * 1000
     game.swing(1, shot, target + delta)
     assert.equal(game.source, 1)
-    assert.equal(game.path.isSmash, Math.abs(delta) <= 15, String(delta))
+    assert.equal(game.path.isSmash, Math.abs(delta) <= 50, String(delta))
     assert.equal(game.path.result, 'イン')
   }
   const game = new Duel()
@@ -573,7 +573,7 @@ test('普通の返球は輪が合う前後15msだけスマッシュ。早い予�
   const { impact, receiveAt } = game.path
   game.swing(1, back, game.since + impact * 1000 - 40)
   assert.ok(game.pending)
-  game.advance(game.since + (impact + receiveAt) * 500)
+  game.advance(game.since + receiveAt * 1000)
   assert.equal(game.source, 1)
   assert.equal(game.path.isSmash, false)
 })
@@ -583,8 +583,8 @@ test('輪が合っても協力、弱打、カット、すくい、逆振りで�
     const game = new Duel()
     game.challenge = change === null
     start(game)
-    const { impact, receiveAt } = game.path
-    game.swing(1, { ...back, ...change }, game.since + (impact + receiveAt) * 500)
+    const { receiveAt } = game.path
+    game.swing(1, { ...back, ...change }, game.since + receiveAt * 1000)
     if (game.pending) game.advance(game.pending.contact)
     assert.equal(game.source, 1)
     assert.equal(game.path.isSmash, false)
