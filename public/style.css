@@ -287,6 +287,42 @@ canvas {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+#try-sound {
+  color: white;
+  background: #80051a55;
+  border: 1px solid #ffffff90;
+  box-shadow: none;
+}
+#tuning {
+  width: min(360px, 92vw);
+  padding: 24px 20px;
+  border: 0;
+  border-radius: 24px;
+  color: #121f33;
+  background: #fffaf6;
+}
+#tuning::backdrop { background: #21021199 }
+#tuning h2 { margin: 0; font-size: 22px }
+#tuning p { line-height: 1.6; font-size: 14px; color: #495366 }
+.tones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#tuning button {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 4px;
+  font-size: 15px;
+  letter-spacing: 0;
+  border-radius: 14px;
+  box-shadow: none;
+  background: #f0e9e5;
+  color: inherit;
+}
+#tuning [aria-pressed="true"] { background: #c81026; color: white }
+#tuning #try-smash { margin-top: 10px; background: transparent; border: 1px solid #b8afb0 }
+#tuning #finish-tuning { background: #121f33; color: white }
 .grip {
   height: 100%;
   width: min(44vw, 20dvh);

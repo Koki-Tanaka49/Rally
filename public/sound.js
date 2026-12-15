@@ -13,7 +13,7 @@ async function loadContacts() {
     throw new Error('打音のデータ長が正しくありません')
   contacts = buffer
 }
-loadContacts().catch(error => console.warn('効果音を読み込めません', error))
+export const contactsReady = loadContacts().catch(error => console.warn('効果音を読み込めません', error))
 
 function contactSound(first) {
   let next = 0
@@ -28,11 +28,18 @@ function contactSound(first) {
     source.connect(gain).connect(sound.destination)
     source.start(sound.currentTime + delay, (first + next) * clipLength, clipLength)
     next = (next + 1) % 3
+    return source
   }
 }
 export const rubberHit = contactSound(0)
 export const tableHit = contactSound(3)
-export function hitBall(power, smash, handheld = false) {
+// 試聴は毎回同じ打音を使い、重ねる音だけを比べる。
+export function previewHit(frequency, smash) {
+  return hitBall(0.8, smash, frequency, contactSound(0))
+}
+
+// 周波数が未指定ならMac、0ならスマホの標準音。
+export function hitBall(power, smash, frequency, play = rubberHit) {
   if (!contacts || sound.state !== 'running') return
   const now = sound.currentTime
   function accent(from, to, volume, duration) {
@@ -46,18 +53,33 @@ export function hitBall(power, smash, handheld = false) {
     tone.start(now)
     tone.stop(now + duration)
   }
+  if (frequency) {
+    // 指定した周波数を短く保ち、両端の音量を滑らかに変える。
+    const tone = sound.createOscillator()
+    const gain = sound.createGain()
+    const peak = smash ? 0.36 : 0.12 + power * 0.14
+    const release = now + (smash ? 0.035 : 0.022)
+    tone.frequency.value = frequency
+    gain.gain.setValueAtTime(0, now)
+    gain.gain.linearRampToValueAtTime(peak, now + 0.004)
+    gain.gain.setValueAtTime(peak, release)
+    gain.gain.linearRampToValueAtTime(0, release + 0.05)
+    tone.connect(gain).connect(sound.destination)
+    tone.start(now)
+    tone.stop(release + 0.05)
+  }
   if (!smash) {
-    rubberHit(0.97 + power * 0.09, 0.64 + power * 0.36)
-    if (handheld) accent(420, 185, 0.08 + power * 0.12, 0.085)
-    return
+    if (frequency === 0) accent(420, 185, 0.08 + power * 0.12, 0.085)
+    return play(0.97 + power * 0.09, 0.64 + power * 0.36)
   }
   // 鋭い打音の直後に少し低い音を重ね、短い余韻を残す。
-  rubberHit(1.32, 0.88)
-  rubberHit(0.72, 0.54, 0.012)
-  accent(270, 110, 0.15, 0.12)
+  play(1.32, 0.88)
+  const tail = play(0.72, 0.54, 0.012)
+  if (!frequency) accent(270, 110, 0.15, 0.12)
   accent(1840, 1440, 0.085, 0.2)
+  return tail
 }
 export function enableSound() {
   if (sound.state === 'suspended' || sound.state === 'interrupted')
-    sound.resume().catch(error => console.warn('効果音を開始できません', error))
+    return sound.resume().catch(error => console.warn('効果音を開始できません', error))
 }

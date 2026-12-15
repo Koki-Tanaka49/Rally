@@ -1,4 +1,4 @@
-import { enableSound, hitBall } from './sound.js'
+import { contactsReady, enableSound, hitBall, previewHit } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
@@ -6,6 +6,37 @@ const restart = document.querySelector('#restart-match')
 restart.onclick = () => {
   if (!restart.hidden && socket.open)
     socket.send(JSON.stringify({ restart: true }))
+}
+const trySound = document.querySelector('#try-sound')
+const tuning = document.querySelector('#tuning')
+const status = tuning.querySelector('[role="status"]')
+const hint = status.textContent
+let selected = tuning.querySelector('[aria-pressed="true"]')
+trySound.onclick = () => tuning.showModal()
+document.querySelector('#finish-tuning').onclick = () => tuning.close()
+const samples = tuning.querySelectorAll('.tones button, #try-smash')
+for (const sample of samples) {
+  sample.onclick = async () => {
+    for (const item of samples) item.disabled = true
+    try {
+      await Promise.all([enableSound(), contactsReady])
+      if (!tuning.open || document.hidden) return
+      const smash = sample.id === 'try-smash'
+      const choice = smash ? selected : sample
+      const source = previewHit(Number(choice.value), smash)
+      if (!source) {
+        status.textContent = '試聴できません。接続と音声の設定を確認してください。'
+        return
+      }
+      status.textContent = hint
+      selected.setAttribute('aria-pressed', 'false')
+      selected = choice
+      selected.setAttribute('aria-pressed', 'true')
+      await new Promise(resolve => { source.onended = resolve })
+    } finally {
+      for (const item of samples) item.disabled = false
+    }
+  }
 }
 const key = location.hash.slice(1)
 let socket, detect, timer, stance, sentAt, screenLock
@@ -21,6 +52,7 @@ async function keepScreenOn(session) {
 }
 function stop(message) {
   restart.hidden = true
+  trySound.hidden = !socket?.open
   clearTimeout(timer)
   detect = undefined
   screenLock?.release()
@@ -37,7 +69,7 @@ document.addEventListener('visibilitychange', () => {
 })
 function onHit({ power, smash }) {
   if (restart.hidden || document.hidden) return
-  hitBall(power, smash, true)
+  hitBall(power, smash, Number(selected.value))
   navigator.vibrate?.(15)
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
@@ -67,6 +99,7 @@ async function start() {
   if (!window.DeviceMotionEvent || !window.DeviceOrientationEvent)
     return stop('センサー非対応です')
   const session = detector(() => current.send(JSON.stringify({ toss: true })))
+  trySound.hidden = true
   detect = session
   try {
     const permissions = Promise.all(
