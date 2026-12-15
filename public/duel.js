@@ -56,6 +56,10 @@ export class Duel {
     return this.receiverX + Math.max(-step, Math.min(step, target - this.receiverX))
   }
 
+  rollDirection(x) {
+    return edgeRoll(this.receiverX, x, this.challenge ? undefined : 8 / 9)
+  }
+
   smashPreview(now) {
     if (this.challenge || this.phase !== 'flight' ||
         !smashPreview(this.path, (now - this.since) / 1000, duelMargin)) return false
@@ -155,7 +159,7 @@ export class Duel {
         (lifting && pos.y < 1.35)
       )
       if (beyond > 0 || (shot.brush > -scoopThreshold && (!smash || rescue || floats)))
-        rollDirection = edgeRoll(this.receiverX, pos.x)
+        rollDirection = this.rollDirection(pos.x)
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, this.pending?.start ?? now, this.since, impact, receiveAt, this.path.second)
       const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined

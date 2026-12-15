@@ -41,6 +41,12 @@ for (const sample of samples) {
 const hitIndicator = document.querySelector('#hit-indicator')
 const hitSwitch = document.querySelector('#hit-switch')
 const useSwitch = typeof navigator.vibrate !== 'function' && hitSwitch.switch
+const hitCounts = document.querySelector('#hit-counts')
+let received, sounds, switchFailures
+function showHitCounts() {
+  hitCounts.textContent = `打球受信 ${received}・発音処理 ${sounds}` +
+    (switchFailures ? `・切替失敗 ${switchFailures}` : '')
+}
 const key = location.hash.slice(1)
 let socket, detect, timer, stance, sentAt, screenLock
 async function keepScreenOn(session) {
@@ -77,8 +83,14 @@ function onHit({ power, smash }) {
     // 毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
     hitSwitch.checked = false
     hitIndicator.click()
+    if (!hitSwitch.checked) switchFailures++
   } else if (navigator.vibrate?.(15) === false) console.warn('打球時の振動が拒否されました')
-  hitBall(power, smash, Number(selected.value))
+  const source = hitBall(power, smash, Number(selected.value))
+  if (useSwitch) {
+    received++
+    if (source) sounds++
+    showHitCounts()
+  }
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
       { boxShadow: 'inset 0 0 42px 8px #ffedb5' },
@@ -159,7 +171,11 @@ function sample(e) {
     button.disabled = false
     socket.send(JSON.stringify(result))
     restart.hidden = false
-    hitIndicator.hidden = !useSwitch
+    if (useSwitch) {
+      received = sounds = switchFailures = 0
+      showHitCounts()
+      hitIndicator.hidden = false
+    }
     keepScreenOn(detect)
   }
   if (result?.face) socket.send(JSON.stringify(result))

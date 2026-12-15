@@ -470,9 +470,18 @@ test('サーブも表裏と逆向きの横振りを受け付ける', () => {
   assert.ok(game.path.at(game.path.impact).x < 0)
 })
 
-test('台幅の8.5/9以上で左右に横転し、腕の先から1.5を超えると一度だけ空振りして失点する', () => {
+test('ラリーチャレンジは台幅の8.5/9から横転する', () => {
+  const game = new Duel()
+  game.challenge = true
+  game.receiverX = 1.37
+  assert.equal(game.rollDirection(-1.48), 0)
+  game.receiverX = 1.55
+  assert.equal(game.rollDirection(-1.48), -1)
+})
+
+test('対人戦は台幅の8/9以上で左右に横転し、腕の先から1.5を超えると一度だけ空振りして失点する', () => {
   for (const sign of [-1, 1]) for (const [startX, expected] of [
-    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'reach'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.26, 'roll'], [3.28, 'miss'],
+    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.26, 'roll'], [3.28, 'miss'],
   ]) {
     const hits = [], misses = []
     const game = new Duel({

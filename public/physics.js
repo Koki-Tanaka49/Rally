@@ -13,9 +13,9 @@ export const smashLeadMs = 80
 // 台の左端を1、右端を10とし、台外の打点は最寄りの端として扱う。
 const tableHalfWidth = 1.6
 const onTableX = x => Math.max(-tableHalfWidth, Math.min(tableHalfWidth, x))
-export function edgeRoll(from, to) {
+export function edgeRoll(from, to, threshold = 8.5 / 9) {
   const dx = onTableX(to) - onTableX(from)
-  return Math.abs(dx) >= 2 * tableHalfWidth * (8.5 / 9) ? Math.sign(dx) : 0
+  return Math.abs(dx) >= 2 * tableHalfWidth * threshold ? Math.sign(dx) : 0
 }
 
 const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1)
