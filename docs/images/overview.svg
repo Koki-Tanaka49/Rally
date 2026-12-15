@@ -1,21 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 192" role="img" font-family="sans-serif" text-anchor="middle" font-size="20" fill="#172D46">
-  <title>スマホとPCの間で操作と打球通知を直接送受信</title>
-  <rect width="800" height="192" rx="16" fill="#F6F8FB"/>
-  <g fill="#007463">
-    <rect x="108" y="27" width="38" height="60" rx="7" fill="none" stroke="#007463" stroke-width="4"/>
-    <rect x="120" y="77" width="14" height="3" rx="1.5"/>
-    <text x="127" y="124" font-size="24" font-weight="bold">スマホ</text>
-    <text x="400" y="47">姿勢・スイング</text>
-    <path d="M242 62H544V57L558 64L544 71V66H242Z"/>
-  </g>
-  <g fill="#195DC2">
-    <rect x="632" y="33" width="82" height="47" rx="5" fill="none" stroke="#195DC2" stroke-width="4"/>
-    <path d="M625 86H721" stroke="#195DC2" stroke-width="5" stroke-linecap="round"/>
-    <text x="673" y="124" font-size="24" font-weight="bold">PC</text>
-    <path d="M558 130H256V125L242 132L256 139V134H558Z"/>
-    <text x="400" y="166">打球通知</text>
-  </g>
-  <text x="127" y="157">動きを検出</text>
-  <text x="400" y="106" font-weight="bold">WebRTC</text>
-  <text x="673" y="157">試合を進行</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 474" width="960" height="474" role="img" font-family="Hiragino Sans, Yu Gothic, Noto Sans CJK JP, sans-serif"><title>スマホで操作し、PCで試合を進める</title>
+<marker id="m465F77" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#515966"/></marker>
+<marker id="m007463" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#285BB1"/></marker>
+<marker id="m195DC2" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#285BB1"/></marker>
+<marker id="mA34D05" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#373E48"/></marker>
+<rect x="0" y="0" width="960" height="474" rx="20" fill="#FAFAFB" stroke="none" stroke-width="2"/>
+<rect x="28" y="23" width="56" height="38" rx="10" fill="#20242B" stroke="none" stroke-width="2"/>
+<text x="56" y="50" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">01</text>
+<text x="101" y="51" text-anchor="start" font-size="27" font-weight="700" fill="#20242B">スマホで操作し、PCで試合を進める</text>
+<rect x="28" y="89" width="280" height="352" rx="18" fill="#FFFFFF" stroke="#DDE0E5" stroke-width="2"/>
+<rect x="38" y="99" width="260" height="178" rx="14" fill="#EFF1F4" stroke="none" stroke-width="2"/>
+<rect x="147" y="115" width="42" height="70" rx="8" fill="#285BB1" stroke="none" stroke-width="2"/>
+<rect x="151" y="120" width="34" height="54" rx="4" fill="#FFFFFF" stroke="none" stroke-width="2"/>
+<rect x="163" y="177" width="10" height="3" rx="1" fill="#FFFFFF" stroke="none" stroke-width="2"/>
+<text x="168" y="222" text-anchor="middle" font-size="28" font-weight="700" fill="#285BB1">スマホ</text>
+<text x="168" y="253" text-anchor="middle" font-size="19" font-weight="500" fill="#515966">1人につき1台</text>
+<text x="168" y="320" text-anchor="middle" font-size="21" font-weight="500" fill="#20242B">向きと加速度を計測</text>
+<text x="168" y="363" text-anchor="middle" font-size="21" font-weight="500" fill="#20242B">スイングを検出</text>
+<text x="168" y="406" text-anchor="middle" font-size="21" font-weight="500" fill="#20242B">打球音・光・振動</text>
+<rect x="652" y="89" width="280" height="352" rx="18" fill="#FFFFFF" stroke="#DDE0E5" stroke-width="2"/>
+<rect x="662" y="99" width="260" height="178" rx="14" fill="#EFF1F4" stroke="none" stroke-width="2"/>
+<rect x="743" y="119" width="98" height="58" rx="6" fill="#285BB1" stroke="none" stroke-width="2"/>
+<rect x="748" y="124" width="88" height="48" rx="3" fill="#FFFFFF" stroke="none" stroke-width="2"/>
+<rect x="788" y="176" width="8" height="8" rx="0" fill="#285BB1" stroke="none" stroke-width="2"/>
+<rect x="769" y="182" width="46" height="4" rx="2" fill="#285BB1" stroke="none" stroke-width="2"/>
+<text x="792" y="222" text-anchor="middle" font-size="28" font-weight="700" fill="#285BB1">PC</text>
+<text x="792" y="253" text-anchor="middle" font-size="19" font-weight="500" fill="#515966">2人でも1台</text>
+<text x="792" y="320" text-anchor="middle" font-size="21" font-weight="500" fill="#20242B">打球の成否を判定</text>
+<text x="792" y="363" text-anchor="middle" font-size="21" font-weight="500" fill="#20242B">軌道と得点を計算</text>
+<text x="792" y="406" text-anchor="middle" font-size="21" font-weight="500" fill="#20242B">Three.jsで3D描画</text>
+<rect x="382" y="116" width="196" height="42" rx="21" fill="#20242B" stroke="none" stroke-width="2"/>
+<text x="480" y="145" text-anchor="middle" font-size="23" font-weight="700" fill="#FFFFFF">WebRTC</text>
+<text x="480" y="218" text-anchor="middle" font-size="21" font-weight="700" fill="#285BB1">姿勢・トス・スイング</text>
+<path d="M326 239 L634 239" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m007463)"/>
+<text x="480" y="317" text-anchor="middle" font-size="21" font-weight="700" fill="#285BB1">打った人に打球を通知</text>
+<path d="M634 337 L326 337" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
+<text x="480" y="399" text-anchor="middle" font-size="18" font-weight="500" fill="#515966">ブラウザ同士の直接通信</text>
 </svg>
