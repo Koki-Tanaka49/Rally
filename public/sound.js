@@ -13,7 +13,14 @@ async function loadContacts() {
     throw new Error('打音のデータ長が正しくありません')
   contacts = buffer
 }
-export const contactsReady = loadContacts().catch(error => console.warn('効果音を読み込めません', error))
+let contactsReady
+function prepareContacts() {
+  return contactsReady ??= loadContacts().catch(error => {
+    contactsReady = undefined
+    console.warn('効果音を読み込めません', error)
+  })
+}
+prepareContacts()
 
 function contactSound(first) {
   let next = 0
@@ -57,14 +64,14 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     // 打音のピークを避けて低音を立ち上げる。スマッシュは二つ目の打音も待つ。
     const tone = sound.createOscillator()
     const gain = sound.createGain()
-    const peak = smash ? 0.62 : 0.26 + power * 0.24
-    const release = now + (smash ? 0.065 : 0.045)
+    const peak = smash ? 0.42 : 0.26 + power * 0.24
+    const release = now + (smash ? 0.055 : 0.045)
     if (frequency === 0) {
-      tone.frequency.setValueAtTime(smash ? 270 : 420, now)
-      tone.frequency.setTargetAtTime(185, now, 0.018)
+      tone.frequency.setValueAtTime(smash ? 820 : 420, now)
+      tone.frequency.setTargetAtTime(smash ? 240 : 185, now, 0.018)
     } else tone.frequency.value = frequency
     gain.gain.setValueAtTime(0, now)
-    gain.gain.linearRampToValueAtTime(peak, now + (smash ? 0.022 : 0.010))
+    gain.gain.linearRampToValueAtTime(peak, now + (smash ? 0.016 : 0.010))
     gain.gain.setValueAtTime(peak, release)
     gain.gain.linearRampToValueAtTime(0, release + 0.05)
     tone.connect(gain).connect(sound.destination)
@@ -72,14 +79,28 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     tone.stop(release + 0.05)
   }
   if (!smash) return play(0.97 + power * 0.09, 0.64 + power * 0.36)
-  // 鋭い打音の直後に少し低い音を重ね、短い余韻を残す。
-  play(1.32, 0.88)
-  const tail = play(0.72, 0.54, 0.012)
-  if (frequency === undefined) accent(270, 110, 0.15, 0.12)
-  accent(1840, 1440, 0.085, 0.2)
+  // 短い打音に、上へ抜ける高音とその倍音を重ねる。
+  play(1.85, 0.96)
+  const tail = play(1.06, 0.56, 0.006)
+  if (frequency === undefined) accent(820, 240, 0.24, 0.14)
+  accent(1550, 3200, 0.17, 0.16)
+  accent(3100, 6400, 0.065, 0.09)
   return tail
 }
-export function enableSound() {
+function resumeSound() {
   if (sound.state === 'suspended' || sound.state === 'interrupted')
     return sound.resume().catch(error => console.warn('効果音を開始できません', error))
+}
+
+// 一度再生できた後の割り込みでは、スマホ操作だけでも復帰を試す。
+// 再開できない間に状態が変わっても、同じ割り込みで繰り返し要求しない。
+let wasRunning = sound.state === 'running'
+sound.addEventListener('statechange', () => {
+  const stopped = wasRunning && sound.state !== 'running'
+  wasRunning = sound.state === 'running'
+  if (stopped && !document.hidden) resumeSound()
+})
+
+export function enableSound() {
+  return Promise.all([resumeSound(), prepareContacts()])
 }

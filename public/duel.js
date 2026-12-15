@@ -1,7 +1,8 @@
-import { contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
+const armReach = shot => 1.08 + paddleRadius * cutReach(shot.brush)
 
 // 球は最後に打った人の座標で1個だけ進める。相手から見ると左右も奥行きも逆になる。
 export class Duel {
@@ -62,8 +63,17 @@ export class Duel {
     return Math.abs(x - this.stance(x, this.since + this.path.smashAt * 1000)) <= lobSlack
   }
 
-  // 金色の合図は表・裏どちらの横振りでも強打できる位置だけに出す。
+  // スマッシュの合図は表・裏どちらの横振りでも強打できる位置だけに出す。
   smashCue(now) {
+    if (this.phase !== 'flight' || this.challenge) return false
+    const bounce = this.since + this.path.impact * 1000
+    if (now < bounce) {
+      if (now < bounce - smashLeadMs || this.path.smashAt === undefined) return false
+      const contact = contactTime({ face: 'front', direction: -1 }, now, bounce, this.since + this.path.receiveAt * 1000)
+      const { x, z } = this.path.at((contact - this.since) / 1000)
+      return Math.abs(-x - this.stance(-x, contact)) <= lobSlack &&
+        withinReach({ face: 'front', brush: 0 }, -z, null, scoopLimit, cutLimit, duelMargin)
+    }
     if (!this.smashWindow(now)) return false
     const { x, z } = this.position(1 - this.source)
     const descending = (now - this.since) / 1000 >= this.path.smashAt && this.smashPreview(now)
@@ -112,24 +122,48 @@ export class Duel {
   canReach(slot, shot, now) {
     const minY = 0.7 + cutReach(shot.brush) * (cutFloor - 0.7)
     const x = this.position(slot).x
-    return Math.abs(x - this.stance(x, now)) <= 1.08 + paddleRadius * cutReach(shot.brush) && this.ball.y >= minY &&
+    return Math.abs(x - this.stance(x, now)) <= armReach(shot) && this.ball.y >= minY &&
       (withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin) ||
         (this.canSmashInput && strongDrive(shot) && this.smashCue(now)))
   }
 
   hit(slot, shot, now) {
     const pos = this.position(slot)
+    let rollDirection = 0
     if (this.phase === 'toss') {
       this.path = serve(pos.y, shot, { keepIn: true })
     } else {
       const { impact, receiveAt, vx } = this.path
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
-      const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > lobSlack
+      const dx = pos.x - this.stance(pos.x, now)
+      const gap = Math.abs(dx)
+      const beyond = gap - armReach(shot)
+      if (beyond > 1.5) {
+        this.pending = undefined
+        this.events.miss?.(slot, shot, now)
+        return this.point(this.source, now)
+      }
+      const stretched = gap > lobSlack && shot.brush > -scoopThreshold
+      const rescue = !this.canReach(slot, shot, now) || stretched
       const smash = this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
-      const rescue = !this.canReach(slot, shot, now) || (stretched && shot.brush > -scoopThreshold)
-      const stroke = rescue ? 'lob' : smash ? 'smash' : undefined
+      const lifting = shot.brush >= scoopThreshold || shot.lift > 0.45
+      const soft = shot.power < 0.25
+      // 低い球をすくう、浮いた球に当てるだけ、強打に押される場合は高く返る。
+      const pressured = this.path.smashAt !== undefined || this.path.isSmash
+      const floats = !this.challenge && (
+        (pressured && (soft || lifting)) ||
+        (lifting && pos.y < 1.35)
+      )
+      if (beyond > 0 || (shot.brush > -scoopThreshold && (!smash || rescue || floats)))
+        rollDirection = edgeRoll(this.receiverX, pos.x)
+      const perfect = !this.challenge && this.path.smashAt === undefined &&
+        perfectReturn(shot, this.pending?.start ?? now, this.since, impact, receiveAt, this.path.second)
+      const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
+      // 打点まで足が届かない分だけ減速する。カットは腕を伸ばして勢いを保てる。
+      const strain = rollDirection ? 1 : stroke === 'lob' ? Math.min(1, gap / armReach(shot))
+        : Math.min(1, gap / lobSlack) * (1 - cutReach(shot.brush))
       this.receiverX = this.path.at(0).x
-      this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke)
+      this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke, strain)
     }
     this.phase = 'flight'
     this.ball = pos
@@ -137,7 +171,7 @@ export class Duel {
     this.since = now
     this.firstBounce = this.bounced = false
     this.switched[slot] = this.pending = undefined
-    this.events.hit?.(slot, shot, pos, now)
+    this.events.hit?.(slot, shot, pos, now, rollDirection)
   }
 
   point(winner, now) {

@@ -3,11 +3,11 @@ import { connectScreen } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle } from './equipment.js'
 import { Duel } from './duel.js'
-import { athlete } from './athlete.js'
+import { athlete, rollAngle } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
+  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  cutFloor, cutLimit, scoopLimit, scoopThreshold, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -266,7 +266,7 @@ function human(slot) {
     readout: document.querySelectorAll('.readout')[slot],
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
-    hitAt: -Infinity, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
+    hitAt: -Infinity, lean: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
   }
 }
 const players = [human(0), human(1)]
@@ -277,21 +277,42 @@ const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
 ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
+const cueInner = 1.42
+const normalRing = new T.RingGeometry(radius * cueInner, radius * 1.62, 48)
+const perfectRing = new T.RingGeometry(radius * cueInner, radius * 1.88, 48)
 const cue = new T.Mesh(
-  new T.RingGeometry(radius * 1.42, radius * 1.62, 48),
+  normalRing,
   new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
 )
+const pulse = new T.Mesh(normalRing, cue.material.clone())
+pulse.material.color.setHex(0x82edff)
+cue.add(pulse)
 court.add(ball, shadow, cue)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function returnCue(elapsed, bounce, hand, challenge = soloStreak !== undefined) {
+function returnCue(elapsed, bounce, hand, incoming, challenge) {
   const lead = challenge ? 130 : 200
-  return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
+  if (elapsed < bounce * 1000 - lead) return false
+  if (challenge || incoming?.smashAt !== undefined) return elapsed <= hand * 1000
+  const target = perfectTimeMs(bounce, hand, incoming?.second)
+  // ぴったりの瞬間に輪の内側が球の外周に重なる。
+  const distanceMs = Math.abs(elapsed - target)
+  cue.scale.setScalar((1 + Math.min(1.2, distanceMs / 150)) / cueInner)
+  if (distanceMs <= perfectWindowMs) {
+    cue.geometry = perfectRing
+    cue.material.opacity = 1
+    const progress = (elapsed - target + perfectWindowMs) / (2 * perfectWindowMs)
+    pulse.visible = true
+    pulse.scale.setScalar((1.3 + 0.8 * progress) / cue.scale.x)
+    pulse.material.opacity = 0.85 * (1 - progress)
+  }
+  return elapsed <= Math.max(hand * 1000, target + perfectWindowMs)
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
   const count = 32, sides = 8
   const tint = new T.Color()
+  const ember = new T.Color(0xeb0902), flame = new T.Color(0xffb543)
   const samples = Array.from({ length: count }, () => ({ time: 0, point: new T.Vector3() }))
   const geometry = new T.BufferGeometry()
   const positions = new T.BufferAttribute(new Float32Array(count * sides * 3), 3)
@@ -330,13 +351,19 @@ function ballTrail() {
     for (let i = 0; i < length; i++) {
       const { point, time } = samples[i]
       const strength = 1 - (now - time) / lifetime
-      if (smash) tint.setHSL(now / 600 + 0.85 * (1 - strength), 1, 0.53)
       direction.subVectors(samples[Math.max(0, i - 1)].point, samples[Math.min(length - 1, i + 1)].point).normalize()
       across.set(0, direction.z, -direction.y).normalize()
       vertical.crossVectors(direction, across)
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
-        const width = (smash ? 0.085 : 0.056) * Math.sqrt(strength)
+        // 炎は球のすぐ後ろで広がり、赤い尾の先に向かって細くなる。
+        let width = 0.056 * Math.sqrt(strength)
+        if (smash) {
+          const flicker = Math.sin(3 * angle + time / 17)
+          const flare = Math.min(1, (1 - strength) * 6)
+          width = radius * strength * (0.84 + flare * (0.9 + 0.52 * flicker))
+          tint.lerpColors(ember, flame, strength ** 5 * (0.68 - 0.32 * flicker))
+        }
         const x = Math.cos(angle) * width, y = Math.sin(angle) * width
         positions.setXYZ(i * sides + j, point.x + vertical.x * y,
           point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
@@ -351,7 +378,8 @@ function ballTrail() {
 }
 const updateTrail = ballTrail()
 let pan = 0, closeUp = 1
-function trackBall(now, dt, state, age, smash) {
+function trackBall(now, dt, state, age, smash, chance) {
+  updateBallMarkers(chance, smash)
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
   updateTrail(now, flying, smash)
   pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
@@ -366,8 +394,10 @@ function frameCourt(side, age, serving) {
   const aim = serving ? 0.81 * zoom + 0.57 * rise : 1.03 * zoom + 0.68 * rise
   const field = serving ? 4.4 * zoom : 6 * zoom + 1.8 * rise
   camera.position.set(1.12 * x + 1.48 * zoom, 5.42 - 2.87 * zoom, 14.8 - 2.35 * zoom)
-  camera.lookAt(0.11 * x, 0.82 + aim, 0)
-  camera.fov = Math.max(21.6 + field, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
+  // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
+  const lob = age === undefined ? Math.max(0, ball.position.y - 3.1) : 0
+  camera.lookAt(0.11 * x, 0.82 + aim + 0.55 * lob, 0)
+  camera.fov = Math.max(21.6 + field + 3 * lob, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
   camera.updateProjectionMatrix()
   renderer.render(scene, camera)
 }
@@ -401,16 +431,40 @@ difficulty.onclick = e => {
 const music = $('#music')
 const audio = $('audio')
 audio.volume = 0.42
-music.onclick = async () => {
-  if (!audio.paused) return audio.pause()
+// ブラウザによる中断と、音符を押して止めた場合を区別する。
+let musicOn = false
+async function playMusic() {
+  if (audio.error) audio.load()
   try {
     await audio.play()
   } catch (error) {
     if (error.name !== 'AbortError') console.error('BGMを再生できません', error)
   }
 }
+music.onclick = () => {
+  musicOn = audio.paused || !!audio.error
+  if (musicOn) {
+    enableSound()
+    playMusic()
+  } else audio.pause()
+}
 audio.onplaying = () => music.setAttribute('aria-pressed', 'true')
 audio.onpause = audio.onerror = () => music.setAttribute('aria-pressed', 'false')
+
+function restoreMusic() {
+  if (musicOn && !document.hidden && audio.paused && !audio.error) playMusic()
+}
+function restoreAudio(event) {
+  if (document.hidden || event.composedPath().includes(music)) return
+  enableSound()
+  restoreMusic()
+}
+sound.addEventListener('statechange', () => {
+  if (sound.state === 'running') restoreMusic()
+})
+document.addEventListener('visibilitychange', restoreAudio)
+addEventListener('pointerdown', restoreAudio)
+addEventListener('keydown', restoreAudio)
 
 // contacts.wav はラケット3打、台3打の順で各0.2秒。同じ音が続かないように鳴らす。
 let cheerClip, cheerSource
@@ -431,16 +485,13 @@ function celebrate(now) {
   cheerSource.start(sound.currentTime + 0.07)
 }
 
-addEventListener('pointerdown', enableSound)
-addEventListener('keydown', enableSound)
-
 let score = 0,
   losses = 0,
   phase = 'idle',
   since = 0
 let path, cpuPath, pointAt, bounced, firstBounce, windup
 let switchedFace, earlyReturn
-let startZ, startY, from, to = 0
+let startZ, startY, from, receiverX, to = 0
 // 移動や打球判定は球の中心を基準にし、ラケットの厚さや振り抜きの分は描画時にずらす。
 const cpuPoint = new T.Vector3(), cpuStart = new T.Vector3()
 let cpuLevel, receive, cpuFront, startFront
@@ -448,7 +499,9 @@ function feed(now, origin, trajectory) {
   phase = 'in'
   earlyReturn = undefined
   bounced = firstBounce = false
-  rubberHit(0.98, 0.78)
+  if (trajectory?.isSmash) hitBall(1, true)
+  else rubberHit(0.98, 0.78)
+  receiverX = path?.at(0).x ?? 0
   path = undefined
   cpuPath = trajectory
   startZ = origin.z
@@ -519,7 +572,6 @@ function flashScore(left) {
 }
 function begin() {
   flash.hidden = true
-  cue.material.color.set(white)
   pan = 0
   closeUp = 1
   updateTrail(0, false)
@@ -607,7 +659,8 @@ function bounceTime() {
   return cpuPath?.impact ?? cpuLevel.duration * bounceAt
 }
 function cpuSmashCue(seconds) {
-  return smashWindow(cpuPath, seconds) && smashPreview(cpuPath, seconds) && ball.position.z <= scoopFar()
+  return soloStreak === undefined && smashPreview(cpuPath, seconds) &&
+    seconds >= cpuPath.impact - smashLeadMs / 1000 && ball.position.z <= scoopFar()
 }
 function swing(shot) {
   const rotation = shot.rotation ?? home.wrist.clone()
@@ -645,6 +698,7 @@ function strike(now, shot, rotation) {
   earlyReturn = undefined
 }
 function animateSwing(rig, shot, now) {
+  rig.rollDirection = 0
   rig.swingDirection = shot.direction
   rig.strikeFace = shot.face
   rig.hitAt = now
@@ -657,13 +711,13 @@ function contactPose(rig, now, shot, rotation, position) {
   const { player, swingCenter, contactRotation } = rig
   normal.copy(localZ).applyQuaternion(rotation)
   if (normal.z < 0) normal.negate()
-  swingCenter.copy(position).addScaledVector(normal, ball.scale.x + rubberOffset + rubberDepth)
+  swingCenter.copy(position).addScaledVector(normal, radius + rubberOffset + rubberDepth)
   // 台すれすれの球は面の下側で受ける。球は動かさず、面に沿って中心を上げる。
   const aboveTable = 1 - T.MathUtils.smoothstep(swingCenter.z, 2.8, 2.95)
   const rise = (1.02 + paddleHeight - swingCenter.y) * aboveTable
   if (rise > 0) {
     head.copy(up).addScaledVector(normal, -normal.y).normalize()
-    const offset = head.y > 0 ? Math.min(paddleHeight - ball.scale.x, rise / head.y) : 0
+    const offset = head.y > 0 ? Math.min(paddleHeight - radius, rise / head.y) : 0
     swingCenter.addScaledVector(head, offset)
   }
   rig.gripAngle = gripRoll(swingCenter.y, rotation) * aboveTable
@@ -684,10 +738,14 @@ function returnBall(now, shot) {
     const bounce = bounceTime()
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
     const incomingX = cpuPath?.vx ?? (to - from) / hand
-    const smash = smashInput(earlyReturn, since + bounce * 1000) &&
+    const smash = soloStreak === undefined && smashInput(earlyReturn, since + bounce * 1000) &&
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
-    path = flight(ball.position, incomingX, shot, timing, rescue ? 'lob' : smash ? 'smash' : undefined)
+    if (shot.brush > -scoopThreshold && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
+    const perfect = soloStreak === undefined && cpuPath?.smashAt === undefined &&
+      perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
+    const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
+    path = flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
   }
   if (shot.slot === undefined) hitBall(shot.power, path.isSmash)
   else sendHit({ slot: shot.slot, power: shot.power, smash: !!path.isSmash })
@@ -723,14 +781,18 @@ function outgoing(now, seconds) {
   const { contact, forehand, reachable, x } = receive
   const progress = T.MathUtils.smoothstep(t, receive.reaction, path.catchAt)
   cpuFront = T.MathUtils.lerp(startFront, Number(forehand), T.MathUtils.smoothstep(progress, 0, 0.54))
+  // 遠い角へは小さく足を運び、届かない残りの距離を最後の飛び込みで詰める。
+  const approach = receive.rollDirection
+    ? 0.38 * progress + 0.62 * T.MathUtils.smoothstep(t, path.catchAt - diveMs / 1000, path.catchAt) ** 2
+    : progress
   cpuPoint.set(
-    T.MathUtils.lerp(cpuStart.x, x, progress),
+    T.MathUtils.lerp(cpuStart.x, x, approach),
     T.MathUtils.lerp(cpuStart.y, contact.y, progress),
     T.MathUtils.lerp(cpuStart.z, contact.z, progress),
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
-    feed(now, contact, cpuLob(cpuLevel, receive, firstBounce, soloStreak !== undefined, Math.random()))
+    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloStreak !== undefined, Math.random()))
   }
 }
 function positionIncoming(elapsed) {
@@ -742,6 +804,7 @@ function positionIncoming(elapsed) {
     ball.position.z *= -1
     if (!bounced && t >= cpuPath.impact) {
       bounced = true
+      if (cpuPath.first === undefined && cpuPath.result === 'イン') countReturn()
       tableHit()
     }
     return
@@ -822,8 +885,9 @@ const right = new T.Vector3()
 const head = new T.Vector3()
 const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
-  hit(slot, shot, pos, now) {
+  hit(slot, shot, pos, now, rollDirection) {
     contactPose(players[slot], now, shot, shot.rotation, pos)
+    players[slot].rollDirection = rollDirection
     sendHit({ slot, power: shot.power, smash: !!duel.path.isSmash })
   },
   miss(slot, shot, now) {
@@ -992,8 +1056,8 @@ function frame(now) {
       readyForServe(now)
     } else if (path) {
       ball.position.copy(path.at(Math.min(elapsed / 1000, path.impact + 0.75)))
-    } else if (ball.position.y > ball.scale.x) {
-      ball.position.y = Math.max(ball.scale.x, ball.position.y - 6 * dt)
+    } else if (ball.position.y > radius) {
+      ball.position.y = Math.max(radius, ball.position.y - 6 * dt)
       ball.position.z += 3 * dt
     }
   } else if (phase === 'idle') {
@@ -1009,18 +1073,23 @@ function frame(now) {
   // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
   const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
   let targetX = path ? from : to
-  if (phase === 'in')
+  let approach
+  if (phase === 'in') {
     targetX = bounced ? ball.position.x : cpuPath ? to : T.MathUtils.lerp(from, to, bounceAt)
+    const contactAge = earlyReturn ? (earlyReturn.contact - since) / 1000 : cpuPath?.receiveAt ?? cpuLevel.duration
+    const aimX = cpuPath ? cpuPath.at(contactAge).x : T.MathUtils.lerp(from, to, contactAge / cpuLevel.duration)
+    approach = approachEdge(receiverX, aimX, (now - since) / 1000, earlyReturn,
+      soloStreak === undefined && cpuPath?.smashAt !== undefined)
+  }
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
-  drawHuman(home, now, dt, { returning: !!path, targetX, tracking: phase === 'in' && bounced,
-    pull, tossAge: mine ? tossAge : undefined })
-  const smash = (phase === 'out' || phase === 'bounce') && path?.isSmash
-  trackBall(now, dt, phase, tossAge, smash)
+  drawHuman(home, now, dt, { returning: !!path, targetX, approach, tracking: phase === 'in' && bounced,
+    pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
+  const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
   drawCrowd(now, ball.position.x, (now - cheerAt) / 1000)
-  const preview = phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
+  const preview = soloStreak === undefined && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
-  updateBallMarkers(preview, chance, smash, now)
+  trackBall(now, dt, phase, tossAge, smash, chance)
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -1032,41 +1101,99 @@ function frame(now) {
   const pitchAngle = 0.18
   cpu.rotation.set(pitchAngle, Math.PI * cpuFront + side * 0.36 * finish,
     side * (1.06 + 0.18 * draw - 0.68 * finish - 0.78 * setup * (1 - cpuFront)), 'XZY')
-  const gap = ball.scale.x + rubberOffset + rubberDepth
+  const gap = radius + rubberOffset + rubberDepth
   cpu.position.copy(cpuPoint)
   cpu.position.x += side * (0.52 * finish - 0.28 * draw)
   cpu.position.y += gap * Math.sin(pitchAngle) + 0.31 * finish - 0.09 * draw
   cpu.position.z += -gap * Math.cos(pitchAngle) + 0.24 * finish - 0.18 * draw
   cpu.position.x = T.MathUtils.lerp(cpu.position.x, cpuFront ? -1.03 : -0.93, setup)
   cpu.position.y += 0.12 * setup
-  cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish)
+  // 打点を時刻0にそろえ、返球でフェーズが変わっても飛び込みを続ける。
+  const relativeMs = phase === 'in' ? now - since
+    : path && phase !== 'point' ? now - since - path.catchAt * 1000 : -Infinity
+  const tumble = rollProgress(receive?.rollDirection, relativeMs + diveMs)
+  const jump = Math.sin(Math.PI * tumble) ** 2
+  cpuSide.position.set(0, 1.1 * jump, 0)
+  // 胴体が跳んでも打点ではラケットを球に残す。
+  if (tumble) {
+    // 面の先でぎりぎり拾い、振り抜きでラケットが打点を追い越す。
+    const stretch = T.MathUtils.smoothstep(relativeMs, -diveMs, -30) * (1 - T.MathUtils.smoothstep(relativeMs, -30, 60))
+    cpu.position.x -= receive.rollDirection * 0.24 * stretch
+    cpu.position.y -= cpuSide.position.y * (1 - T.MathUtils.smoothstep(relativeMs, 0, 130))
+    if (relativeMs > 0) rollRacket(cpu, tumble, cpuPoint.x, cpuFront ? turnOver : pitch)
+  }
+  cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration)))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloStreak !== undefined)))
   frameCourt(1, tossAge, mine)
 }
-function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }) {
+const diveMs = 150
+const rollMs = 720
+function rollProgress(direction, elapsed) {
+  const phase = elapsed / rollMs
+  return direction && phase > 0 && phase < 1 ? direction * phase : 0
+}
+
+function rollRacket(player, tumble, stanceX, upright) {
+  const lead = player === cpu ? diveMs : 0
+  const rollTime = (Math.abs(tumble) * rollMs - lead) / (rollMs - lead)
+  const direction = Math.sign(tumble)
+  // 奥のCPUだけラケットの中心が原点なので、回転中は柄を基準にする。
+  if (player === cpu) player.position.sub(head.copy(up).multiplyScalar(gripHeight).applyQuaternion(player.quaternion))
+  // 柄ごと肩の周りを大きく回し、着地で一度振り過ぎてから手首に戻す。
+  const wrap = T.MathUtils.smoothstep(rollTime, 0, 0.19) * (1 - T.MathUtils.smoothstep(rollTime, 0.76, 1))
+  const snap = 0.78 * T.MathUtils.smoothstep(rollTime, 0.60, 0.79) * (1 - T.MathUtils.smoothstep(rollTime, 0.79, 1))
+  const angle = rollAngle(rollTime) + snap
+  player.quaternion.slerp(upright, wrap)
+  // 回転の途中で手首を返し、ラバーの裏面を見せる。
+  const flip = Math.PI * Math.sin(Math.PI * T.MathUtils.smoothstep(rollTime, 0.08, 0.8))
+  player.quaternion.multiply(roll.setFromAxisAngle(up, direction * flip))
+  player.quaternion.premultiply(roll.setFromAxisAngle(localZ, -direction * angle))
+  player.position.x = T.MathUtils.lerp(player.position.x, stanceX + direction * 0.38 * Math.sin(angle), wrap)
+  player.position.y = T.MathUtils.lerp(player.position.y, 1.16 + 0.28 * Math.cos(angle), wrap)
+  player.position.z = T.MathUtils.lerp(player.position.z, player === cpu ? -3.08 : 3.08, wrap)
+  if (player === cpu) player.position.add(head.copy(up).multiplyScalar(gripHeight).applyQuaternion(player.quaternion))
+}
+
+// 打点が確定するまでは小さな踏み込みだけ。予約中は打点に向かって身を乗り出す。
+function approachEdge(startX, endX, seconds, pending, smashable) {
+  if (!edgeRoll(startX, endX) || smashable || pending?.shot.brush <= -scoopThreshold) return
+  const step = Math.min(1, seconds * 1.8)
+  return T.MathUtils.lerp(startX, endX, 0.50 * step)
+}
+
+function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingShot, tossAge, approach }) {
   const { player, body, wrist, pose, stance, strikeFace, hitAt, swingBrush, gripAngle,
     strikeGripX, swingCenter, contactRotation } = rig
   let { backhand, stanceX } = rig
   const progress = T.MathUtils.clamp((now - hitAt) / 420, 0, 1)
-  // 振り抜きで手首が返っても、最初の140msは体とラケットを打った側に揃える。
   const contactEnd = 1 / 3
-  const keepStroke = stance ? returning && progress < contactEnd : progress < 1
-  const face = keepStroke ? strikeFace : (stance ?? (shiftHeld ? 'back' : 'front'))
+  const face = progress < 1 ? strikeFace : (shiftHeld ? 'back' : 'front')
   if (!stance)
     pose.setFromAxisAngle(up, face === 'back' ? Math.PI : 0)
       .premultiply(pitch)
   wrist.slerp(pose, 1 - Math.exp(-32 * dt))
-  // 面を返したら、前の振り抜きを解く。インパクトでは必ず面を球に合わせる。
-  backhand = T.MathUtils.damp(backhand, face === 'back' ? 1 : 0, 24, dt)
+  const tilt = head.copy(up).applyQuaternion(wrist).x
+  let targetBackhand = face === 'back' ? 1 : 0
+  if (stance) {
+    // 上端が右なら右構え。面を返すだけでは手と体を反対側に移さない。
+    targetBackhand = 1 - T.MathUtils.smoothstep(tilt, -0.5, 0.5)
+    // 横振りでは振り出す側に引き、打球後140msはその側で球を捉える。
+    if (pendingShot || (returning && progress < contactEnd)) {
+      const direction = pendingShot?.direction ?? rig.swingDirection
+      const brush = pendingShot?.brush ?? swingBrush
+      const weight = (pendingShot ? pull : 1) * (1 - Math.abs(brush))
+      targetBackhand = T.MathUtils.lerp(targetBackhand, direction > 0 ? 1 : 0, weight)
+    }
+  }
+  backhand = T.MathUtils.damp(backhand, targetBackhand, 24, dt)
   const change = strikeFace === 'back' ? 1 - backhand : backhand
-  const followThrough = 1 - change * T.MathUtils.smoothstep(progress, 0, 0.25)
+  const followThrough = stance ? 1 : 1 - change * T.MathUtils.smoothstep(progress, 0, 0.25)
   const stroke = Math.sin(Math.PI * progress) * followThrough
   const reach = returning ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : 0
   player.quaternion.copy(wrist)
   // 表の引きでラケットの先を右に倒す。すでに右に傾けている分は引く。
   const ready = (1 - backhand) * (1 - reach)
-  const tilt = head.copy(up).applyQuaternion(wrist).x
   const backswing = stance ? 0 : 0.26 * ready * (1 - T.MathUtils.smoothstep(tilt, 0, 0.92))
   player.quaternion.multiply(roll.setFromAxisAngle(localZ, gripAngle * reach - backswing))
   // インパクト後は実際の手首の向きへ滑らかに戻す。
@@ -1075,11 +1202,15 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   head.copy(player.children[0].position).applyQuaternion(player.quaternion)
   const setup = body.servePose(tossAge, dt)
   if (tossAge !== undefined) targetX = 0
-  stanceX = T.MathUtils.damp(stanceX, targetX, tracking ? 38 : 10, dt)
+  // 横転は打点へ飛び込み、回りながら着地点まで進む。
+  const tumble = rollProgress(rig.rollDirection, now - hitAt)
+  const dive = approach === undefined ? 0 : pull
+  const footX = approach === undefined ? targetX : T.MathUtils.lerp(approach, targetX, 0.32 * dive ** 2)
+  stanceX = T.MathUtils.damp(stanceX, footX, tumble ? 8 : tracking ? 38 : 10, dt)
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
-  const forehand = strikeFace === 'front'
+  const forehand = stance ? rig.swingDirection < 0 : strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
   const sweep = (rig.swingDirection ?? 1) * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
@@ -1104,17 +1235,25 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, tossAge }
   player.position.y += aboveTable * Math.max(0, minY - player.position.y)
   rig.stanceX = stanceX
   rig.backhand = backhand
-  body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach)
-}
-function updateBallMarkers(preview, chance, smash, now) {
-  if (smash) {
-    ball.material.color.setHSL(now / 600, 1, 0.53)
-    ball.material.emissive.copy(ball.material.color).multiplyScalar(0.55)
-  } else {
-    ball.material.color.setHex(preview || chance ? 0xffce32 : ballColor)
-    ball.material.emissive.setHex(preview || chance ? 0xbc8100 : ballGlow)
+  if (tumble) rollRacket(player, tumble, stanceX, strikeFace === 'back' ? turnOver : pitch)
+  // 人は入力前に回転を先取りしない。予約中の傾きから続け、直接振った場合は直立から入る。
+  if (!rig.rollDirection || now - hitAt >= rollMs) {
+    // 予約が取り消されたときも、約80msかけて構えに戻す。
+    const lean = dive * Math.sign(targetX - stanceX) * 0.085
+    rig.lean += T.MathUtils.clamp(lean - rig.lean, -dt, dt)
+  } else if (Math.abs(tumble) >= Math.abs(rig.lean)) {
+    rig.lean = 0
   }
-  cue.material.color.set(chance ? 0xffbf26 : white)
+  const bodyRoll = Math.abs(tumble) < Math.abs(rig.lean) ? rig.lean : tumble
+  body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach, bodyRoll)
+}
+function updateBallMarkers(chance, smash) {
+  ball.material.color.setHex(smash ? 0xffab36 : ballColor)
+  ball.material.emissive.setHex(smash ? 0xff4506 : ballGlow)
+  pulse.visible = false
+  cue.geometry = normalRing
+  cue.material.opacity = 0.9
+  cue.scale.setScalar(chance ? 1.25 : 1)
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
   const height = Math.max(0, ball.position.y - 1.02 - radius)
@@ -1129,10 +1268,9 @@ function drawDuel(now, dt) {
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
   const smash = phase === 'flight' && path.isSmash
-  trackBall(now, dt, phase, age, smash)
   const chance = duel.smashCue(now)
   const preview = !pending && duel.smashPreview(now)
-  updateBallMarkers(preview, chance, smash, now)
+  trackBall(now, dt, phase, age, smash, chance)
   for (const [slot, rig] of players.entries()) {
     const mine = slot === source
     const receiving = !mine && phase === 'flight'
@@ -1141,8 +1279,12 @@ function drawDuel(now, dt) {
     if (receiving) targetX = duel.stance(tracking ? duel.position(slot).x : -path.at(path.impact).x, now)
     if (mine && path) targetX = path.at(0).x
     const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.start, pending.contact) : 0
+    const queued = pending?.slot === slot ? pending : undefined
+    const contactAge = queued ? (queued.contact - duel.since) / 1000 : path?.receiveAt
+    const approach = receiving ? approachEdge(duel.receiverX, -path.at(contactAge).x, (now - duel.since) / 1000, queued,
+      !duel.challenge && path.smashAt !== undefined) : undefined
     drawHuman(rig, now, dt, {
-      returning: mine && !!path, targetX, tracking, pull, tossAge: mine ? age : undefined,
+      returning: mine && !!path, targetX, tracking, pull, pendingShot: queued?.shot, approach, tossAge: mine ? age : undefined,
     })
   }
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。
@@ -1158,7 +1300,7 @@ function drawDuel(now, dt) {
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
-        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, duel.challenge)))
+        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, path, duel.challenge)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -289,6 +289,25 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
   }
 })
 
+test('端から逆の角へ強く面を向けたときだけ、同方向のひねりで少し外へ伸びる', () => {
+  for (const d of [-1, 1]) {
+    const play = (tilt, twist, x = -1.6 * d) => flight({ ...center, x }, x / 0.54,
+      { ...shot, direction: d, sideTilt: tilt * d, twist: twist * d })
+    const landing = p => p.at(p.impact).x * d
+    const straight = play(0.925, 0)
+    assert.equal(straight.result, 'イン')
+    assert.equal(play(0.925, 0.5).result, 'イン')
+    const wide = play(0.925, 1)
+    assert.equal(wide.result, 'アウト')
+    const shift = landing(wide) - landing(straight)
+    assert.ok(shift > 0.03 && shift < 0.05)
+    assert.equal(landing(play(0.925, -1)), landing(straight))
+    assert.ok(Math.abs(landing(play(0.925, 0.001)) - landing(straight)) < 0.0001)
+    for (const [tilt, x] of [[0.6, -1.6 * d], [0.925, 0], [0.925, 1.6 * d]])
+      assert.equal(landing(play(tilt, 1, x)), landing(play(tilt, 0, x)))
+  }
+})
+
 test('奥へのオーバーだけ防ぎ、サイドアウト、ネット、自陣バウンドは残す', () => {
   const play = (params) => flight(center, 0, { ...shot, ...params })
   const wide = play({ sideTilt: 0.9 })
@@ -539,7 +558,7 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
   }
 })
 
-test('弱・中はサーブレシーブと苦しい返球が浮く。協力では浮かない', () => {
+test('横転しない弱・中はサーブレシーブと苦しい返球が浮く。協力では抽選しない', () => {
   for (const [level, rate] of [[cpuLevels.easy, 0.45], [cpuLevels.normal, 0.35]]) {
     const receive = cpuReceive(level, 0, flight(center, 0, shot))
     assert.ok(cpuLob(level, receive, false, false, rate - 0.0001))
@@ -600,10 +619,33 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
   }
 })
 
-test('頂点からのスマッシュは従来の約0.45秒より早く手元に届く', () => {
+test('浮き球は頂点付近をゆっくり通り、上下に揺り返さずCPUも同じ高さで返せる', () => {
+  const level = cpuLevels.normal
+  const path = cpuLob(level, { contact: { x: 0, y: 1.35, z: -2.4 }, reachable: true }, true, false)
+  const { impact, smashAt, second, at } = path
+  const floor = at(impact).y
+  const top = at(smashAt).y
+  assert.ok(Math.abs(at(second).y - floor) < 1e-9)
+  assert.ok(Math.abs(top - 2.53114) < 0.00001)
+  for (const sign of [-1, 1]) {
+    let previous = top
+    for (let i = 1; i <= 40; i++) {
+      const y = at(smashAt + sign * (smashAt - impact) * i / 40).y
+      assert.ok(y < previous)
+      previous = y
+    }
+    // 頂点から150ms離れても、球の直径の半分以内に留まる。
+    assert.ok(top - at(smashAt + sign * 0.15).y < radius)
+  }
+  const receive = cpuReceive(level, 0, path)
+  assert.ok(top - receive.contact.y < 0.02)
+  assert.equal(cpuLob(level, receive, true, false).result, 'イン')
+})
+
+test('頂点からのスマッシュは前進速度14.4で約0.34秒で手元に届く', () => {
   const path = flight({ x: 0, y: 2.5, z: 2.3 }, 0, shot, 0, 'smash')
   assert.equal(path.result, 'イン')
-  assert.ok(path.receiveAt < 0.41)
+  assert.ok(Math.abs(path.receiveAt - 0.34167) < 0.001)
 })
 
 test('弱・中では守備範囲の限界に近づくと、届く球でも浮く', () => {
@@ -635,7 +677,7 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
   const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
   assert.equal(smash.result, 'イン')
   const x = smash.at(smash.catchAt).x
-  for (const [offset, hard, expert] of [[0, true, true], [1.95, false, true], [2.25, false, false]]) {
+  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, false], [2.25, false, false]]) {
     assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
@@ -698,4 +740,85 @@ test('打点は両方向とも着台から手元までの2割、最大45msだけ
     assert.equal(contactTime(hit, 700, 1000, 990), 1000)
     assert.equal(contactTime(hit, 1010, 1000, 1150), direction === 1 ? 1030 : 1130)
   }
+})
+
+test('移動の余裕が減るにつれ通常球の弧が高くなり、左右の打点でも台に入る', () => {
+  for (const x of [-1.4, 0, 1.4]) for (const power of [0.6, 1]) {
+    let previous = 0
+    for (const strain of [0, 0.25, 0.5, 0.75, 1]) {
+      const path = flight({ ...center, x }, 0, { ...shot, power }, 0, undefined, strain)
+      assert.equal(path.result, 'イン')
+      const peak = path.at((path.impact + path.second) / 2).y
+      assert.ok(peak > previous)
+      assert.equal(path.smashAt, undefined)
+      previous = peak
+    }
+  }
+})
+
+test('台の1〜10で8.5以上離れたときだけ横転。台の外へはみ出しても距離を増やさない', () => {
+  const x = n => (n - 1) * 3.2 / 9 - 1.6
+  for (const [a, b, direction] of [
+    [0.5, 9.5, 1], [1, 9.5, 1], [1.5, 10, 1], [1, 10, 1], [1, 9.49, 0], [1.51, 10, 0],
+    [1, 9, 0], [2, 10, 0], [0.5, 9.49, 0],
+    [1, 8, 0], [5, 10, 0], [9, 10, 0], [-1, 8, 0], [3, 12, 0],
+  ]) {
+    assert.equal(edgeRoll(x(a), x(b)), direction)
+    assert.equal(edgeRoll(x(b), x(a)), direction ? -1 : 0)
+  }
+})
+
+test('CPUは届く大きな横移動で確率によらず高く返し、協力でも横転する', () => {
+  for (const d of [-1, 1]) {
+    const level = cpuLevels.normal
+    const fast = flight(center, 0, { ...shot, direction: d, sideTilt: 0.45 * d })
+    const previous = cpuReceive(level, fast.at(fast.catchAt).x - d * 2.85, fast)
+    assert.equal(previous.reachable, true)
+    assert.equal(previous.rollDirection, 0)
+    const path = flight(center, 0, { ...shot, direction: d, power: 0.36, sideTilt: 0.4 * d })
+    const x = path.at(path.catchAt).x
+    for (const distance of [1.8, 3.02, 3.03, 6]) {
+      const receive = cpuReceive(level, x - d * distance, path)
+      assert.equal(receive.rollDirection, distance === 3.03 ? d : 0)
+      for (const challenge of [true, false]) {
+        const lob = cpuLob(level, receive, false, challenge, 1)
+        if (distance === 3.03) {
+          assert.ok(lob.smashAt)
+          assert.equal(lob.result, 'イン')
+        } else if (distance === 3.02 && !challenge) {
+          // 「中」は横転しなくても守備範囲ぎりぎりなら通常のロブを返す。
+          assert.ok(Math.abs(lob.impact - 1.02) < 1e-9)
+        } else assert.equal(lob, undefined)
+      }
+    }
+  }
+})
+
+test('CPUは余裕を持って打てる高い浮き球を、ロブの抽選より優先してスマッシュする', () => {
+  for (const level of Object.values(cpuLevels)) for (const direction of [-1, 1]) {
+    const path = flight(center, 0, { ...shot, direction }, 0, 'lob')
+    const receive = cpuReceive(level, 0, path)
+    for (const random of [0, 1]) {
+      const smash = cpuReturn(level, receive, path, false, random)
+      assert.equal(smash.isSmash, true)
+      assert.equal(smash.result, 'イン')
+      assert.ok(smash.receiveAt < 0.5)
+      assert.deepEqual(smash.at(0), { ...receive.contact, z: -receive.contact.z })
+      assert.equal(cpuReturn(level, receive, path, true, random), undefined)
+    }
+    for (const conditions of [{ reachable: false }, { stretched: true }, { rollDirection: 1 },
+      { contact: { ...receive.contact, y: 1.6 } }]) {
+      assert.ok(!cpuReturn(level, { ...receive, ...conditions }, path, false, 0)?.isSmash)
+    }
+    const drive = flight(center, 0, shot)
+    assert.ok(!cpuReturn(level, cpuReceive(level, 0, drive), drive, false, 0)?.isSmash)
+  }
+})
+
+test('通常のCPU球は各難易度で手元を狙える。深いサーブと短い球ではバウンド間に収める', () => {
+  for (const { duration } of Object.values(cpuLevels)) {
+    assert.ok(perfectReturn({ ...shot, face: 'back', brush: 0 }, duration * 1000, 0, duration * bounceAt, duration))
+  }
+  assert.equal(perfectTimeMs(0.8, 0.81, 1.1), 850)
+  assert.equal(perfectTimeMs(0.8, 1.3, 1.1), 1050)
 })

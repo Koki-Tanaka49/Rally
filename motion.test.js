@@ -21,7 +21,7 @@ function ready() {
 }
 
 test('赤い画面を上にした軽い上振りで、傾きや重力の符号にかかわらず一度だけトスできる', () => {
-  for (const polarity of [-1, 1]) for (const beta of [0, 5, 25, 40, -30]) {
+  for (const polarity of [-1, 1]) for (const beta of [0, 5, 25, 40, -30, 65, -65]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -35,6 +35,20 @@ test('赤い画面を上にした軽い上振りで、傾きや重力の符号�
       t += 16
     }
     assert.equal(tosses, 2)
+  }
+})
+
+test('横に65度傾けてもトスでき、66度では反応しない', () => {
+  for (const gamma of [-66, -65, 65, 66]) {
+    let tosses = 0
+    const d = detector(() => tosses++)
+    d.orient(upright(0))
+    for (let i = 0; i < 30; i++) d.sample(idle, i)
+    d.orient({ alpha: 0, beta: 0, gamma })
+    const angle = gamma * Math.PI / 180
+    const up = { x: -4 * Math.sin(angle), y: 0, z: 4 * Math.cos(angle) }
+    for (const t of [100, 116]) d.sample(up, t)
+    assert.equal(tosses, Math.abs(gamma) === 65 ? 1 : 0)
   }
 })
 
@@ -57,7 +71,7 @@ test('傾けるだけ、単発の揺れ、横振り、下振り、裏が上、�
 })
 
 test('傾けてトスし、手を止めずに縦へ戻してから表でも裏でも横振りできる', () => {
-  for (const alpha of [0, 180]) {
+  for (const start of [25, 60]) for (const alpha of [0, 180]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -68,8 +82,8 @@ test('傾けてトスし、手を止めずに縦へ戻してから表でも裏�
       const angle = beta * Math.PI / 180
       d.sample({ x: 0, y: strength * Math.sin(angle), z: strength * Math.cos(angle) }, t += 16)
     }
-    for (const v of [5, 9, 6]) lift(25, v)
-    for (let i = 1; i <= 44; i++) lift(25 + 65 * i / 44, 2.75)
+    for (const v of [5, 9, 6]) lift(start, v)
+    for (let i = 1; i <= 44; i++) lift(start + (90 - start) * i / 44, 2.75)
     const hits = [8, 12, 7, 0].map(x => d.sample({ ...idle, x }, t += 16)).filter(Boolean)
     assert.equal(tosses, 1)
     assert.equal(hits.length, 1)
@@ -78,7 +92,7 @@ test('傾けてトスし、手を止めずに縦へ戻してから表でも裏�
   }
 })
 
-test('トスを止めるときの横揺れが、本振りを消費しない', () => {
+for (const start of [25, 60]) test(`上振りを${start}度で止めるときの横揺れが、本振りを消費しない`, () => {
   const d = ready()
   const hits = []
   let time = 100
@@ -88,8 +102,8 @@ test('トスを止めるときの横揺れが、本振りを消費しない', ()
     const hit = d.sample({ x, y: up * Math.sin(angle), z: up * Math.cos(angle) }, time += 16)
     if (hit) hits.push(hit)
   }
-  for (const up of [5, 10, 8]) move(25, 0, up)
-  for (let i = 0; i < 14; i++) move(25 + 65 * Math.min(1, i / 12), i === 10 || i === 11 ? 5 : 0, -2.5)
+  for (const up of [5, 10, 8]) move(start, 0, up)
+  for (let i = 0; i < 14; i++) move(start + (90 - start) * Math.min(1, i / 12), i === 10 || i === 11 ? 5 : 0, -2.5)
   for (let i = 0; i < 32; i++) move(90, 0, 2.75)
   for (const x of [8, 12, 7, 0]) move(90, x, 0)
   assert.equal(hits.length, 2)
@@ -1173,4 +1187,41 @@ test('振りのピーク後に手首を返しても打球面と柄は同じ時�
   const face = new Vector3(0, 0, -1).applyQuaternion(new Quaternion().fromArray(pose))
   assert.equal(hit.sideTilt, face.x)
   assert.equal(hit.lift, face.y)
+})
+
+test('同じ面で静止後に軽く振り直せる。早すぎる再加速や引きの反動は除く', () => {
+  for (const [angle, light] of [[350, 3.5], [170, 4.2]]) {
+    for (const [gap, count] of [
+      [Array(7).fill(0), 2], [Array(5).fill(0), 1],
+      [[...Array(6).fill(0), -3], 1], [[0, 0, 0, 0, -3, 0, 0], 1],
+    ]) {
+      const d = ready()
+      d.orient(upright(angle))
+      const hits = [8, ...gap, light, light, 0].map((x, i) => d.sample({ ...idle, x }, 100 + 16 * i)).filter(Boolean)
+      assert.equal(hits.length, count)
+    }
+  }
+})
+
+test('面を横に向ける一瞬の揺れを除き、加速が続く振りと急停止した振りは拾う', () => {
+  for (const angle of [350, 170]) for (const rotation of [-1, 1]) {
+    for (const [peak, next, count] of [[5.5, 0, 0], [5.5, 4, 1], [5.5, -6, 1], [10, 0, 1]]) {
+      const d = ready()
+      const hits = [peak, next, 0].map((x, i) => {
+        d.orient(upright(angle + rotation * (i + 1) * 10))
+        return d.sample({ ...idle, x }, 100 + 16 * i)
+      }).filter(Boolean)
+      assert.equal(hits.length, count)
+    }
+  }
+})
+
+test('引いた後に加速が続けば、振り抜きで面を返しても打てる', () => {
+  for (const angle of [350, 170]) {
+    const d = ready()
+    d.orient(upright(angle))
+    for (const [i, x] of [-5, 6, 7].entries()) assert.equal(d.sample({ ...idle, x }, 100 + 16 * i), undefined)
+    d.orient(upright(angle + 15))
+    assert.equal(d.sample(idle, 148)?.power, 7 / 16)
+  }
 })

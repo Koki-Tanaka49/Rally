@@ -1,4 +1,4 @@
-import { contactsReady, enableSound, hitBall, previewHit } from './sound.js'
+import { enableSound, hitBall, previewHit } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
@@ -19,7 +19,7 @@ for (const sample of samples) {
   sample.onclick = async () => {
     for (const item of samples) item.disabled = true
     try {
-      await Promise.all([enableSound(), contactsReady])
+      await enableSound()
       if (!tuning.open || document.hidden) return
       const smash = sample.id === 'try-smash'
       const choice = smash ? selected : sample
@@ -73,12 +73,12 @@ document.addEventListener('visibilitychange', () => {
 })
 function onHit({ power, smash }) {
   if (restart.hidden || document.hidden) return
-  hitBall(power, smash, Number(selected.value))
   if (useSwitch) {
     // 毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
     hitSwitch.checked = false
     hitIndicator.click()
-  } else navigator.vibrate?.(15)
+  } else if (navigator.vibrate?.(15) === false) console.warn('打球時の振動が拒否されました')
+  hitBall(power, smash, Number(selected.value))
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
       { boxShadow: 'inset 0 0 42px 8px #ffedb5' },
