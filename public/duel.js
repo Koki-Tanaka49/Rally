@@ -1,4 +1,4 @@
-import { contactTime, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
@@ -105,12 +105,16 @@ export class Duel {
     this.events.miss?.(slot, shot, now)
   }
 
+  get canSmashInput() {
+    return smashInput(this.pending, this.since + this.path.impact * 1000)
+  }
+
   canReach(slot, shot, now) {
     const minY = 0.7 + cutReach(shot.brush) * (cutFloor - 0.7)
     const x = this.position(slot).x
     return Math.abs(x - this.stance(x, now)) <= 1.08 + paddleRadius * cutReach(shot.brush) && this.ball.y >= minY &&
       (withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin) ||
-        (!this.pending && strongDrive(shot) && this.smashCue(now)))
+        (this.canSmashInput && strongDrive(shot) && this.smashCue(now)))
   }
 
   hit(slot, shot, now) {
@@ -121,7 +125,7 @@ export class Duel {
       const { impact, receiveAt, vx } = this.path
       const timing = (receiveAt - (now - this.since) / 1000) / (receiveAt - impact)
       const stretched = Math.abs(pos.x - this.stance(pos.x, now)) > lobSlack
-      const smash = !this.pending && this.smashWindow(now) && strongDrive(shot)
+      const smash = this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
       const rescue = !this.canReach(slot, shot, now) || (stretched && shot.brush > -scoopThreshold)
       const stroke = rescue ? 'lob' : smash ? 'smash' : undefined
       this.receiverX = this.path.at(0).x

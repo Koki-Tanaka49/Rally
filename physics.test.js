@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -687,5 +687,15 @@ test('両端にひねったサーブでも中央から各難易度のCPUが受�
   for (const direction of [-1, 1]) for (const twist of [-1, 1]) {
     const p = serve(1.6, { ...shot, direction, sideTilt: direction * 0.5, twist }, { keepIn: true })
     for (const level of Object.values(cpuLevels)) assert.ok(cpuReceive(level, 0, p).reachable)
+  }
+})
+
+test('打点は両方向とも着台から手元までの2割、最大45msだけ待ち、逆振りの猶予も保つ', () => {
+  for (const direction of [-1, 1]) {
+    const hit = { face: 'back', direction }
+    assert.equal(contactTime(hit, 700, 1000, 1150), 1030)
+    assert.equal(contactTime(hit, 700, 1000, 1500), 1045)
+    assert.equal(contactTime(hit, 700, 1000, 990), 1000)
+    assert.equal(contactTime(hit, 1010, 1000, 1150), direction === 1 ? 1030 : 1130)
   }
 })

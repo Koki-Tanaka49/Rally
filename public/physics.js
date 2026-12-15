@@ -8,10 +8,18 @@ const netY = 1.397 + radius
 export const paddleRadius = 0.328
 export const returnLeadMs = 350
 
-// 強い引きの直後は本振りを優先する。手元を過ぎたら待たない。
+const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1)
+
+// 着台から手元までの2割だけ引きつける。遅い浮き球でも待ちすぎない。
 export function contactTime(shot, now, bounce, hand) {
-  const reverse = shot.direction !== (shot.face === 'front' ? -1 : 1)
-  return reverse ? Math.max(bounce, Math.min(now + 120, hand)) : bounce
+  const earliest = bounce + Math.min(45, Math.max(0, hand - bounce) * 0.2)
+  // 強い引きの直後は手元に来るまで本振りを優先する。
+  return reverseSwing(shot) ? Math.max(earliest, Math.min(now + 120, hand)) : earliest
+}
+
+// 着台後に振って打点だけを待った場合はスマッシュの対象にする。
+export function smashInput(pending, bounce) {
+  return !pending || (pending.start >= bounce && !reverseSwing(pending.shot))
 }
 export const scoopLimit = 4.8
 export const cutLimit = 5.3

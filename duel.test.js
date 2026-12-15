@@ -70,7 +70,10 @@ test('早めの振りは自陣のバウンドで1度だけ有効。別の面へ�
     game.advance(at - 10)
     assert.equal(game.source, 0)
     game.advance(at + 8)
+    assert.equal(game.source, 0)
+    game.advance(at + 25)
     assert.equal(game.source, 1)
+    assert.ok(game.ball.z > 1.87 && game.ball.z < 1.90)
     if (turn) game.swing(1, back, at + 56)
     assert.equal(game.source, 1)
   }
@@ -161,7 +164,8 @@ test('持ち替えの有無によらず両面で350ms前から振れ、描画が
       game.swing(1, shot, at - lead)
       assert.equal(game.source, 0)
       game.advance(at + delay)
-      game.advance(at + delay + 10)
+      if (delay === 5) assert.deepEqual(hits, [0])
+      game.advance(at + delay + 25)
       assert.deepEqual(hits, lead <= 350 ? [0, 1] : [0])
     }
   }
@@ -289,6 +293,7 @@ function corner(previousX, challenge = false, shot = back) {
   game.receiverX = previousX
   game.path = flight({ x: 0, y: 1.6, z: 2.4 }, 0, { ...back, power: 1, sideTilt: 0.55 })
   game.swing(1, shot, game.path.impact * 1000 + 1)
+  game.advance(game.pending.contact)
   return game
 }
 
@@ -361,6 +366,8 @@ test('協力でも350ms前から振れ、遅い球は浮く', () => {
     const bounce = game.since + game.path.impact * 1000
     game.swing(1, shot, bounce - 350 - extra)
     game.advance(bounce + 5)
+    assert.equal(game.source, 0)
+    game.advance(bounce + 25)
     assert.equal(game.source, extra ? 0 : 1)
     game.restart()
     start(game)
@@ -414,6 +421,12 @@ test('以前は通常球だった横移動の遅れでも浮く。先行入力�
 test('受付開始直後のスマッシュは台に入り、深い球への先行入力は浮く', () => {
   const early = corner(1.5)
   early.swing(0, front, early.since + early.path.impact * 1000 + 1)
+  assert.equal(early.source, 1)
+  const contact = early.pending.contact
+  early.advance(contact - 1)
+  assert.equal(early.source, 1)
+  early.advance(contact)
+  assert.equal(early.source, 0)
   assert.ok(early.path.isSmash)
   assert.equal(early.path.result, 'イン')
   const game = new Duel()
