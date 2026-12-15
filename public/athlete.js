@@ -1,26 +1,96 @@
 import * as T from './three.module.js'
+import { plate } from './model.js'
 import { radius, toss } from './physics.js'
 
-const up = new T.Vector3(0, 1, 0)
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
-const ballJoint = new T.SphereGeometry(1, 20, 12)
 const panel = new T.BoxGeometry()
-const shell = new T.LatheGeometry([
-  [0, -0.5], [0.88, -0.5], [1, -0.42], [0.86, 0.41], [0.76, 0.5], [0, 0.5],
-].map(([x, y]) => new T.Vector2(x, y)), 16)
-function casing(profile) {
-  return new T.LatheGeometry(profile.map(([height, radius]) => new T.Vector2(radius, height)), 24)
+const collar = new T.CylinderGeometry(0.81, 1, 1, 24)
+const socket = new T.SphereGeometry(1, 24, 16)
+const axle = new T.CylinderGeometry(1, 1, 1, 24).rotateZ(Math.PI / 2)
+// 下から順に [高さ、半幅、前後の半径、前後の中心、側面の持ち上げ量]。
+// 周回の継ぎ目も同じ頂点を使い、ハイライトが途切れないようにする。
+function shell(rows) {
+  const vertices = [], faces = []
+  const n = 32
+  for (const [y, w, d, z = 0, rise = 0] of rows) {
+    const base = vertices.length / 3
+    for (let i = 0; i < n; i++) {
+      const angle = i * 2 * Math.PI / n
+      const x = Math.sin(angle)
+      vertices.push(w * x, y + rise * x * x, z + d * Math.cos(angle))
+      if (!base) continue
+      const a = base + i, b = base + (i + 1) % n
+      faces.push(a - n, b - n, a, a, b - n, b)
+    }
+  }
+  const last = (rows.length - 1) * n
+  for (let i = 1; i < n - 1; i++)
+    faces.push(0, i + 1, i, last, last + i, last + i + 1)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  geometry.setIndex(faces)
+  geometry.computeVertexNormals()
+  return geometry
 }
-const chest = casing([[-0.5, 0], [-0.5, 0.57], [-0.24, 0.72], [0.16, 0.99], [0.32, 1], [0.44, 0.8], [0.5, 0.41], [0.5, 0]])
-const helmet = casing([[-0.52, 0], [-0.47, 0.68], [-0.2, 0.96], [0.17, 1], [0.35, 0.88], [0.47, 0.61], [0.52, 0.28], [0.53, 0]])
-const bearing = new T.TorusGeometry(0.061, 0.009, 6, 24)
-const headPivot = new T.Vector3(0, 0.31, 0.064)
-
-// 正は画面右への横転。選手とラケットで一周の進み方を揃える。
-export function rollAngle(phase) {
-  const dive = 0.92 * T.MathUtils.smoothstep(phase, 0, 0.09)
-  return T.MathUtils.lerp(dive, 2 * Math.PI, T.MathUtils.smoothstep(phase, 0.09, 0.76))
-}
+const helmet = shell([
+  [-0.119, 0.049, 0.064, 0.068], [-0.095, 0.092, 0.115, 0.035],
+  [-0.031, 0.132, 0.169, 0.004], [0.049, 0.14, 0.18, -0.009],
+  [0.094, 0.122, 0.156, -0.014], [0.133, 0.074, 0.093, -0.018], [0.14, 0.031, 0.042, -0.02],
+])
+const visor = shell([
+  [-0.077, 0.092, 0.102, 0.054, 0.039], [-0.034, 0.137, 0.165, 0.018, 0.024],
+  [0.043, 0.145, 0.182, 0.001, 0.012], [0.048, 0.129, 0.156, 0.002],
+])
+const sensor = new T.LatheGeometry([
+  new T.Vector2(0.143, 0), new T.Vector2(0.144, 0.012),
+], 28, -1.07, 2.14)
+const torso = shell([
+  [-0.535, 0.131, 0.115], [-0.478, 0.22, 0.163, -0.029],
+  [-0.395, 0.207, 0.149, -0.026], [-0.326, 0.168, 0.127],
+  [-0.24, 0.179, 0.141, 0.014], [-0.14, 0.247, 0.17, 0.01],
+  [-0.048, 0.298, 0.186], [0.066, 0.29, 0.158], [0.118, 0.203, 0.121],
+  [0.178, 0.109, 0.096, 0.04], [0.246, 0.083, 0.08, 0.059],
+])
+const mantle = shell([
+  [-0.202, 0.199, 0.153, 0.009, 0.115], [-0.152, 0.255, 0.177, 0.009, 0.109],
+  [-0.028, 0.329, 0.204, 0.002, 0.033], [0.057, 0.346, 0.188, -0.003],
+  [0.096, 0.303, 0.153, 0, -0.012], [0.143, 0.137, 0.114, 0.016],
+])
+// 各リンクの +Y は肩・腰側。上腕と腿は付け根、前腕とすねは関節の下に厚みを持たせる。
+const upperArm = shell([
+  [-0.42, 0.67, 0.72], [-0.23, 0.82, 0.86], [0.02, 0.95, 1.04, 0.08],
+  [0.31, 0.99, 1.13], [0.44, 0.77, 0.78],
+])
+const forearm = shell([
+  [-0.43, 0.59, 0.69], [-0.31, 0.67, 0.74], [0.13, 1.02, 1.09, -0.08],
+  [0.29, 0.98, 1.05, -0.09], [0.4, 0.75, 0.8],
+])
+const thigh = shell([
+  [-0.406, 0.76, 0.82], [-0.29, 0.92, 1.06, 0.14], [0.11, 1.12, 1.32, 0.19],
+  [0.33, 1.16, 1.25], [0.47, 0.91, 1.01],
+])
+const shin = shell([
+  [-0.45, 0.54, 0.61], [-0.29, 0.65, 0.75], [0.078, 0.96, 1.21, -0.22],
+  [0.22, 1, 1.22, -0.2], [0.38, 0.85, 0.94], [0.43, 0.65, 0.68],
+])
+const trainer = shell([
+  [-0.099, 0.118, 0.196, 0.06], [-0.077, 0.127, 0.234, 0.076],
+  [-0.038, 0.128, 0.229, 0.075], [-0.009, 0.122, 0.197, 0.053],
+  [0.055, 0.107, 0.123, -0.012], [0.083, 0.087, 0.094, -0.018],
+])
+const housing = plate([[-0.95, 0.25], [-0.62, 0.5], [0.62, 0.5], [0.95, 0.25],
+  [0.83, -0.24], [0.53, -0.5], [-0.53, -0.5], [-0.83, -0.24]], 1, 0.045)
+const sole = new T.PlaneGeometry(0.62, 0.92).rotateX(-Math.PI / 2)
+const shade = document.createElement('canvas')
+shade.width = shade.height = 64
+const brush = shade.getContext('2d')
+const gradient = brush.createRadialGradient(32, 32, 0, 32, 32, 32)
+gradient.addColorStop(0, '#000')
+gradient.addColorStop(1, 'transparent')
+brush.fillStyle = gradient
+brush.fillRect(0, 0, 64, 64)
+const footShadow = new T.CanvasTexture(shade)
+const headPivot = new T.Vector3(0, 0.296, 0.064)
 
 export function athlete(scene, near, racket, gripHeight, blue = near) {
   const root = new T.Group()
@@ -30,22 +100,34 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const paint = (color, metalness, roughness) => new T.MeshStandardMaterial({
     color, metalness, roughness, transparent: near, depthWrite: !near,
   })
-  const armor = paint(blue ? 0x127aff : 0xff223c, 0.56, 0.21)
-  const carbon = paint(0x192438, 0.48, 0.34)
-  const steel = paint(0xc5d1df, 0.78, 0.2)
+  const armor = paint(blue ? 0x0080ff : 0xf20a27, 0.48, 0.31)
+  armor.emissive.setHex(blue ? 0x002e65 : 0x600016)
+  const carbon = paint(0x111a2c, 0.54, 0.27)
+  const steel = paint(0x8797af, 0.68, 0.27)
   const glass = paint(0x040a17, 0.51, 0.095)
-  const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffdfac, transparent: near, depthWrite: !near })
-  const finishes = [armor, carbon, steel, glass, strip]
-  function setOpacity(value) {
-    for (const finish of finishes) finish.opacity = value
+  const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffeee8, transparent: near, depthWrite: !near })
+  // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
+  const panels = []
+  const target = new T.Vector3(), center = new T.Vector3()
+  function focus(camera, ball, foreground) {
+    if (foreground) ball.getWorldPosition(target).project(camera)
+    for (const mesh of panels) {
+      if (!foreground) {
+        mesh.material.opacity = 1
+        continue
+      }
+      mesh.getWorldPosition(center).project(camera)
+      const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
+      mesh.material.opacity = 0.22 + 0.72 * T.MathUtils.smoothstep(distance, 0.12, 0.46)
+    }
   }
-  setOpacity(near ? 0.38 : 1)
-  function part(parent, geometry, material, x, y, z, w, h, d) {
-    const mesh = new T.Mesh(geometry, material)
-    mesh.castShadow = material !== strip
+  function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
+    const mesh = new T.Mesh(geometry, near ? material.clone() : material)
+    mesh.castShadow = !material.isMeshBasicMaterial
     mesh.position.set(x, y, z)
     mesh.scale.set(w, h, d)
     if (near) {
+      panels.push(mesh)
       const mask = new T.Mesh(geometry, depth)
       mask.renderOrder = 10
       mesh.renderOrder = 11
@@ -55,53 +137,76 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     return mesh
   }
   const body = new T.Group(), head = new T.Group()
+  body.scale.set(0.66, 1, 0.71)
+  head.scale.setScalar(0.8)
   root.add(body, head)
-  part(body, shell, carbon, 0, -0.33, 0, 0.14, 0.43, 0.116)
-  part(body, chest, armor, 0, -0.055, 0, 0.28, 0.35, 0.169)
-  part(body, shell, carbon, 0, -0.501, 0, 0.188, 0.134, 0.13)
-  part(body, shell, steel, 0, 0.163, 0.028, 0.072, 0.16, 0.071)
-  part(head, helmet, armor, 0, 0.02, 0, 0.152, 0.263, 0.164)
-  part(head, shell, carbon, 0, -0.078, 0.035, 0.116, 0.074, 0.129)
-  for (const y of [-0.38, -0.315, -0.25]) {
-    part(body, shell, steel, 0, y, 0, 0.139, 0.029, 0.12)
-  }
-  part(head, ballJoint, glass, 0, 0.015, 0.058, 0.155, 0.089, 0.137)
-  part(head, panel, strip, 0, 0.023, 0.193, 0.151, 0.022, 0.012)
-  part(head, panel, carbon, 0, 0.005, -0.156, 0.16, 0.067, 0.024)
-  part(head, panel, strip, 0, 0.005, -0.17, 0.102, 0.014, 0.008)
-  for (const side of [-1, 1]) {
-    part(head, shell, steel, side * 0.136, 0.012, 0, 0.057, 0.041, 0.057).rotation.z = side * Math.PI / 2
-    part(body, ballJoint, armor, side * 0.252, 0.049, 0, 0.117, 0.107, 0.122)
-    part(body, bearing, steel, side * 0.35, 0.048, 0, 1, 1, 1).rotation.y = Math.PI / 2
-    part(body, panel, steel, side * 0.143, 0.043, 0.129, 0.134, 0.022, 0.022).rotation.z = side * 0.38
-    part(body, panel, carbon, 0, -0.023, side * 0.131, 0.108, 0.205, 0.054)
-    part(body, panel, strip, 0, -0.018, side * 0.164, 0.029, 0.139, 0.009)
-    part(body, panel, steel, side * 0.127, 0.057, -0.146, 0.154, 0.028, 0.023).rotation.z = side * 0.22
-  }
+  part(head, helmet, armor, 0, 0, 0)
+  part(head, visor, glass, 0, 0, 0)
+  part(head, sensor, strip, 0, 0.002, 0.009, 1, 1, 1.22)
+  part(body, torso, carbon, 0, 0, 0)
+  part(body, mantle, armor, 0, 0, 0)
+  part(body, panel, strip, 0, -0.01, -0.201, 0.022, 0.115, 0.01).rotation.x = 0.114
   const delta = new T.Vector3()
-  // リンクだけを伸縮し、両端の関節は一定の径に保つ。
-  function limb(radius, distal) {
-    const pivot = part(root, ballJoint, carbon, 0, 0, 0, radius, radius, radius)
+  const basis = new T.Matrix4(), along = new T.Vector3(), outward = new T.Vector3()
+  // +Y は肩または腰側、+X はヒンジ軸。伸縮するのは内部のシャフトだけ。
+  function limb(radius, length, shape, distal) {
     const link = new T.Group()
     root.add(link)
-    part(link, shell, steel, 0, 0, 0, radius * 0.64, 1, radius * 0.64)
-    part(link, shell, distal ? armor : carbon, 0, -0.048, 0, radius, 0.67, radius)
-    part(link, shell, steel, 0, 0.288, 0, radius * 0.84, 0.064, radius * 0.84)
-    part(link, shell, distal ? carbon : armor, 0, -0.3, 0, radius * 1.06, 0.17, radius * 1.06)
-    return (a, b) => {
-      pivot.position.copy(a)
+    const rod = part(link, collar, steel, 0, 0, 0, radius * 0.51, 1, radius * 0.51)
+    const joint = new T.Group()
+    link.add(joint)
+    if (distal) {
+      part(joint, axle, carbon, 0, 0, 0, radius * 1.88, radius * 0.81, radius * 0.81)
+      for (const dir of [-1, 1])
+        part(joint, axle, steel, dir * radius * 0.95, 0, 0, 0.009, radius * 0.51, radius * 0.51)
+    } else {
+      part(joint, socket, carbon, 0, 0, 0, radius, radius * 1.04, radius)
+    }
+    part(link, shape, distal ? armor : carbon, 0, 0, 0, radius, length, radius * 1.09)
+    return (a, b, hinge) => {
       link.position.lerpVectors(a, b, 0.5)
-      link.scale.y = delta.subVectors(b, a).length()
-      link.quaternion.setFromUnitVectors(up, delta.normalize())
+      const span = along.subVectors(a, b).length()
+      rod.scale.y = span
+      joint.position.y = span / 2
+      along.normalize()
+      outward.crossVectors(hinge, along).normalize()
+      link.quaternion.setFromRotationMatrix(basis.makeBasis(hinge, along, outward))
     }
   }
-  const armLength = 0.92
-  const shoulderX = 0.252
-  // 各足を下ろした時の基準位置を root.parent 座標で保持。分割画面の視点回転は含めない。
+  const direction = new T.Vector3(), pole = new T.Vector3()
+  // 2本の等長リンクで目標に届く曲げ量を求める。伸び切っても曲げ面の法線は保つ。
+  function chain(radius, length, proximal, distal) {
+    const upper = limb(radius, length, proximal, false)
+    const lower = limb(radius * 0.94, length, distal, true)
+    const mid = new T.Vector3(), hinge = new T.Vector3(1, 0, 0)
+    const axis = new T.Vector3()
+    return (start, end, bend) => {
+      const half = direction.subVectors(end, start).length() / 2
+      if (half < 1e-6) direction.set(0, -1, 0).applyQuaternion(body.quaternion)
+      else direction.normalize()
+      pole.copy(bend).addScaledVector(direction, -bend.dot(direction))
+      if (pole.lengthSq() < 0.0001) {
+        // 手が肩に近づき、曲げ方向と腕が一直線になったときも直交軸を作る。
+        pole.set(0, 0, 1).applyQuaternion(body.quaternion)
+        if (Math.abs(pole.dot(direction)) > 0.95) pole.set(0, 1, 0).applyQuaternion(body.quaternion)
+        pole.addScaledVector(direction, -pole.dot(direction))
+      }
+      pole.normalize()
+      mid.lerpVectors(start, end, 0.5).addScaledVector(pole, Math.sqrt(Math.max(0, length ** 2 - half ** 2)))
+      axis.crossVectors(direction, pole).normalize()
+      if (axis.dot(hinge) < 0) axis.negate()
+      hinge.copy(axis)
+      upper(start, mid, hinge)
+      lower(mid, end, hinge)
+    }
+  }
+  const armLength = 0.92, legLength = 1.04
+  const shoulderX = 0.252 * body.scale.x
+  // 踏み替える足だけを動かす。接地点はコート座標に保存する。
   const plants = [new T.Vector3(), new T.Vector3()]
+  const goals = [new T.Vector3(), new T.Vector3()]
   const start = new T.Vector3()
   let planted = false, moving = -1, progress = 0
-  // 得点やトスのやり直しからは滑らかに構え、投げ上げ後は球の時刻に合わせる。
   let setup = 1
   function servePose(age, dt) {
     const target = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0.28, 0.74)
@@ -113,95 +218,116 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     planted = false
     moving = -1
   }
-  function footwork(dt) {
-    if (!planted) {
-      for (const plant of plants) plant.copy(root.position)
-      planted = true
+  function footwork(dt, phase, direction) {
+    // 空中で着地点を決め、踏み込んだ足は腰が沈みきるまでコートに固定する。
+    if (phase >= 0.55 && phase < 0.89) {
+      moving = -1
+      if (phase < 0.76) {
+        for (let i = 0; i < 2; i++) {
+          const side = 2 * i - 1
+          const lead = side === -direction
+          plants[i].set(root.position.x + sign * side * (lead ? 0.56 : 0.39), 0,
+            root.position.z + sign * (lead ? 0.19 : -0.29))
+        }
+      }
+      return 0
     }
+    for (let i = 0; i < 2; i++) {
+      const side = (2 * i - 1) * sign
+      goals[i].set(root.position.x + side * (0.425 - 0.085 * setup), 0,
+        root.position.z + side * (0.1 + 0.108 * setup))
+      if (!planted) plants[i].copy(goals[i])
+    }
+    planted = true
     if (moving < 0) {
-      const left = root.position.distanceTo(plants[0])
-      const right = root.position.distanceTo(plants[1])
-      if (Math.max(left, right) < 0.16) return 0
-      // 最初は進行側を開き、次に取り残された足を寄せる。
-      const lead = sign * (root.position.x - plants[0].x) > 0 ? 1 : 0
+      const left = goals[0].distanceTo(plants[0]), right = goals[1].distanceTo(plants[1])
+      if (Math.max(left, right) < 0.13) return 0
+      const lead = sign * (goals[0].x - plants[0].x) > 0 ? 1 : 0
       moving = Math.abs(left - right) < 0.04 ? lead : left > right ? 0 : 1
       start.copy(plants[moving])
       progress = 0
     }
-    progress = Math.min(1, progress + dt / 0.12)
-    plants[moving].lerpVectors(start, root.position, T.MathUtils.smoothstep(progress, 0, 1))
+    progress = Math.min(1, progress + dt / 0.135)
+    plants[moving].lerpVectors(start, goals[moving], T.MathUtils.smoothstep(progress, 0, 1))
     if (progress === 1) moving = -1
-    return Math.sin(progress * Math.PI)
+    return Math.sin(progress * Math.PI) ** 2
   }
+  const spin = new T.Quaternion(), carry = new T.Quaternion()
+  const depthAxis = new T.Vector3(0, 0, 1)
+  const lateralAxis = new T.Vector3(1, 0, 0)
+  const fold = new T.Euler(0, 0, 0, 'YXZ')
+  let yaw = 0, pitch = 0, turnY = 0, stanceHeight = 0
   const palmHeight = 0.044
-  const arms = [],
-    legs = []
+  const arms = [], legs = []
   for (const side of [-1, 1]) {
     const index = legs.length
-    const shoulder = new T.Vector3(), joint = new T.Vector3()
-    const upperArm = limb(0.087, false), lowerArm = limb(0.076, true)
-    const hand = part(root, ballJoint, carbon, 0, 0, 0, 0.079, 0.096, 0.078)
-    const bend = new T.Vector3()
-    arms.push((target, cross = 0, open = 0) => {
-      hand.scale.set(0.079 + 0.024 * open, T.MathUtils.lerp(0.096, palmHeight, open), 0.078 + 0.069 * open)
-      shoulder
-        .set(side * shoulderX, 0.035, 0)
-        .applyQuaternion(body.quaternion)
-        .add(body.position)
-      // 上腕と前腕の長さを揃え、遠い球では肘を伸ばし切って柄に合わせる。
-      delta.subVectors(target, shoulder)
-      const half = delta.length() / 2
-      delta.normalize()
+    const shoulder = new T.Vector3(), bend = new T.Vector3()
+    const arm = chain(0.064, armLength / 2, upperArm, forearm)
+    const hand = new T.Group()
+    root.add(hand)
+    part(hand, housing, carbon, 0, 0, 0, 0.09, 0.079, 0.127)
+    part(hand, housing, armor, 0, -0.036, 0, 0.079, 0.034, 0.101)
+    const fingers = new T.Group()
+    hand.add(fingers)
+    fingers.position.z = 0.052
+    for (let i = 0; i < 4; i++)
+      part(fingers, housing, carbon, (i - 1.5) * 0.036, 0, 0.046, 0.016, 0.046, 0.104)
+    part(hand, housing, carbon, -side * 0.075, 0.02, 0.027, 0.029, 0.049, 0.101).rotation.y = side * 0.53
+    arms.push((target, cross, open, tuck) => {
+      shoulder.set(side * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
       bend.set(side * 0.72, -1, -0.35 + cross * 1.32)
-      bend.addScaledVector(delta, -bend.dot(delta)).normalize()
-      joint
-        .lerpVectors(shoulder, target, 0.5)
-        .addScaledVector(bend, Math.sqrt(Math.max(0, (armLength / 2) ** 2 - half ** 2)))
-      upperArm(shoulder, joint)
-      lowerArm(joint, target)
+      if (tuck) bend.lerp(delta.set(side, -0.55, -0.2).applyQuaternion(body.quaternion), tuck)
+      arm(shoulder, target, bend)
       hand.position.copy(target)
+      fingers.rotation.x = -1.56 * (1 - open)
+      if (side < 0) {
+        hand.quaternion.copy(racket.quaternion)
+        if (near) hand.quaternion.premultiply(root.quaternion)
+        hand.rotateX(Math.PI / 2)
+      } else hand.rotation.x = 0.52 * (1 - open)
     })
-    const hip = new T.Vector3(), knee = new T.Vector3()
+    const hip = new T.Vector3(), leg = chain(0.079, legLength / 2, thigh, shin)
     const shoe = new T.Group(), foot = shoe.position
+    shoe.scale.set(0.68, 1, 0.82)
     root.add(shoe)
-    part(shoe, shell, carbon, 0, -0.043, 0.067, 0.114, 0.12, 0.218)
-    part(shoe, shell, armor, 0, 0.018, 0.053, 0.098, 0.081, 0.17)
-    const upperLeg = limb(0.108, false), lowerLeg = limb(0.091, true)
-    shoe.rotation.y = side * 0.28
-    legs.push((lift, setup, tuck) => {
-      // 急に遠い球へ踏み込んだ時だけ接地位置を脚の届く範囲に制限する。
+    const contact = new T.Mesh(sole, new T.MeshBasicMaterial({
+      map: footShadow, transparent: true, depthWrite: false,
+    }))
+    contact.scale.copy(shoe.scale)
+    root.add(contact)
+    part(shoe, trainer, carbon, 0, 0, 0)
+    legs.push((lift, tuck) => {
       const plant = plants[index]
-      delta.subVectors(plant, root.position).clampLength(0, 0.54)
-      plant.addVectors(root.position, delta)
       const rise = moving === index ? lift : 0
-      foot.set(side * (0.44 - 0.085 * setup) + sign * delta.x, 0.108 + rise * 0.1,
-        side * (0.1 + 0.108 * setup) + sign * delta.z)
-      shoe.rotation.x = -0.13 * rise
+      hip.set(side * 0.135 * body.scale.x, -0.516, 0).applyQuaternion(body.quaternion).add(body.position)
+      foot.subVectors(plant, root.position).multiply(axes)
+      foot.y = 0.108 + rise * 0.115
+      // 急な切り返しで脚が届かなくなるときだけ、接地点を腰側へ引き寄せる。
+      const reach = Math.sqrt(Math.max(0, legLength ** 2 - (foot.y - hip.y) ** 2))
+      delta.set(foot.x - hip.x, 0, foot.z - hip.z)
+      if (!tuck && delta.lengthSq() > reach ** 2) {
+        delta.setLength(reach)
+        foot.x = hip.x + delta.x
+        foot.z = hip.z + delta.z
+        plant.set(root.position.x + sign * foot.x, 0, root.position.z + sign * foot.z)
+      }
       if (tuck) {
-        // 腰の下に両脚を畳み、胴体と一緒に回す。
-        delta.set(side * 0.24, -0.63, -0.17).applyQuaternion(body.quaternion).add(body.position)
+        delta.set(side * 0.19, -0.81 + side * 0.11, 0.22 + side * 0.17).applyQuaternion(body.quaternion).add(body.position)
         foot.lerp(delta, tuck)
       }
-      shoe.rotation.z = body.rotation.z
-      hip
-        .set(side * 0.119, -0.54, 0)
-        .applyQuaternion(body.quaternion)
-        .add(body.position)
-      knee.lerpVectors(hip, foot, 0.5)
-      knee.x += side * 0.075
-      knee.z += 0.23 + (1.46 - body.position.y) * 0.24 + 0.05 * rise
-      if (tuck) {
-        delta.set(side * 0.28, -0.45, 0.34).applyQuaternion(body.quaternion).add(body.position)
-        knee.lerp(delta, tuck)
-      }
-      upperLeg(hip, knee)
-      lowerLeg(knee, foot)
+      shoe.rotation.set(-0.19 * rise, side * 0.22, 0)
+      if (tuck) shoe.quaternion.slerp(body.quaternion, tuck)
+      contact.position.set(foot.x, 0.004 - scene.position.y, foot.z + 0.055)
+      contact.material.opacity = (1 - tuck) * (0.9 - 0.45 * rise)
+      bend.set(side * 0.36, 0, 1)
+      if (tuck) bend.lerp(delta.copy(bend).applyQuaternion(body.quaternion), tuck)
+      leg(hip, foot, bend)
     })
   }
   const axes = new T.Vector3(sign, 1, sign)
   const grip = new T.Vector3(),
     free = new T.Vector3()
-  function update(time, dt, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0) {
+  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0) {
     grip
       .set(0, near ? 0 : -gripHeight, 0)
       .applyQuaternion(racket.quaternion)
@@ -226,7 +352,9 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
         T.MathUtils.damp(Math.max(3.12, Math.abs(root.position.z)), step, 15, dt),
       )
     root.position.z = T.MathUtils.lerp(root.position.z, -sign * (toss.z + 0.81), setup)
-    const liftFoot = footwork(dt)
+    const phase = Math.abs(tumble)
+    const direction = Math.sign(tumble)
+    const liftFoot = footwork(dt, phase, direction)
     grip.sub(root.position).multiply(axes)
     const lean = T.MathUtils.clamp(grip.z - 0.7, 0, 1)
     const breath = Math.sin(time * 0.003 + sign) * 0.026
@@ -243,20 +371,23 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       leanX = T.MathUtils.clamp(T.MathUtils.lerp(front, back, cross), -0.52, 0.52)
     }
     // 構えでは膝を緩め、踏み込みで重心を落とし、振り抜きで伸びる。
-    const height = 1.44 + T.MathUtils.clamp((grip.y - 1.3) * 0.24, -0.18, 0.18)
+    const height = 1.44 + 0.045 * Math.abs(load) - 0.24 * Math.abs(finish) + T.MathUtils.clamp((grip.y - 1.3) * 0.24, -0.18, 0.18)
       - 0.055 * reach + 0.065 * stroke - 0.035 * liftFoot
+    stanceHeight = T.MathUtils.damp(stanceHeight || height,
+      T.MathUtils.lerp(height, 1.425 + 0.12 * lift, setup) + breath, 14, dt)
     body.position.set(
-      T.MathUtils.lerp(leanX, 0.045 - 0.115 * lift, setup),
-      T.MathUtils.damp(body.position.y || height, T.MathUtils.lerp(height, 1.425 + 0.12 * lift, setup) + breath, 14, dt),
+      T.MathUtils.lerp(leanX - 0.13 * load + 0.08 * finish, 0.045 - 0.115 * lift, setup),
+      stanceHeight,
       T.MathUtils.lerp(0.09 + lean * 0.43, 0.11 - 0.06 * lift, setup),
     )
-    body.rotation.x = T.MathUtils.lerp(0.36 + lean * 0.32 - 0.08 * stroke, 0.51 - 0.34 * lift, setup)
+    const leanForward = T.MathUtils.lerp(0.36 + lean * 0.32 - 0.08 * stroke, 0.51 - 0.34 * lift, setup)
     // 右肩を引いて右足に乗り、インパクトから腰を左へ戻す。
     const forehandTurn = -0.34 + 0.28 * reach + 0.55 * stroke
     const turn = near
       ? T.MathUtils.lerp(forehandTurn, 0.85 - stroke * 0.54, cross)
       : T.MathUtils.lerp(-0.31 + stroke * 0.52, 0.42 - stroke * 0.47, cross)
-    body.rotation.y = T.MathUtils.damp(body.rotation.y, T.MathUtils.lerp(turn, -0.54 - 0.18 * lift, setup), 18, dt)
+    turnY = T.MathUtils.damp(turnY, T.MathUtils.lerp(turn - 0.64 * load + 0.28 * finish, -0.54 - 0.18 * lift, setup), 18, dt)
+    body.rotation.set(leanForward, turnY, 0, 'XYZ')
     if (near) {
       // 台の奥で打つときは腕を引き伸ばさず、右肩ごと前に出る。
       const shoulder = free.set(-shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
@@ -264,28 +395,59 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       const forward = Math.sqrt(Math.max(0, armLength ** 2 - lateral))
       body.position.z += Math.max(0, grip.z - shoulder.z - forward)
     }
-    // 手前の選手はローカルの +X が画面左。肩から入り、両足を下ろして復帰。
-    const phase = Math.abs(tumble)
-    const tuck = T.MathUtils.smoothstep(phase, 0.08, 0.28) * (1 - T.MathUtils.smoothstep(phase, 0.61, 0.78))
-    // 大きく飛び込み、丸まって一回転。着地で沈んだ後に小さく跳ねる。
-    head.scale.setScalar(1 + 0.38 * tuck)
-    body.rotation.z = 0
+    // 台を見ながら肩を斜めに入れ、腰を遅らせて回り込む。
+    const tuck = T.MathUtils.smoothstep(phase, 0.1, 0.35) * (1 - T.MathUtils.smoothstep(phase, 0.63, 0.78))
+    const land = T.MathUtils.smoothstep(phase, 0.68, 0.82) * (1 - T.MathUtils.smoothstep(phase, 0.85, 1))
+    const bank = moving < 0 ? 0 : (moving === 0 ? -1 : 1) * 0.055 * liftFoot
+    body.rotation.z = bank
     if (tumble) {
-      const launch = T.MathUtils.smoothstep(phase, 0, 0.09)
-      body.rotation.z = Math.sign(tumble) * rollAngle(phase)
-      const dive = launch * (1 - T.MathUtils.smoothstep(phase, 0.09, 0.32))
-      const land = Math.max(0, 1 - Math.abs(phase - 0.76) / 0.12)
-      const spring = Math.max(0, 1 - Math.abs(phase - 0.9) / 0.10)
-      body.rotation.y *= 1 - tuck
-      body.rotation.x = T.MathUtils.lerp(body.rotation.x, 0.22, tuck)
-      body.position.x = T.MathUtils.lerp(body.position.x, 0, tuck) - Math.sign(tumble) * (0.34 * dive + 0.52 * T.MathUtils.smoothstep(phase, 0.09, 0.76) * (1 - phase))
-      body.position.y = T.MathUtils.lerp(height - 0.33 * dive, 0.69 + 0.18 * Math.cos(body.rotation.z) ** 2, tuck)
-        - 0.36 * land + 0.16 * spring
+      const dive = T.MathUtils.smoothstep(phase, 0, 0.26) * (1 - T.MathUtils.smoothstep(phase, 0.66, 1))
+      const twist = -direction * (0.82 - 1.14 * T.MathUtils.smoothstep(phase, 0.26, 0.78))
+      const angle = 2 * Math.PI * T.MathUtils.smoothstep(phase, 0.065, 0.81)
+      spin.setFromAxisAngle(depthAxis, direction * angle)
+      const curl = 0.16 + 0.46 * Math.sin(phase * Math.PI) ** 2
+      body.rotation.set(T.MathUtils.lerp(leanForward, curl, dive),
+        T.MathUtils.lerp(turnY, twist, dive), bank * (1 - dive), 'YXZ')
+      body.rotation.x = T.MathUtils.lerp(body.rotation.x, 0.87, land)
+      body.rotation.z += direction * 0.26 * land
+      body.quaternion.premultiply(spin)
+      body.position.x = T.MathUtils.lerp(body.position.x, direction * (0.22 - 0.89 * phase), dive)
+      body.position.y = T.MathUtils.lerp(body.position.y, 0.95 + 0.36 * Math.cos(angle), tuck)
+      body.position.lerp(delta.set(-direction * 0.35, 0.95, 0.35), land)
+
+      // 肩が倒れる途中で外へ払い、面を巻き込んでから着地に合わせて開く。
+      const sweep = T.MathUtils.smoothstep(phase, 0.07, 0.27) * (1 - T.MathUtils.smoothstep(phase, 0.28, 0.46))
+      const wrap = T.MathUtils.smoothstep(phase, 0.28, 0.46) * (1 - T.MathUtils.smoothstep(phase, 0.64, 0.88))
+      grip.lerp(delta.set(-0.39, -0.13, 0.36).applyQuaternion(body.quaternion).add(body.position), wrap)
+      grip.lerp(delta.set(-direction * 0.65, 0.88 - phase * 3, 0.42).add(body.position), sweep)
+      const shoulder = free.set(-shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
+      grip.lerp(delta.set(-0.82, 0.075, 0.09).add(body.position), land)
+      grip.sub(shoulder).clampLength(0, armLength).add(shoulder)
+      // 面をたたむ動きと一周の回転を分け、最短経路の切り替わりで裏返るのを防ぐ。
+      fold.set(curl, twist, 0)
+      carry.setFromEuler(fold)
+      racket.quaternion.premultiply(root.quaternion)
+      racket.quaternion.slerp(carry, wrap)
+      carry.setFromAxisAngle(depthAxis, 2.91 * wrap)
+      racket.quaternion.multiply(carry).premultiply(spin).premultiply(root.quaternion)
+      carry.setFromAxisAngle(depthAxis, sign * 1.28 * land)
+      racket.quaternion.premultiply(carry)
+      carry.setFromAxisAngle(lateralAxis, -sign * 0.95 * land)
+      racket.quaternion.premultiply(carry)
+      racket.position.copy(grip).multiply(axes).add(root.position)
+      if (!near) racket.position.add(delta.set(0, gripHeight, 0).applyQuaternion(racket.quaternion))
     }
-    head.position.copy(headPivot).applyQuaternion(body.quaternion).add(body.position)
-    const gaze = tossAge === undefined ? 0 : Math.sin(Math.PI * Math.min(tossAge, 1))
-    head.rotation.set(T.MathUtils.lerp(0.12 + lean * 0.09, 0.24, setup) - 0.86 * gaze, -0.05 + 0.53 * setup, body.rotation.z)
-    arms[0](grip, cross)
+    head.position.copy(headPivot).multiply(body.scale).applyQuaternion(body.quaternion).add(body.position)
+    // 追視は左右の描画前に一度だけ更新し、浮き球も首の可動範囲に収める。
+    root.worldToLocal(ball.getWorldPosition(delta)).sub(head.position)
+    const forward = Math.max(0.42, delta.z)
+    const lookY = T.MathUtils.clamp(Math.atan2(delta.x, forward), -0.82, 0.82)
+    const lookX = T.MathUtils.clamp(-Math.atan2(delta.y, Math.hypot(forward, delta.x)), -0.69, 0.51)
+    pitch = T.MathUtils.damp(pitch, lookX, 14, dt)
+    yaw = T.MathUtils.damp(yaw, lookY, 16, dt)
+    head.rotation.set(pitch, yaw, bank)
+    if (tuck) head.quaternion.slerp(body.quaternion, tuck)
+    arms[0](grip, cross, 0, tuck)
     // 空いている手は胸の前に保ち、振り抜きに合わせて引く。
     free.set(0.48 + 0.16 * cross + 0.08 * stroke, -0.08 + 0.11 * stroke,
       0.53 - 0.31 * cross - 0.21 * stroke).add(body.position)
@@ -301,8 +463,14 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       delta.set(0.26, -0.24, 0.32).applyQuaternion(body.quaternion).add(body.position)
       free.lerp(delta, tuck)
     }
-    arms[1](free, 0, open)
-    for (const leg of legs) leg(liftFoot, setup, tuck)
+    // 空いた手とラケットを反対に開いて着地の勢いを受け止める。
+    if (land) free.lerp(delta.set(0.32, -0.58, 0.32).add(body.position), land)
+    arms[1](free, 0, Math.max(open, land), tuck)
+    for (let i = 0; i < legs.length; i++) {
+      const trailing = 2 * i - 1 === direction
+      const foldLeg = trailing && phase > 0.63 ? 1 - T.MathUtils.smoothstep(phase, 0.66, 0.82) : tuck
+      legs[i](liftFoot, foldLeg)
+    }
   }
-  return { update, reset, setOpacity, servePose }
+  return { update, reset, focus, servePose }
 }

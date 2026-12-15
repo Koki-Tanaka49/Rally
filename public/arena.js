@@ -1,14 +1,9 @@
 import * as T from './three.module.js'
-
-const spectator = await new T.BufferGeometryLoader().loadAsync('/spectator.json').catch(error => {
-  document.querySelector('#menu').textContent = '会場を読み込めませんでした。再読み込みしてください。'
-  throw error
-})
-spectator.computeVertexNormals()
+import { spectator } from './spectator.js'
 
 // 段床、座席、観客、照明を形状ごとにまとめて描画する。
 export function arena(scene) {
-  const blocks = [], lights = []
+  const blocks = [], lights = [], lenses = [], windows = []
   // 上着、肌、髪。個人ごとの明暗は座席の位置に合わせて付ける。
   const outfits = [
     [0x385583, 0xb57454, 0x211920], [0x9b3940, 0xdca883, 0x402619],
@@ -20,66 +15,112 @@ export function arena(scene) {
   const pose = new T.Object3D()
   const random = () => T.MathUtils.seededRandom()
   T.MathUtils.seededRandom(37)
-  for (let row = 0; row < 10; row++) {
-    const z = -5.35 - row * 0.57
-    const y = row * 0.29
-    for (let section = -2; section <= 2; section++) {
-      const x = section * 4.5
-      const front = z + Math.abs(section) * 0.45
-      blocks.push([x, y - 0.17, front, 4.5, 0.34, 0.61, 0x0a101c])
-      for (const side of [-1, 1])
-        lights.push([x + side * 2.04, y, front + 0.28, 0.32, 0.013, 0.035, 0x6381aa])
-      if (row % 3 === 0) {
-        blocks.push([x + 1.86, y + 0.37, front, 0.026, 0.74, 0.026, 0x7c8d99])
+  // コートを囲む二層のスタンド。各区画の内側がローカルの +Z。
+  const pitch = Math.PI / 10
+  const half = Math.tan(pitch / 2)
+  const rear = outfits.map(() => [])
+  const floor = new T.Mesh(new T.CircleGeometry(18, 64), new T.MeshStandardMaterial({ color: 0x081122 }))
+  floor.rotation.x = -Math.PI / 2
+  floor.position.set(0, -0.065, 6.7)
+  scene.add(floor)
+  for (let section = -10; section < 10; section++) {
+    const angle = section * pitch, sin = Math.sin(angle), cos = Math.cos(angle)
+    function span(list, r, offset, y, width, height, depth, color, tilt = 0) {
+      list.push([r * sin + offset * cos, y, 6.7 - r * cos + offset * sin,
+        width, height, depth, color, -angle, tilt])
+    }
+    // ラウンジの奥壁、天井の間接照明、窓枠、腰壁と上階の張り出し。
+    span(blocks, 18.55, 0, 3.6, 6.1, 7.6, 0.24, 0x192944)
+    span(blocks, 16.5, 0, 1.03, 5.35, 2.25, 1.94, 0x243954)
+    span(blocks, 16.6, 0, 3.45, 5.45, 0.34, 2.58, 0x385474)
+    span(blocks, 15.76, 0, 2.29, 5.04, 0.41, 0.09, 0x315779)
+    span(lights, 15.29, 0, 3.56, 4.86, 0.029, 0.045, 0x55bfff)
+    span(lights, 15.8, 0, 3.27, 4.62, 0.026, 0.14, 0xffe0ae)
+    for (let i = -3; i <= 3; i++) {
+      const x = i * 0.73
+      span(blocks, 15.78, x, 2.87, 0.045, 0.82, 0.12, 0x8298ae)
+      span(windows, 17.34, i * 0.79, 2.73, 0.8, 1.19, 1, random() < 0.32 ? 0x5980ac : 0xe69f6b)
+      span(lights, 16.8, x, 3.12, 0.28, 0.021, 0.1, 0xffdbab)
+      span(blocks, 16.98, x + 0.21, 2.68, 0.07, 1.13, 0.27, 0x23324a)
+      span(blocks, 16.53, x, 2.39, 0.45, 0.53, 0.22, 0x283046)
+      span(blocks, 18.21, i * 0.82, 6.05, 0.12, 2.56, 0.45, 0x435577)
+    }
+    span(blocks, 16, 0, 6.51, 5.85, 0.22, 5.3, 0x1a2b44)
+    span(lights, 14, 0, 6.38, 3.75, 0.025, 0.09, 0x518acf)
+
+    for (const [radius, base, rows] of [[12.24, 0, 6], [15.69, 3.64, 4]]) {
+      const run = (rows - 1) * 0.59
+      const rise = (rows - 1) * 0.305
+      for (const side of [-1, 1]) {
+        const edge = side * (radius * half - 0.34)
+        span(blocks, radius + run / 2, edge, base + rise / 2 + 0.65,
+          0.038, 0.038, Math.hypot(run, rise) + 0.08, 0xbdd0df, -Math.atan2(rise, run))
       }
-      for (let seat = -4; seat <= 4; seat++) {
-        const sx = x + seat * 0.414
-        blocks.push([sx, y + 0.33, front - 0.14, 0.36, 0.54, 0.09, 0x102038])
-        blocks.push([sx, y + 0.28, front, 0.36, 0.06, 0.33, 0x102038])
-        if (random() < 0.12) continue
-        const h = 0.84 + random() * 0.31
-        const width = 0.8 + random() * 0.34
-        const light = (0.55 + random() * 0.42) * (1 - row * 0.035)
-        const group = groups[Math.floor(random() * groups.length)]
-        group.push([sx, y + 0.32, front, width, h, width, new T.Color(light, light, light), -sx * 0.08 + random() * 0.6 - 0.3])
+      for (let row = 0; row < rows; row++) {
+        const r = radius + row * 0.59
+        const y = base + row * 0.305
+        const width = 2 * r * half
+        span(blocks, r, 0, y - 0.19, width + 0.08, 0.38, 0.61, 0x1e2c43)
+        const count = base ? 11 : 8
+        const step = (radius * 2 * half - 0.74) / count
+        for (const side of [-1, 1]) {
+          const edge = side * (radius * half - 0.34)
+          const aisle = width / 2 - Math.abs(edge)
+          span(blocks, r - 0.45, edge + side * aisle / 2, y - 0.235, aisle, 0.16, 0.29, 0x374966)
+          span(lights, r - 0.31, edge + side * 0.14, y - 0.051, 0.17, 0.019, 0.02, 0x88c6e6)
+          span(blocks, r, edge, y + 0.32, 0.025, 0.66, 0.025, 0x98aec8)
+        }
+        for (let seat = 0; seat < count; seat++) {
+          const offset = (seat - (count - 1) / 2) * step + (row % 2 ? 0.04 : -0.04)
+          const sx = r * sin + offset * cos, z = 6.7 - r * cos + offset * sin
+          const turn = Math.atan2(-sx, -z)
+          blocks.push([sx - Math.sin(turn) * 0.15, y + 0.34, z - Math.cos(turn) * 0.15,
+            step * 0.83, 0.52, 0.07, 0x174876, turn, -0.12])
+          blocks.push([sx, y + 0.28, z, step * 0.85, 0.069, 0.32, 0x162338, turn])
+          if (random() < 0.088) continue
+          const h = 0.82 + random() * 0.33
+          const w = 0.76 + random() * 0.33
+          const light = (0.28 + random() * 0.71) * (base ? 0.58 : 1)
+          const live = !base && row < 2 && Math.abs(section) <= 4
+          const group = (live ? groups : rear)[Math.floor(random() * outfits.length)]
+          group.push([sx, y + 0.32, z, w, h, w, new T.Color(light, light, light),
+            turn, live ? 0 : random() * 0.19 - 0.08])
+        }
       }
     }
   }
-  for (let section = -2; section <= 2; section++) {
-    blocks.push([section * 4.5 + 1.86, 2.04, -7.915 + Math.abs(section) * 0.45,
-      0.035, 0.036, 5.77, 0x96afc3, 0, Math.atan2(0.29, 0.57)])
-  }
-  // 低いサーブ視点で見える照明の吊り桁と上段の手すり。
-  blocks.push([0, 4.42, -5.55, 23, 0.18, 0.29, 0x192d44])
-  blocks.push([0, 4.36, -10.9, 23, 0.72, 0.36, 0x17223b])
-  blocks.push([0, 4.91, -5.55, 23, 0.067, 0.16, 0x3a526b])
-  for (let i = -10; i <= 10; i++) {
-    blocks.push([i, 4.65, -5.55, 0.044, 0.58, 0.044, 0x495c70])
-    blocks.push([i, 4.66, -5.55, 1.1, 0.035, 0.04, 0x5c7286, 0, 0, (i % 2 ? 1 : -1) * 0.46])
-    blocks.push([i, 4.2, -10.66, 0.034, 0.38, 0.08, 0x44536c])
-    lights.push([i, 4.59, -10.69, 0.94, 0.032, 0.04, 0x6289af])
-    lights.push([i, 4.32, -5.52, 0.69, 0.022, 0.19, 0x83b6d8])
+  // 二重の屋根リブから斜材で照明ユニットを吊るす。
+  for (let i = -9; i <= 9; i++) {
+    const y = 4.71 - 0.016 * i * i
+    const roll = -0.032 * i
+    blocks.push([i, y, -5.74, 1.04, 0.176, 0.73, 0x354c6b, 0, 0, roll])
+    blocks.push([i, y + 0.54, -5.43, 1.04, 0.084, 0.093, 0x65839e, 0, 0, roll])
+    blocks.push([i, y + 0.28, -5.43, 1.14, 0.044, 0.066, 0x8392ab, 0, 0, roll + (i % 2 ? 0.47 : -0.47)])
   }
   for (const side of [-1, 1]) {
-    blocks.push([side * 5.28, 0.23, 0, 0.7, 0.46, 11, 0x091323])
-    for (let i = 0; i < 10; i++) {
-      const z = -4.7 + i * 1.08
-      blocks.push([side * 5.48, 0.59, z, 0.32, 0.34, 1.04, 0x111d30])
-      lights.push([side * 5.3, 0.69, z, 0.024, 0.018, 0.96, 0x4b80a4])
+    const accent = side < 0 ? 0x148aff : 0xff3755
+    for (let i = 0; i < 9; i++) {
+      const z = -4.06 + i * 1.16
+      blocks.push([side * 5.18, 0.38, z, 0.43, 0.8, 1.135, 0x243958, 0, 0, -side * 0.21])
+      blocks.push([side * 5.09, 0.74, z, 0.38, 0.09, 1.135, 0x5a7292])
+      lights.push([side * 4.91, 0.795, z, 0.038, 0.023, 1.02, accent])
     }
     const x = side * 4.05
-    for (const offset of [-1.18, 1.18])
-      blocks.push([x + offset, 3.36, -5.55, 0.045, 2, 0.045, 0x242e40])
-    blocks.push([x, 2.36, -5.55, 2.89, 0.32, 0.28, 0x101828])
-    for (let i = 0; i < 12; i++) {
-      lights.push([x + (i - 5.5) * 0.235, 2.36, -5.39, 0.168, 0.127, 0.04, 0xe0f3ff])
+    for (const offset of [-1, 1])
+      blocks.push([x + offset * 0.84, 4.1, -5.55, 0.045, 0.85, 0.065, 0x7895aa])
+    for (let bank = -1; bank <= 1; bank++) {
+      const center = x + bank * 0.84
+      blocks.push([center, 3.74, -5.55, 0.78, 0.32, 0.31, 0x415475])
+      for (let i = -2; i <= 2; i++)
+        for (const dy of [-0.068, 0.068])
+          lenses.push([center + i * 0.144, 3.74 + dy, -5.386, 0.107, 0.107, 1, 0xe0f3ff])
     }
   }
   function batch(items, geometry, material) {
     const mesh = new T.InstancedMesh(geometry, material, items.length)
     items.forEach(([x, y, z, w, h, d, color, turn = 0, pitch = 0, roll = 0], i) => {
       pose.position.set(x, y, z)
-      pose.rotation.set(pitch, turn, roll)
+      pose.rotation.set(pitch, turn, roll, 'YXZ')
       pose.scale.set(w, h, d)
       pose.updateMatrix()
       mesh.setMatrixAt(i, pose.matrix)
@@ -88,29 +129,34 @@ export function arena(scene) {
     scene.add(mesh)
     return mesh
   }
-  batch(blocks, new T.BoxGeometry(), new T.MeshStandardMaterial({ color: 0x6381a9 }))
-  const fabric = new T.MeshStandardMaterial({ vertexColors: true, color: 0x848b97 })
+  batch(blocks, new T.BoxGeometry(), new T.MeshStandardMaterial({ color: 0x627c9e }))
+  // 窓の奥の壁は天井照明の直下だけ明るくする。
+  const pane = new T.PlaneGeometry(1, 1, 1, 5)
+  const gradient = []
+  for (const value of [0.16, 0.58, 0.17, 0.048, 0.02, 0.01])
+    for (let i = 0; i < 2; i++) gradient.push(value, value, value)
+  pane.setAttribute('color', new T.Float32BufferAttribute(gradient, 3))
+  batch(windows, pane, new T.MeshBasicMaterial({ vertexColors: true }))
+
+  const fabric = new T.MeshLambertMaterial({ vertexColors: true, color: 0xc3d1ea })
   const audience = groups.map((seats, index) => {
-    const geometry = spectator.clone()
-    const { color, position } = geometry.attributes
-    const [shirt, skin, hair] = outfits[index].map(hex => new T.Color(hex))
-    // spectator.json の白は上着、肌色は顔、濃いグレーは髪。ズボンは元の陰影を残す。
-    for (let i = 0; i < color.count; i++) {
-      const r = color.getX(i)
-      let tint
-      if (r === 1) tint = shirt
-      else if (r === Math.fround(0.94)) tint = skin
-      else if (r === Math.fround(0.09)) tint = hair
-      else if (r === Math.fround(0.27)) tint = new T.Color(0x273246)
-      else throw new Error('観客モデルの配色が不明です')
-      if (position.getY(i) > 0.57 - (index % 3) * 0.016) tint = hair
-      color.setXYZ(i, tint.r, tint.g, tint.b)
-    }
-    return batch(seats, geometry, fabric)
+    const fixed = batch(rear[index], spectator(outfits[index], index, false), fabric)
+    const actor = new T.Mesh(fixed.geometry)
+    const weights = actor.morphTargetInfluences
+    const { lean, raise, open } = actor.morphTargetDictionary
+    rear[index].forEach((_, i) => {
+      weights[lean] = random() * 1.15 - 0.25
+      weights[raise] = random() ** 12 * 0.88
+      weights[open] = random() * weights[raise]
+      fixed.setMorphAt(i, actor)
+    })
+    fixed.morphTexture.needsUpdate = true
+    return batch(seats, spectator(outfits[index], index, true), fabric)
   })
+  batch(lenses, new T.CircleGeometry(0.5, 16), new T.MeshBasicMaterial())
   batch(lights, new T.BoxGeometry(), new T.MeshBasicMaterial())
 
-  const actor = new T.Mesh(spectator)
+  const actor = new T.Mesh(audience[0].geometry)
   const weights = actor.morphTargetInfluences
   const { track, lean, raise, open } = actor.morphTargetDictionary
   const fans = groups.flatMap((seats, group) => seats.map((seat, index) => ({
@@ -120,6 +166,7 @@ export function arena(scene) {
   })))
   let spinning = false
   return (now, ballX, elapsed, spin) => {
+    if (!scene.visible) return
     const active = spin && elapsed >= 0 && elapsed < 1.3
     const updateSeats = active || spinning
     spinning = active
@@ -138,8 +185,8 @@ export function arena(scene) {
       }
       const cheer = T.MathUtils.smoothstep(age, 0, 0.22) * (1 - T.MathUtils.smoothstep(age, 0.79, 1.61))
       const sway = Math.sin(time * speed + offset)
-      weights[track] = focus * attention * (1 - cheer) + 0.14 * sway
-      weights[lean] = 0.14 + 0.34 * Math.sin(time * speed * 0.71 + offset) - 0.45 * cheer
+      weights[track] = focus * attention * (1 - cheer) * 0.22 + 0.025 * sway
+      weights[lean] = 0.22 + 0.31 * Math.sin(offset) + 0.13 * Math.sin(time * speed * 0.71 + offset) - 0.45 * cheer
       weights[raise] = cheer * (0.86 + 0.13 * sway)
       weights[open] = cheer ? cheer * Math.abs(Math.cos(age * tempo)) : 0
       mesh.setMorphAt(index, actor)

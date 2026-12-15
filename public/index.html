@@ -34,6 +34,30 @@
         ラリーチャレンジ
       </button>
     </main>
+    <button type="button" id="open-settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+      </svg>
+      設定
+    </button>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">設定</h2>
+      <form method="dialog">
+        <fieldset>
+          <legend>試合の背景</legend>
+          <label>
+            <span class="venue-art" aria-hidden="true"></span>
+            <input type="radio" name="venue" value="arena" autocomplete="off" checked />アリーナ
+          </label>
+          <label>
+            <span class="venue-art" aria-hidden="true"></span>
+            <input type="radio" name="venue" value="grid" autocomplete="off" />白グリッド
+          </label>
+        </fieldset>
+        <p id="storage-note" hidden>このブラウザでは、再読み込みすると設定が戻ります。</p>
+        <button>閉じる</button>
+      </form>
+    </dialog>
     <button id="back" type="button" aria-label="メニューに戻る" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
     </button>
@@ -65,6 +89,7 @@
     </section>
     <span id="hits-label" hidden>自分</span>
     <span id="misses-label" hidden>CPU</span>
+    <span id="server-tag" hidden>サーバー</span>
     <div id="point-flash" hidden role="status"><b></b> – <b></b></div>
     <button id="points" hidden aria-label="自分のサーブ・やり直し" aria-describedby="hits-label score misses-label losses">
       <span id="score">0</span>
