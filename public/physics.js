@@ -30,6 +30,18 @@ export function contactTime(shot, now, bounce, hand) {
 export function smashInput(pending, bounce) {
   return !pending || (pending.start >= bounce - smashLeadMs && !reverseSwing(pending.shot))
 }
+
+// 白い輪が球に合う時刻。深いサーブでも着台前には重ねない。
+export const perfectWindowMs = 15
+export function perfectTimeMs(bounce, hand, second = Infinity) {
+  return Math.max(bounce * 1000 + 2 * perfectWindowMs, (bounce + Math.min(hand, second)) * 500)
+}
+
+export function perfectReturn(shot, inputAt, since, bounce, hand, second) {
+  return strongDrive(shot) && !reverseSwing(shot) &&
+    Math.abs(inputAt - (since + perfectTimeMs(bounce, hand, second))) <= perfectWindowMs
+}
+
 export const scoopLimit = 4.8
 export const cutLimit = 5.3
 export const cutFloor = 0.5

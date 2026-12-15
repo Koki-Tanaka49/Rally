@@ -1,4 +1,4 @@
-import { edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
@@ -156,7 +156,9 @@ export class Duel {
       )
       if (beyond > 0 || (shot.brush > -scoopThreshold && (!smash || rescue || floats)))
         rollDirection = edgeRoll(this.receiverX, pos.x)
-      const stroke = rescue || floats || rollDirection ? 'lob' : smash ? 'smash' : undefined
+      const perfect = !this.challenge && this.path.smashAt === undefined &&
+        perfectReturn(shot, this.pending?.start ?? now, this.since, impact, receiveAt, this.path.second)
+      const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
       // 打点まで足が届かない分だけ減速する。カットは腕を伸ばして勢いを保てる。
       const strain = rollDirection ? 1 : stroke === 'lob' ? Math.min(1, gap / armReach(shot))
         : Math.min(1, gap / lobSlack) * (1 - cutReach(shot.brush))

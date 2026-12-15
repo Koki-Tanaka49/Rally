@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete, rollAngle } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, smashLeadMs, bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, scoopThreshold, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -277,16 +277,29 @@ const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
 ball.material.roughness = 0.38
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
+const cueInner = 1.42
+const normalRing = new T.RingGeometry(radius * cueInner, radius * 1.62, 48)
+const perfectRing = new T.RingGeometry(radius * cueInner, radius * 1.72, 48)
 const cue = new T.Mesh(
-  new T.RingGeometry(radius * 1.42, radius * 1.62, 48),
+  normalRing,
   new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
 )
 court.add(ball, shadow, cue)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function returnCue(elapsed, bounce, hand, challenge = soloStreak !== undefined) {
+function returnCue(elapsed, bounce, hand, incoming, challenge) {
   const lead = challenge ? 130 : 200
-  return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
+  if (elapsed < bounce * 1000 - lead) return false
+  if (challenge || incoming?.smashAt !== undefined) return elapsed <= hand * 1000
+  const target = perfectTimeMs(bounce, hand, incoming?.second)
+  // ぴったりの瞬間に輪の内側が球の外周に重なる。
+  const distanceMs = Math.abs(elapsed - target)
+  cue.scale.setScalar((1 + Math.min(1.2, distanceMs / 150)) / cueInner)
+  if (distanceMs <= perfectWindowMs) {
+    cue.geometry = perfectRing
+    cue.material.opacity = 1
+  }
+  return elapsed <= Math.max(hand * 1000, target + perfectWindowMs)
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
@@ -721,7 +734,9 @@ function returnBall(now, shot) {
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
     if (shot.brush > -scoopThreshold && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
-    const stroke = rescue || home.rollDirection ? 'lob' : smash ? 'smash' : undefined
+    const perfect = soloStreak === undefined && cpuPath?.smashAt === undefined &&
+      perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
+    const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
     path = flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
   }
   if (shot.slot === undefined) hitBall(shot.power, path.isSmash)
@@ -1101,7 +1116,7 @@ function frame(now) {
   }
   cpuBody.update(now, dt, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration)))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloStreak !== undefined)))
   frameCourt(1, tossAge, mine)
 }
 const diveMs = 150
@@ -1227,6 +1242,8 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
 function updateBallMarkers(chance, smash) {
   ball.material.color.setHex(smash ? 0xffab36 : ballColor)
   ball.material.emissive.setHex(smash ? 0xff4506 : ballGlow)
+  cue.geometry = normalRing
+  cue.material.opacity = 0.9
   cue.scale.setScalar(chance ? 1.25 : 1)
   cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
@@ -1274,7 +1291,7 @@ function drawDuel(now, dt) {
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
-        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, duel.challenge)))
+        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, path, duel.challenge)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }
