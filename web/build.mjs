@@ -5,8 +5,8 @@ await rm('dist', { recursive: true, force: true })
 await mkdir('dist')
 for (const file of [
   'index.html', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
-  'arena.js', 'athlete.js', 'duel.js', 'equipment.js', 'physics.js',
-  'matchpoint.jpg', 'spectator.json', 'rally.mp3', 'cheer.mp3', 'contacts.wav',
+  'arena.js', 'athlete.js', 'duel.js', 'equipment.js', 'model.js', 'physics.js',
+  'matchpoint.jpg', 'spectator.js', 'rally.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, 'dist/' + file)
 for (const file of ['three.module.js', 'three.core.js'])
   await copyFile('node_modules/three/build/' + file, 'dist/' + file)

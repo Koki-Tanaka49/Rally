@@ -113,28 +113,32 @@ canvas {
   min-height: 44px;
   display: flex;
   align-items: center;
-  gap: .35em;
-  background: var(--panel);
-  box-shadow: var(--line), 0 8px 32px #0002;
-  border-radius: .12em;
-  padding: .22em .44em .4em;
-  font: italic 900 clamp(30px, 6.2vmin, 68px)/1 -apple-system, Arial, sans-serif;
+  background: #040c1bf2;
+  box-shadow: 0 8px 32px #0005;
+  border-radius: .1em;
+  overflow: hidden;
+  font: italic 900 clamp(27px, 5.6vmin, 64px)/1 -apple-system, Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 16px #030c20;
 }
-#points::before {
-  content: '';
-  order: 1;
-  width: 1px;
-  height: .69em;
-  background: #a1c4df88;
-  transform: skew(-18deg);
+#score { --team: var(--ice); --tint: #0874c84d }
+#losses { --team: var(--coral); --tint: #f82a4840 }
+#points span {
+  position: relative;
+  min-width: 1.72em;
+  padding: .24em .34em .36em;
+  background: linear-gradient(155deg, var(--tint), transparent 80%);
+  box-shadow: inset 0 .07em var(--team);
 }
-#points:has(#losses[hidden]) { padding-block: .22em }
-#points:has(#losses[hidden])::before { display: none }
-#score { color: var(--ice) }
-#losses { order: 2; color: var(--coral) }
-#points span { position: relative }
+#points span::before {
+  content: attr(data-label);
+  display: block;
+  color: var(--team);
+  font: 900 .25em/1.3 Arial, sans-serif;
+  letter-spacing: .13em;
+  margin-bottom: .18em;
+}
+#points:has(#losses[hidden]) #score::before { content: 'RALLY' }
 #points[data-server="player"] #score::after,
 #points[data-server="cpu"] #losses::after {
   content: '';
@@ -142,7 +146,7 @@ canvas {
   width: .13em;
   aspect-ratio: 1;
   left: 50%;
-  top: 108%;
+  bottom: .13em;
   transform: translateX(-50%);
   border-radius: 50%;
   background: #ff8b25;
@@ -518,7 +522,6 @@ canvas {
   transform: translateX(-50%);
   z-index: 1;
   font-size: clamp(24px, 5vmin, 54px);
-  padding-inline: .55em;
 }
 .court[data-mode="duel"]:has(#pairing:not([hidden])) #points { visibility: hidden }
 .court[data-mode="duel"] #outcome { font-size: min(14vw, 15vh, 144px) }
@@ -558,26 +561,57 @@ canvas {
   right: var(--edge);
 }
 
+#server-tag {
+  position: absolute;
+  top: 67%;
+  left: 73%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+  padding: .37em .91em;
+  border: 2px solid #cff6ff;
+  border-radius: 2em;
+  background: linear-gradient(#17bfff, #007ee9);
+  box-shadow: 0 0 0 3px #78ceff61, inset 0 1px 1px #fff9, 0 4px 16px #00163295;
+  color: white;
+  font-size: clamp(14px, 3.1vmin, 34px);
+  font-weight: 900;
+  line-height: 1.2;
+  text-shadow: 0 2px 3px #064799;
+}
+#server-tag.opponent { top: 37%; left: 66% }
+.court[data-mode="duel"] #server-tag {
+  top: 73%;
+  left: min(39%, 50% - 3.5em);
+  font-size: clamp(11px, 2.4vmin, 28px);
+}
+.court[data-mode="duel"] #server-tag.opponent { left: min(89%, 100% - 3.5em) }
 #point-flash {
   position: fixed;
   top: 32%;
   left: 50%;
   translate: -50% -50%;
   padding: .22em .6em;
-  border-radius: .35em;
-  background: var(--panel);
-  box-shadow: var(--line);
+  background: linear-gradient(110deg, #06244bf5, #040c1bf5 48%, #440f22f5);
+  border-bottom: .055em solid var(--winner);
+  clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%);
   font: 800 min(8vmin, 8vw) system-ui;
   font-variant-numeric: tabular-nums;
   white-space: pre;
   pointer-events: none;
   animation: point-flash .95s both;
 }
+#point-flash[data-side="left"] { --winner: var(--ice) }
+#point-flash[data-side="right"] { --winner: var(--coral) }
 #point-flash[data-side="left"] b:first-child { color: var(--ice) }
 #point-flash[data-side="right"] b:last-child { color: var(--coral) }
 @keyframes point-flash {
-  0%, 100% { opacity: 0 }
-  12%, 80% { opacity: 1 }
+  0% { opacity: 0; scale: .86 }
+  16%, 80% { opacity: 1; scale: 1 }
+  100% { opacity: 0; scale: 1 }
+}
+@media (prefers-reduced-motion: reduce) {
+  #point-flash { scale: 1 !important }
 }
 
 .readout {
@@ -599,4 +633,96 @@ canvas {
 [data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }
 @media (max-width: 760px) {
   [data-mode="duel"] .readout { top: calc(var(--edge) + 58px); max-width: 45vw }
+}
+
+.court[data-venue="grid"]:not([data-mode="menu"])::before { display: none }
+.court:not([data-mode="menu"]) #open-settings { display: none }
+#open-settings {
+  top: var(--edge);
+  right: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 28px;
+  background: var(--panel);
+  box-shadow: var(--line);
+  font-size: 15px; font-weight: 700;
+  font-family: inherit;
+}
+#open-settings svg { width: 20px; height: 20px }
+#open-settings:hover { color: var(--accent-warm) }
+#settings {
+  width: min(480px, 94vw);
+  padding: clamp(16px, 4vw, 30px);
+  border: 1px solid #a1d2ff40;
+  border-radius: 22px;
+  background: #0a1829;
+  color: white;
+  box-shadow: 0 20px 64px #0008;
+}
+#settings::backdrop { background: #000a18ad; backdrop-filter: blur(8px) }
+#settings h2 { margin: 0 0 22px; font-size: 24px }
+#settings fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#settings legend { margin-bottom: 10px; padding: 0; color: #bfd4e8 }
+#settings label {
+  cursor: pointer;
+  padding-bottom: 13px;
+  border: 2px solid #2a415b;
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: clamp(12px, 3.6vw, 16px);
+  font-weight: 700;
+}
+#settings label:has(:checked) { border-color: var(--accent-warm); background: #253041 }
+#settings label:focus-within { outline: 2px solid white; outline-offset: 3px }
+#settings input { margin: 0 8px 0 10px; vertical-align: middle; accent-color: var(--accent-warm) }
+.venue-art {
+  display: block;
+  position: relative;
+  aspect-ratio: 1.8;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 20% 20%, #fff, #009bff77 6%, transparent 27%),
+    radial-gradient(ellipse at 80% 20%, #fff, #009bff77 6%, transparent 27%),
+    linear-gradient(#061222 41%, #288fce 42%, #0d2742 44%, #041121 64%, #20446d 65%, #0d1e37);
+}
+#settings label:last-child .venue-art { background: white }
+#settings label:last-child .venue-art::before {
+  content: '';
+  position: absolute;
+  inset: 0 -70% -60%;
+  transform: perspective(70px) rotateX(55deg);
+  background: repeating-linear-gradient(#bbcbdc 0 1px, transparent 1px 18px),
+    repeating-linear-gradient(90deg, #bbcbdc 0 1px, transparent 1px 18px);
+}
+.venue-art::after {
+  content: '';
+  position: absolute;
+  inset: 46% 23% 10%;
+  background: linear-gradient(90deg, transparent 49%, white 49% 51%, transparent 51%),
+    linear-gradient(#184583 44%, #eefaff 44% 48%, #0c2652 48% 59%, #2767b8 59%);
+  transform: perspective(90px) rotateX(49deg);
+  border: 2px solid #ebf8ff;
+  box-shadow: 0 6px #101d34;
+}
+#settings button {
+  position: static;
+  margin-top: 24px;
+  padding: 12px;
+  width: 100%;
+  border-radius: 10px;
+  color: #061325;
+  background: var(--accent-warm);
+  font: inherit;
+  font-weight: 800;
 }
