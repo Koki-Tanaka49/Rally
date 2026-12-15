@@ -63,7 +63,7 @@ export class Duel {
     return Math.abs(x - this.stance(x, this.since + this.path.smashAt * 1000)) <= lobSlack
   }
 
-  // 金色の合図は表・裏どちらの横振りでも強打できる位置だけに出す。
+  // スマッシュの合図は表・裏どちらの横振りでも強打できる位置だけに出す。
   smashCue(now) {
     if (this.phase !== 'flight' || this.challenge) return false
     const bounce = this.since + this.path.impact * 1000

@@ -345,7 +345,7 @@ test('浮き球は頂点の前後でも普通の横振りでスマッシュで�
   }
 })
 
-test('頂点で表の横振りが届かないほど深い球には金色の輪を出さない', () => {
+test('頂点で表の横振りが届かないほど深い球には白い輪を出さない', () => {
   const game = new Duel()
   game.phase = 'flight'
   game.since = 0
@@ -521,7 +521,7 @@ test('浮き球をすくう・面を開く・スマッシュに当てるだけ�
   }
 })
 
-test('スマッシュの金輪と先行入力は着台80ms前から。打球は着台後で逆振りは除く', () => {
+test('スマッシュの受付の輪と先行入力は着台80ms前から。打球は着台後で逆振りは除く', () => {
   for (const lead of [81, 80, 50, 1]) for (const reverse of [false, true]) {
     const game = corner(1.5)
     const bounce = game.since + 1000 * game.path.impact
