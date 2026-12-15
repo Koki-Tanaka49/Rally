@@ -308,10 +308,16 @@ test('角で横振りだと浮く球も斜めカットで拾え、浮き球に�
 })
 
 test('逆を突かれると遠い球も浮き球で返せる。協力では制限しない', () => {
-  for (const game of [corner(0), corner(2.2, true)]) {
-    assert.equal(game.source, 1)
-    assert.equal(game.path.smashAt, undefined)
-  }
+  assert.equal(corner(0).source, 1)
+  assert.equal(corner(0).path.smashAt, undefined)
+  const coop = corner(2.2, true)
+  assert.equal(coop.source, 1)
+  assert.ok(coop.path.smashAt)
+  assert.equal(coop.smashPreview(coop.since), false)
+  assert.equal(coop.smashWindow(coop.since + coop.path.smashAt * 1000), false)
+  const streak = coop.streak
+  coop.advance(coop.since + coop.path.impact * 1000 + 1)
+  assert.equal(coop.streak, streak + 1)
   const lob = corner(1.5)
   assert.equal(lob.source, 1)
   assert.ok(lob.path.at(lob.path.smashAt).y > 2.3)
@@ -413,7 +419,7 @@ test('以前は通常球だった横移動の遅れでも浮く。先行入力�
   assert.equal(corner(0.9).path.smashAt, undefined)
   const game = corner(1.5)
   const bounce = game.since + 1000 * game.path.impact
-  game.swing(0, front, bounce - 50)
+  game.swing(0, front, bounce - 81)
   game.advance(bounce + 110)
   assert.equal(game.source, 0)
   assert.equal(game.path.isSmash, false)
@@ -434,7 +440,7 @@ test('受付開始直後のスマッシュは台に入り、深い球への先�
   game.phase = 'flight'
   game.since = 0
   game.path = flight({ x: 0, y: 1.5, z: 4 }, 0, back, 0, 'lob')
-  game.swing(1, front, game.path.impact * 1000 - 50)
+  game.swing(1, front, game.path.impact * 1000 - 81)
   assert.ok(game.pending)
   game.advance(game.path.second * 1000 - 1)
   assert.equal(game.source, 1)
@@ -464,9 +470,9 @@ test('サーブも表裏と逆向きの横振りを受け付ける', () => {
   assert.ok(game.path.at(game.path.impact).x < 0)
 })
 
-test('腕の先から1.5まで左右に横転し、それを超えると一度だけ空振りして失点する', () => {
+test('台幅の8/9以上で左右に横転し、腕の先から1.5を超えると一度だけ空振りして失点する', () => {
   for (const sign of [-1, 1]) for (const [startX, expected] of [
-    [1.76, 'reach'], [1.78, 'roll'], [3.26, 'roll'], [3.28, 'miss'],
+    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.26, 'roll'], [3.28, 'miss'],
   ]) {
     const hits = [], misses = []
     const game = new Duel({
@@ -492,7 +498,7 @@ test('腕の先から1.5まで左右に横転し、それを超えると一度�
     } else {
       assert.deepEqual(misses, [])
       assert.deepEqual(hits, [expected === 'roll' ? -sign : 0])
-      assert.ok(game.path.smashAt)
+      assert.equal(!!game.path.smashAt, expected !== 'normal')
       assert.equal(game.path.result, 'イン')
       if (expected === 'roll') assert.ok(game.path.impact > 1.1)
     }
@@ -513,4 +519,40 @@ test('浮き球をすくう・面を開く・スマッシュに当てるだけ�
     assert.equal(!!game.path.smashAt, floats)
     assert.equal(game.path.result, 'イン')
   }
+})
+
+test('スマッシュの金輪と先行入力は着台80ms前から。打球は着台後で逆振りは除く', () => {
+  for (const lead of [81, 80, 50, 1]) for (const reverse of [false, true]) {
+    const game = corner(1.5)
+    const bounce = game.since + 1000 * game.path.impact
+    const now = bounce - lead
+    game.advance(now)
+    assert.equal(game.smashCue(now), lead <= 80)
+    game.swing(0, reverse ? { ...front, direction: 1 } : front, now)
+    game.advance(bounce - 0.1)
+    assert.equal(game.source, 1)
+    assert.ok(game.pending.contact >= bounce)
+    game.advance(game.pending.contact + 1)
+    assert.equal(game.source, 0)
+    assert.equal(game.path.isSmash, lead <= 80 && !reverse)
+  }
+})
+
+test('足と腕が届かないスマッシュも端から端でなければ横転せず浮き球で拾う', () => {
+  const hits = [], misses = []
+  const game = new Duel({
+    hit(slot, shot, pos, now, roll) { hits.push(roll) },
+    miss(slot) { misses.push(slot) },
+  })
+  game.phase = 'flight'
+  game.since = 0
+  game.receiverX = 0.9
+  game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, { ...back, sideTilt: 0.55 }, 0, 'smash')
+  const now = game.path.receiveAt * 1000
+  game.advance(now)
+  assert.equal(game.canReach(1, back, now), false)
+  game.swing(1, back, now)
+  assert.deepEqual(hits, [0])
+  assert.deepEqual(misses, [])
+  assert.ok(game.path.smashAt)
 })

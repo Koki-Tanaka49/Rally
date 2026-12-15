@@ -1,4 +1,4 @@
-import { contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
@@ -65,6 +65,15 @@ export class Duel {
 
   // 金色の合図は表・裏どちらの横振りでも強打できる位置だけに出す。
   smashCue(now) {
+    if (this.phase !== 'flight' || this.challenge) return false
+    const bounce = this.since + this.path.impact * 1000
+    if (now < bounce) {
+      if (now < bounce - smashLeadMs || this.path.smashAt === undefined) return false
+      const contact = contactTime({ face: 'front', direction: -1 }, now, bounce, this.since + this.path.receiveAt * 1000)
+      const { x, z } = this.path.at((contact - this.since) / 1000)
+      return Math.abs(-x - this.stance(-x, contact)) <= lobSlack &&
+        withinReach({ face: 'front', brush: 0 }, -z, null, scoopLimit, cutLimit, duelMargin)
+    }
     if (!this.smashWindow(now)) return false
     const { x, z } = this.position(1 - this.source)
     const descending = (now - this.since) / 1000 >= this.path.smashAt && this.smashPreview(now)
@@ -134,7 +143,6 @@ export class Duel {
         this.events.miss?.(slot, shot, now)
         return this.point(this.source, now)
       }
-      if (beyond > 0) rollDirection = Math.sign(dx)
       const stretched = gap > lobSlack && shot.brush > -scoopThreshold
       const rescue = !this.canReach(slot, shot, now) || stretched
       const smash = this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
@@ -146,9 +154,11 @@ export class Duel {
         (pressured && (soft || lifting)) ||
         (lifting && pos.y < 1.35)
       )
-      const stroke = rescue || floats ? 'lob' : smash ? 'smash' : undefined
+      if (beyond > 0 || (shot.brush > -scoopThreshold && (!smash || rescue || floats)))
+        rollDirection = edgeRoll(this.receiverX, pos.x)
+      const stroke = rescue || floats || rollDirection ? 'lob' : smash ? 'smash' : undefined
       // 打点まで足が届かない分だけ減速する。カットは腕を伸ばして勢いを保てる。
-      const strain = stroke === 'lob' ? Math.min(1, gap / armReach(shot))
+      const strain = rollDirection ? 1 : stroke === 'lob' ? Math.min(1, gap / armReach(shot))
         : Math.min(1, gap / lobSlack) * (1 - cutReach(shot.brush))
       this.receiverX = this.path.at(0).x
       this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke, strain)

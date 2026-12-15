@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -539,7 +539,7 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
   }
 })
 
-test('弱・中はサーブレシーブと苦しい返球が浮く。協力では浮かない', () => {
+test('横転しない弱・中はサーブレシーブと苦しい返球が浮く。協力では抽選しない', () => {
   for (const [level, rate] of [[cpuLevels.easy, 0.45], [cpuLevels.normal, 0.35]]) {
     const receive = cpuReceive(level, 0, flight(center, 0, shot))
     assert.ok(cpuLob(level, receive, false, false, rate - 0.0001))
@@ -710,6 +710,39 @@ test('移動の余裕が減るにつれ通常球の弧が高くなり、左右�
       assert.ok(peak > previous)
       assert.equal(path.smashAt, undefined)
       previous = peak
+    }
+  }
+})
+
+test('台の1〜10で8以上離れたときだけ横転。台の外へはみ出しても距離を増やさない', () => {
+  const x = n => (n - 1) * 3.2 / 9 - 1.6
+  for (const [a, b, direction] of [
+    [1, 9, 1], [2, 10, 1], [1, 10, 1], [1, 8.99, 0], [2.01, 10, 0],
+    [1, 8, 0], [5, 10, 0], [9, 10, 0], [-1, 8, 0], [3, 12, 0],
+  ]) {
+    assert.equal(edgeRoll(x(a), x(b)), direction)
+    assert.equal(edgeRoll(x(b), x(a)), direction ? -1 : 0)
+  }
+})
+
+test('CPUは届く大きな横移動で確率によらず高く返し、協力でも横転する', () => {
+  for (const d of [-1, 1]) {
+    const level = cpuLevels.normal
+    const path = flight(center, 0, { ...shot, direction: d, sideTilt: 0.45 * d })
+    const x = path.at(path.catchAt).x
+    for (const distance of [1.8, 2.84, 2.85, 6]) {
+      const receive = cpuReceive(level, x - d * distance, path)
+      assert.equal(receive.rollDirection, distance === 2.85 ? d : 0)
+      for (const challenge of [true, false]) {
+        const lob = cpuLob(level, receive, false, challenge, 1)
+        if (distance === 2.85) {
+          assert.ok(lob.smashAt)
+          assert.equal(lob.result, 'イン')
+        } else if (distance === 2.84 && !challenge) {
+          // 「中」は横転しなくても守備範囲ぎりぎりなら通常のロブを返す。
+          assert.ok(Math.abs(lob.impact - 1.02) < 1e-9)
+        } else assert.equal(lob, undefined)
+      }
     }
   }
 })

@@ -7,6 +7,15 @@ const tableY = 1.02 + radius
 const netY = 1.397 + radius
 export const paddleRadius = 0.328
 export const returnLeadMs = 350
+export const smashLeadMs = 80
+
+// 台の左端を1、右端を10とし、台外の打点は最寄りの端として扱う。
+const tableHalfWidth = 1.6
+const onTableX = x => Math.max(-tableHalfWidth, Math.min(tableHalfWidth, x))
+export function edgeRoll(from, to) {
+  const dx = onTableX(to) - onTableX(from)
+  return Math.abs(dx) >= 2 * tableHalfWidth * 8 / 9 ? Math.sign(dx) : 0
+}
 
 const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1)
 
@@ -17,9 +26,9 @@ export function contactTime(shot, now, bounce, hand) {
   return reverseSwing(shot) ? Math.max(earliest, Math.min(now + 120, hand)) : earliest
 }
 
-// 着台後に振って打点だけを待った場合はスマッシュの対象にする。
+// 着台直前の横振りも予約できる。球に当たるのは着台後。
 export function smashInput(pending, bounce) {
-  return !pending || (pending.start >= bounce && !reverseSwing(pending.shot))
+  return !pending || (pending.start >= bounce - smashLeadMs && !reverseSwing(pending.shot))
 }
 export const scoopLimit = 4.8
 export const cutLimit = 5.3
@@ -68,6 +77,7 @@ export function cpuReceive(level, startX, path) {
     reaction,
     forehand: contact.x < center,
     reachable: Math.abs(dx) <= reach,
+    rollDirection: Math.abs(dx) <= reach ? edgeRoll(startX, contact.x) : 0,
     stretched: Math.abs(dx) > reach - 0.72,
     x: startX + Math.max(-reach, Math.min(reach, dx)),
     contact,
@@ -76,14 +86,14 @@ export function cpuReceive(level, startX, path) {
 
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
 export function cpuLob(level, receive, returningServe, challenge, random) {
-  if (challenge || !receive.reachable) return
+  if (!receive.reachable || (challenge && !receive.rollDirection)) return
   const practice = level === cpuLevels.easy || level === cpuLevels.normal
-  const lob = (practice && (returningServe || receive.stretched)) || random < level.lobRate
+  const lob = receive.rollDirection || (practice && (returningServe || receive.stretched)) || random < level.lobRate
   if (!lob) return
   const { x, y, z } = receive.contact
   return flight({ x, y, z: -z }, 0, {
     power: 0.5, direction: x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
-  }, 0, 'lob')
+  }, 0, 'lob', receive.rollDirection ? 1 : 0)
 }
 
 export function smashWindow(path, seconds) {
@@ -166,7 +176,7 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
     return vx * t + curve * u * (u - 1)
   }
   const arc = t => tableY + gravity * (t - first) * (land - t) / 2
-  const inBounds = depth <= 2.5 && Math.abs(vx * land) <= 1.6
+  const inBounds = depth <= 2.5 && Math.abs(vx * land) <= tableHalfWidth
   const touches = arc(net) <= netY
   // ネット上端をかすめて台に入る場合だけレット。深く当たればネットで落ちる。
   const blocked = arc(net) < netY - 0.035
@@ -190,7 +200,7 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
     if (after >= 0 && inBounds) h = tableY + rebound * after - gravity * after ** 2 / 2
     else if (touches && t > net && t < land) h += (t - net) * (land - t)
     const x = horizontal(t)
-    const above = Math.abs(z) <= 2.5 && Math.abs(x) <= 1.6
+    const above = Math.abs(z) <= 2.5 && Math.abs(x) <= tableHalfWidth
     return { x, y: Math.max(above && inBounds ? tableY : radius, h), z }
   }
   const second = land + 2 * rebound / gravity
@@ -271,7 +281,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   // 描画間隔にかかわらず、ネット通過時と着地時の位置で判定する。
   const netHit = net <= land && Math.abs(horizontal(net)) <= 1.76 + radius &&
     height(net) <= netY
-  const onTable = Math.abs(depth) <= 2.5 && Math.abs(landingX) <= 1.6
+  const onTable = Math.abs(depth) <= 2.5 && Math.abs(landingX) <= tableHalfWidth
   const inside = onTable && depth > 0
   const result = netHit ? 'ネット' : inside ? 'イン' : onTable ? '自陣に落下' : 'アウト'
   const impact = netHit ? net : land
@@ -302,7 +312,7 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
       : height(t)
     const forward = bounced ? -depth - reboundSpeed * after : z - forwardSpeed * t
     const lateral = bounced ? landingX + reboundX * after : horizontal(t)
-    const above = Math.abs(forward) <= 2.5 && Math.abs(lateral) <= 1.6
+    const above = Math.abs(forward) <= 2.5 && Math.abs(lateral) <= tableHalfWidth
     return {
       x: lateral,
       y: Math.max(bounced && above ? tableY : radius, h),
