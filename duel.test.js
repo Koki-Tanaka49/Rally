@@ -321,7 +321,7 @@ test('逆を突かれると遠い球も浮き球で返せる。協力では制�
   assert.equal(wide.path.result, 'イン')
 })
 
-test('浮き球は頂点の前後でも普通の横振りでスマッシュでき、ごく弱い振りは通常球になる', () => {
+test('浮き球は頂点の前後でも普通の横振りでスマッシュでき、ごく弱い振りは再び浮く', () => {
   for (const [power, offset, smash, delay = 0] of [[1, 0, true], [0.5, 0, true], [0.37, 0, true], [0.249, 0, false], [0.25, 0, true], [0.6, -220, true], [0.6, 220, true], [1, -240, true, 60], [1, 240, true]]) {
     const game = corner(1.5)
     game.swing(0, { ...front, power }, game.since + game.path.smashAt * 1000 + offset)
@@ -329,6 +329,7 @@ test('浮き球は頂点の前後でも普通の横振りでスマッシュで�
     assert.equal(game.path.result, 'イン')
     assert.equal(game.path.receiveAt < 0.6, smash)
     assert.equal(game.path.isSmash, smash)
+    if (!smash) assert.ok(game.path.smashAt)
     if (smash) {
       // 新たに強打できる早い打点では、逆側の受け手が追いつくまで少し引きつける。
       game.swing(1, back, game.since + game.path.receiveAt * 1000 + delay)
@@ -461,4 +462,55 @@ test('サーブも表裏と逆向きの横振りを受け付ける', () => {
   start(game, 0, { ...back, direction: -1 })
   assert.equal(game.path.result, 'イン')
   assert.ok(game.path.at(game.path.impact).x < 0)
+})
+
+test('腕の先から1.5まで左右に横転し、それを超えると一度だけ空振りして失点する', () => {
+  for (const sign of [-1, 1]) for (const [startX, expected] of [
+    [1.76, 'reach'], [1.78, 'roll'], [3.26, 'roll'], [3.28, 'miss'],
+  ]) {
+    const hits = [], misses = []
+    const game = new Duel({
+      hit(slot, shot, pos, now, roll) { hits.push(roll) },
+      miss(slot) { misses.push(slot) },
+    })
+    game.phase = 'flight'
+    game.since = 0
+    game.receiverX = sign * startX
+    game.path = flight({ x: 0, y: 1.6, z: 2.4 }, 0,
+      { ...back, direction: sign, power: 1, sideTilt: sign * 0.55 })
+    game.swing(1, back, game.path.impact * 1000 - 10)
+    const t = game.pending.contact
+    game.advance(t)
+    assert.equal(game.pending, undefined)
+    game.advance(t + 16)
+    if (expected === 'miss') {
+      game.swing(1, back, t + 70)
+      game.advance(t + 800)
+      assert.deepEqual(game.score, [1, 0])
+      assert.deepEqual(hits, [])
+      assert.deepEqual(misses, [1])
+    } else {
+      assert.deepEqual(misses, [])
+      assert.deepEqual(hits, [expected === 'roll' ? -sign : 0])
+      assert.ok(game.path.smashAt)
+      assert.equal(game.path.result, 'イン')
+      if (expected === 'roll') assert.ok(game.path.impact > 1.1)
+    }
+  }
+})
+
+test('浮き球をすくう・面を開く・スマッシュに当てるだけなら高く返り、踏み込めば低く返せる', () => {
+  for (const [stroke, shot, floats] of [
+    ['lob', { ...back, brush: 0.8 }, true], ['lob', { ...back, lift: 0.55 }, true],
+    ['smash', { ...back, power: 0.2 }, true], ['smash', back, false],
+  ]) {
+    const game = new Duel()
+    game.phase = 'flight'
+    game.since = 0
+    game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, front, 0, stroke)
+    game.swing(1, shot, (game.path.smashAt ?? game.path.receiveAt) * 1000)
+    assert.equal(game.source, 1)
+    assert.equal(!!game.path.smashAt, floats)
+    assert.equal(game.path.result, 'イン')
+  }
 })

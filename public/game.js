@@ -3,7 +3,7 @@ import { connectScreen } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle } from './equipment.js'
 import { Duel } from './duel.js'
-import { athlete } from './athlete.js'
+import { athlete, rollAngle } from './athlete.js'
 import * as T from './three.module.js'
 import {
   bounceAt, cpuAim, cpuLob, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
@@ -645,6 +645,7 @@ function strike(now, shot, rotation) {
   earlyReturn = undefined
 }
 function animateSwing(rig, shot, now) {
+  rig.rollDirection = 0
   rig.swingDirection = shot.direction
   rig.strikeFace = shot.face
   rig.hitAt = now
@@ -822,8 +823,9 @@ const right = new T.Vector3()
 const head = new T.Vector3()
 const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
-  hit(slot, shot, pos, now) {
+  hit(slot, shot, pos, now, rollDirection) {
     contactPose(players[slot], now, shot, shot.rotation, pos)
+    players[slot].rollDirection = rollDirection
     sendHit({ slot, power: shot.power, smash: !!duel.path.isSmash })
   },
   miss(slot, shot, now) {
@@ -1084,7 +1086,10 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
   head.copy(player.children[0].position).applyQuaternion(player.quaternion)
   const setup = body.servePose(tossAge, dt)
   if (tossAge !== undefined) targetX = 0
-  stanceX = T.MathUtils.damp(stanceX, targetX, tracking ? 38 : 10, dt)
+  // 横転は打点へ飛び込み、回りながら着地点まで進む。
+  const rollTime = (now - hitAt) / 720
+  const tumble = rig.rollDirection && rollTime >= 0 && rollTime < 1 ? rig.rollDirection * rollTime : 0
+  stanceX = T.MathUtils.damp(stanceX, targetX, tumble ? 4.5 : tracking ? 38 : 10, dt)
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
@@ -1113,7 +1118,22 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
   player.position.y += aboveTable * Math.max(0, minY - player.position.y)
   rig.stanceX = stanceX
   rig.backhand = backhand
-  body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach)
+  if (tumble) {
+    // 柄ごと肩の周りを大きく回し、着地で一度振り過ぎてから手首に戻す。
+    const wrap = T.MathUtils.smoothstep(rollTime, 0, 0.19) * (1 - T.MathUtils.smoothstep(rollTime, 0.76, 1))
+    const snap = 0.78 * T.MathUtils.smoothstep(rollTime, 0.60, 0.79) * (1 - T.MathUtils.smoothstep(rollTime, 0.79, 1))
+    const angle = rollAngle(rollTime) + snap
+    const upright = strikeFace === 'back' ? turnOver : pitch
+    player.quaternion.slerp(upright, wrap)
+    // 回転の途中で手首を返し、ラバーの裏面を見せる。
+    const flip = Math.PI * Math.sin(Math.PI * T.MathUtils.smoothstep(rollTime, 0.08, 0.8))
+    player.quaternion.multiply(roll.setFromAxisAngle(up, rig.rollDirection * flip))
+    player.quaternion.premultiply(roll.setFromAxisAngle(localZ, -rig.rollDirection * angle))
+    player.position.x = T.MathUtils.lerp(player.position.x, stanceX + rig.rollDirection * 0.38 * Math.sin(angle), wrap)
+    player.position.y = T.MathUtils.lerp(player.position.y, 1.16 + 0.28 * Math.cos(angle), wrap)
+    player.position.z = T.MathUtils.lerp(player.position.z, 3.08, wrap)
+  }
+  body.update(now, dt, tossAge, backhand, stroke, stanceX, handX, reach, tumble)
 }
 function updateBallMarkers(preview, chance, smash, now) {
   if (smash) {

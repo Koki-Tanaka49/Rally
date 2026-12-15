@@ -600,10 +600,10 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
   }
 })
 
-test('頂点からのスマッシュは従来の約0.45秒より早く手元に届く', () => {
+test('頂点からのスマッシュは前進速度14.4で約0.34秒で手元に届く', () => {
   const path = flight({ x: 0, y: 2.5, z: 2.3 }, 0, shot, 0, 'smash')
   assert.equal(path.result, 'イン')
-  assert.ok(path.receiveAt < 0.41)
+  assert.ok(Math.abs(path.receiveAt - 0.34167) < 0.001)
 })
 
 test('弱・中では守備範囲の限界に近づくと、届く球でも浮く', () => {
@@ -635,7 +635,7 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
   const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
   assert.equal(smash.result, 'イン')
   const x = smash.at(smash.catchAt).x
-  for (const [offset, hard, expert] of [[0, true, true], [1.95, false, true], [2.25, false, false]]) {
+  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, false], [2.25, false, false]]) {
     assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
@@ -697,5 +697,19 @@ test('打点は両方向とも着台から手元までの2割、最大45msだけ
     assert.equal(contactTime(hit, 700, 1000, 1500), 1045)
     assert.equal(contactTime(hit, 700, 1000, 990), 1000)
     assert.equal(contactTime(hit, 1010, 1000, 1150), direction === 1 ? 1030 : 1130)
+  }
+})
+
+test('移動の余裕が減るにつれ通常球の弧が高くなり、左右の打点でも台に入る', () => {
+  for (const x of [-1.4, 0, 1.4]) for (const power of [0.6, 1]) {
+    let previous = 0
+    for (const strain of [0, 0.25, 0.5, 0.75, 1]) {
+      const path = flight({ ...center, x }, 0, { ...shot, power }, 0, undefined, strain)
+      assert.equal(path.result, 'イン')
+      const peak = path.at((path.impact + path.second) / 2).y
+      assert.ok(peak > previous)
+      assert.equal(path.smashAt, undefined)
+      previous = peak
+    }
   }
 })

@@ -197,7 +197,7 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
   return { result, first, impact, receiveAt, catchAt, second, vx: reboundX, at }
 }
 
-export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
+export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain = 0) {
   const { direction, power, aim, sideTilt, twist } = shot
   // スマッシュ成立時は斜めの振りでも横振りと同じ速さで弾ませる。
   const brush = stroke === 'smash' ? 0 : (shot.brush ?? 0)
@@ -220,12 +220,14 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke) {
   const maxDepth = 2.48
   const netClearance = netY + (stroke === 'smash' ? 0.025 : 0.055)
   let speed = drive * (1 - vertical) + (z + cutDepth) / cutTime * scoop + sliceSpeed * slice
-  if (stroke === 'lob') speed = (z + 1.35) / 1.02
+  // 走りながらの返球は前進が弱まり、同じ深さまで少し高い弧で運ぶ。
+  speed *= 1 - 0.1 * strain
+  if (stroke === 'lob') speed = (z + 1.35) / (1.02 + 0.10 * strain)
   if (stroke === 'smash') {
     // 打点と台の奥を結ぶ直線に、ネットを越すための高さを放物線で加える。
     // 低い打点では先に前進速度を制限し、上向きに打ち上げすぎないようにする。
     const gap = netClearance - (y * maxDepth + tableY * z) / (z + maxDepth)
-    speed = gap > 0 ? Math.min(12, Math.sqrt(gravity * z * maxDepth / (2 * gap))) : 12
+    speed = gap > 0 ? Math.min(14.4, Math.sqrt(gravity * z * maxDepth / (2 * gap))) : 14.4
   }
   const netTime = z / speed
   const targetDepth = stroke === 'lob' ? 1.35 : stroke === 'smash' ? 1.9 : driveDepth * (1 - vertical) + cutDepth * vertical
