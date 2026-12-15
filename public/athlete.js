@@ -213,7 +213,9 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     if (near) root.position.x = x
     else {
       const nextX = T.MathUtils.damp(root.position.x, x, 10, dt)
-      root.position.x = T.MathUtils.lerp(T.MathUtils.clamp(nextX, x - 0.51, x + 0.51), x, setup)
+      // 飛び込みではラケットだけ先に届かせ、打球後に腰が追いつく。
+      const lag = 0.51 + 0.4 * T.MathUtils.smoothstep(Math.abs(tumble), 0, 0.18)
+      root.position.x = T.MathUtils.lerp(T.MathUtils.clamp(nextX, x - lag, x + lag), x, setup)
     }
     const clearance = near ? T.MathUtils.lerp(0.29, 0.59, cross) : 0.59
     const step = Math.max(3.12, -sign * grip.z + clearance)

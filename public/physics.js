@@ -14,7 +14,7 @@ const tableHalfWidth = 1.6
 const onTableX = x => Math.max(-tableHalfWidth, Math.min(tableHalfWidth, x))
 export function edgeRoll(from, to) {
   const dx = onTableX(to) - onTableX(from)
-  return Math.abs(dx) >= 2 * tableHalfWidth * 8 / 9 ? Math.sign(dx) : 0
+  return Math.abs(dx) >= 2 * tableHalfWidth * (8.5 / 9) ? Math.sign(dx) : 0
 }
 
 const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1)
@@ -269,7 +269,9 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   // 左右どちらを狙っても、端の打点ほど外れにくくする。極端な傾きは残す。
   const edge = Math.max(0, Math.min(2.1, Math.abs(x)) - 0.9)
   const width = 1.54 - 0.05 * edge
-  const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + 0.07 * edge))
+  // 逆の角へ面を向け、さらにその方向へひねるほどサイドアウトの補正を弱める。
+  const crossTwist = x * sideTilt < 0 ? Math.max(0, twist * Math.sign(sideTilt)) : 0
+  const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + (0.07 - 0.03 * crossTwist) * edge))
   const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
   // カットは弱い振りでも手首で横にこすれる。着地点を保ち、空中の弧と着台時の進行方向に反映する。
   // 小さなひねりには敏感に、強くひねるほど増加を緩やかにする。

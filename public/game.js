@@ -732,7 +732,7 @@ function outgoing(now, seconds) {
   cpuFront = T.MathUtils.lerp(startFront, Number(forehand), T.MathUtils.smoothstep(progress, 0, 0.54))
   // 遠い角へは小さく足を運び、届かない残りの距離を最後の飛び込みで詰める。
   const approach = receive.rollDirection
-    ? 0.42 * progress + 0.58 * T.MathUtils.smoothstep(t, path.catchAt - diveMs / 1000, path.catchAt)
+    ? 0.38 * progress + 0.62 * T.MathUtils.smoothstep(t, path.catchAt - diveMs / 1000, path.catchAt) ** 2
     : progress
   cpuPoint.set(
     T.MathUtils.lerp(cpuStart.x, x, approach),
@@ -1066,6 +1066,9 @@ function frame(now) {
   cpuSide.position.set(0, 1.1 * jump, 0)
   // 胴体が跳んでも打点ではラケットを球に残す。
   if (tumble) {
+    // 面の先でぎりぎり拾い、振り抜きでラケットが打点を追い越す。
+    const stretch = T.MathUtils.smoothstep(relativeMs, -diveMs, -30) * (1 - T.MathUtils.smoothstep(relativeMs, -30, 60))
+    cpu.position.x -= receive.rollDirection * 0.24 * stretch
     cpu.position.y -= cpuSide.position.y * (1 - T.MathUtils.smoothstep(relativeMs, 0, 130))
     if (relativeMs > 0) rollRacket(cpu, tumble, cpuPoint.x, cpuFront ? turnOver : pitch)
   }
@@ -1106,7 +1109,7 @@ function rollRacket(player, tumble, stanceX, upright) {
 function approachEdge(startX, endX, seconds, pending, smashable) {
   if (!edgeRoll(startX, endX) || smashable || pending?.shot.brush <= -scoopThreshold) return
   const step = Math.min(1, seconds * 1.8)
-  return T.MathUtils.lerp(startX, endX, 0.58 * step)
+  return T.MathUtils.lerp(startX, endX, 0.50 * step)
 }
 
 function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingShot, tossAge, approach }) {
@@ -1152,7 +1155,7 @@ function drawHuman(rig, now, dt, { returning, targetX, tracking, pull, pendingSh
   // 横転は打点へ飛び込み、回りながら着地点まで進む。
   const tumble = rollProgress(rig.rollDirection, now - hitAt)
   const dive = approach === undefined ? 0 : pull
-  const footX = approach === undefined ? targetX : T.MathUtils.lerp(approach, targetX, 0.45 * dive)
+  const footX = approach === undefined ? targetX : T.MathUtils.lerp(approach, targetX, 0.32 * dive ** 2)
   stanceX = T.MathUtils.damp(stanceX, footX, tumble ? 8 : tracking ? 38 : 10, dt)
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)

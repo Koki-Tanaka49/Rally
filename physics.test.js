@@ -289,6 +289,25 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
   }
 })
 
+test('端から逆の角へ強く面を向けたときだけ、同方向のひねりで少し外へ伸びる', () => {
+  for (const d of [-1, 1]) {
+    const play = (tilt, twist, x = -1.6 * d) => flight({ ...center, x }, x / 0.54,
+      { ...shot, direction: d, sideTilt: tilt * d, twist: twist * d })
+    const landing = p => p.at(p.impact).x * d
+    const straight = play(0.925, 0)
+    assert.equal(straight.result, 'イン')
+    assert.equal(play(0.925, 0.5).result, 'イン')
+    const wide = play(0.925, 1)
+    assert.equal(wide.result, 'アウト')
+    const shift = landing(wide) - landing(straight)
+    assert.ok(shift > 0.03 && shift < 0.05)
+    assert.equal(landing(play(0.925, -1)), landing(straight))
+    assert.ok(Math.abs(landing(play(0.925, 0.001)) - landing(straight)) < 0.0001)
+    for (const [tilt, x] of [[0.6, -1.6 * d], [0.925, 0], [0.925, 1.6 * d]])
+      assert.equal(landing(play(tilt, 1, x)), landing(play(tilt, 0, x)))
+  }
+})
+
 test('奥へのオーバーだけ防ぎ、サイドアウト、ネット、自陣バウンドは残す', () => {
   const play = (params) => flight(center, 0, { ...shot, ...params })
   const wide = play({ sideTilt: 0.9 })
@@ -714,10 +733,11 @@ test('移動の余裕が減るにつれ通常球の弧が高くなり、左右�
   }
 })
 
-test('台の1〜10で8以上離れたときだけ横転。台の外へはみ出しても距離を増やさない', () => {
+test('台の1〜10で8.5以上離れたときだけ横転。台の外へはみ出しても距離を増やさない', () => {
   const x = n => (n - 1) * 3.2 / 9 - 1.6
   for (const [a, b, direction] of [
-    [1, 9, 1], [2, 10, 1], [1, 10, 1], [1, 8.99, 0], [2.01, 10, 0],
+    [0.5, 9.5, 1], [1, 9.5, 1], [1.5, 10, 1], [1, 10, 1], [1, 9.49, 0], [1.51, 10, 0],
+    [1, 9, 0], [2, 10, 0], [0.5, 9.49, 0],
     [1, 8, 0], [5, 10, 0], [9, 10, 0], [-1, 8, 0], [3, 12, 0],
   ]) {
     assert.equal(edgeRoll(x(a), x(b)), direction)
@@ -728,17 +748,21 @@ test('台の1〜10で8以上離れたときだけ横転。台の外へはみ出�
 test('CPUは届く大きな横移動で確率によらず高く返し、協力でも横転する', () => {
   for (const d of [-1, 1]) {
     const level = cpuLevels.normal
-    const path = flight(center, 0, { ...shot, direction: d, sideTilt: 0.45 * d })
+    const fast = flight(center, 0, { ...shot, direction: d, sideTilt: 0.45 * d })
+    const previous = cpuReceive(level, fast.at(fast.catchAt).x - d * 2.85, fast)
+    assert.equal(previous.reachable, true)
+    assert.equal(previous.rollDirection, 0)
+    const path = flight(center, 0, { ...shot, direction: d, power: 0.36, sideTilt: 0.4 * d })
     const x = path.at(path.catchAt).x
-    for (const distance of [1.8, 2.84, 2.85, 6]) {
+    for (const distance of [1.8, 3.02, 3.03, 6]) {
       const receive = cpuReceive(level, x - d * distance, path)
-      assert.equal(receive.rollDirection, distance === 2.85 ? d : 0)
+      assert.equal(receive.rollDirection, distance === 3.03 ? d : 0)
       for (const challenge of [true, false]) {
         const lob = cpuLob(level, receive, false, challenge, 1)
-        if (distance === 2.85) {
+        if (distance === 3.03) {
           assert.ok(lob.smashAt)
           assert.equal(lob.result, 'イン')
-        } else if (distance === 2.84 && !challenge) {
+        } else if (distance === 3.02 && !challenge) {
           // 「中」は横転しなくても守備範囲ぎりぎりなら通常のロブを返す。
           assert.ok(Math.abs(lob.impact - 1.02) < 1e-9)
         } else assert.equal(lob, undefined)
