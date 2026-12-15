@@ -1,39 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" font-family="Hiragino Sans, Yu Gothic, Noto Sans CJK JP, sans-serif"><title>ひと振りが返球になるまで</title>
-<marker id="m465F77" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#515966"/></marker>
-<marker id="m007463" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#285BB1"/></marker>
-<marker id="m195DC2" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#285BB1"/></marker>
-<marker id="mA34D05" viewBox="0 0 10 10" markerWidth="4" markerHeight="4" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#373E48"/></marker>
-<rect x="0" y="0" width="960" height="556" rx="20" fill="#FAFAFB" stroke="none" stroke-width="2"/>
-<rect x="28" y="23" width="56" height="38" rx="10" fill="#20242B" stroke="none" stroke-width="2"/>
-<text x="56" y="50" text-anchor="middle" font-size="22" font-weight="700" fill="#FFFFFF">03</text>
-<text x="101" y="51" text-anchor="start" font-size="27" font-weight="700" fill="#20242B">ひと振りが返球になるまで</text>
-<rect x="28" y="88" width="904" height="136" rx="16" fill="#EFF1F4" stroke="none" stroke-width="2"/>
-<text x="95" y="164" text-anchor="middle" font-size="23" font-weight="700" fill="#285BB1">スマホ</text>
-<rect x="166" y="119" width="220" height="74" rx="12" fill="#FFFFFF" stroke="none" stroke-width="2"/>
-<text x="276" y="164" text-anchor="middle" font-size="20" font-weight="700" fill="#285BB1">向きと加速度を取得</text>
-<path d="M390 156 L415 156" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m007463)"/>
-<rect x="420" y="119" width="220" height="74" rx="12" fill="#FFFFFF" stroke="none" stroke-width="2"/>
-<text x="530" y="164" text-anchor="middle" font-size="20" font-weight="700" fill="#285BB1">面と振り方を判定</text>
-<path d="M644 156 L669 156" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m007463)"/>
-<rect x="674" y="119" width="220" height="74" rx="12" fill="#FFFFFF" stroke="none" stroke-width="2"/>
-<text x="784" y="164" text-anchor="middle" font-size="20" font-weight="700" fill="#285BB1">スイングを送信</text>
-<rect x="28" y="257" width="904" height="136" rx="16" fill="#EFF1F4" stroke="none" stroke-width="2"/>
-<text x="95" y="333" text-anchor="middle" font-size="23" font-weight="700" fill="#285BB1">PC</text>
-<rect x="166" y="288" width="220" height="74" rx="12" fill="#FFFFFF" stroke="none" stroke-width="2"/>
-<text x="276" y="333" text-anchor="middle" font-size="20" font-weight="700" fill="#285BB1">打てるか判定</text>
-<path d="M390 325 L415 325" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
-<rect x="420" y="288" width="220" height="74" rx="12" fill="#FFFFFF" stroke="none" stroke-width="2"/>
-<text x="530" y="333" text-anchor="middle" font-size="20" font-weight="700" fill="#285BB1">打球を確定</text>
-<path d="M644 325 L669 325" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
-<rect x="674" y="288" width="220" height="74" rx="12" fill="#FFFFFF" stroke="none" stroke-width="2"/>
-<text x="784" y="333" text-anchor="middle" font-size="20" font-weight="700" fill="#285BB1">球の軌道を計算</text>
-<path d="M784 193V240H276V285" fill="none" stroke="#285BB1" stroke-width="3" marker-end="url(#m007463)"/>
-<path d="M276 363 L276 428" fill="none" stroke="#515966" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#m465F77)"/>
-<path d="M530 363 L530 428" fill="none" stroke="#285BB1" stroke-width="3" stroke-dasharray="none" marker-end="url(#m195DC2)"/>
-<rect x="28" y="432" width="362" height="95" rx="14" fill="#EFF1F4" stroke="none" stroke-width="2"/>
-<text x="209" y="470" text-anchor="middle" font-size="21" font-weight="700" fill="#373E48">少し早ければ打点まで待つ</text>
-<text x="209" y="504" text-anchor="middle" font-size="19" font-weight="500" fill="#373E48">受付時間外なら空振り</text>
-<rect x="415" y="432" width="517" height="95" rx="14" fill="#EFF1F4" stroke="none" stroke-width="2"/>
-<text x="673" y="470" text-anchor="middle" font-size="21" font-weight="700" fill="#285BB1">打った人のスマホに通知</text>
-<text x="673" y="504" text-anchor="middle" font-size="19" font-weight="500" fill="#285BB1">打球音・画面の光・対応端末での振動</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 740" role="img" font-family="Arial, Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" text-anchor="middle" fill="#1e2329">
+  <title>スイング検出から打球判定とフィードバックまでの処理</title>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse">
+      <path d="M0 0L8 4L0 8Z" fill="#676c72"/>
+    </marker>
+  </defs>
+  <rect width="840" height="740" fill="white"/>
+  <rect x="14" y="12" width="316" height="712" rx="0" fill="white" stroke="#b4beca" stroke-width="1.2"/>
+  <rect x="14" y="12" width="316" height="48" rx="0" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="172" y="43" font-size="20">スマホ</text>
+  <rect x="330" y="12" width="496" height="712" rx="0" fill="white" stroke="#b4beca" stroke-width="1.2"/>
+  <rect x="330" y="12" width="496" height="48" rx="0" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="578" y="43" font-size="20">PC</text>
+  <rect x="49" y="86" width="246" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="172" y="116" font-size="18">向きと加速度を取得</text>
+  <path d="M172 134V164" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="49" y="166" width="246" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="172" y="196" font-size="18">面の向きと振り方を判定</text>
+  <path d="M172 214V244" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="49" y="246" width="246" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="172" y="276" font-size="18">スイングを送信</text>
+  <path d="M296 270H451" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="374" y="255" font-size="16">WebRTC</text>
+  <path d="M578 210L702 270L578 330L454 270Z" fill="#e2eeff" stroke="#5596f6" stroke-width="1.3"/>
+  <text x="578" y="276" font-size="18">打球タイミング</text>
+  <path d="M578 210V158" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="649" y="191" font-size="16">受付時間外</text>
+  <rect x="472" y="108" width="212" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="578" y="138" font-size="18">空振り</text>
+  <path d="M578 330V474" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="578" y="385" font-size="16" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">打点に到達</text>
+  <path d="M702 270H744V358" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="749" y="309" font-size="16" stroke="white" stroke-width="7" paint-order="stroke" stroke-linejoin="round">少し早い</text>
+  <rect x="629" y="360" width="178" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="718" y="390" font-size="18">打点まで待つ</text>
+  <path d="M718 408V500H677" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="481" y="476" width="194" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="578" y="506" font-size="18">打球を確定</text>
+  <path d="M578 524V565" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="446" y="567" width="264" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="578" y="597" font-size="18">軌道とバウンドを計算</text>
+  <path d="M481 500H297" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="389" y="485" font-size="16">打球通知</text>
+  <rect x="49" y="476" width="246" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="172" y="506" font-size="18">打球音・光・振動</text>
+  <path d="M578 615V650" fill="none" stroke="#676c72" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="446" y="652" width="264" height="48" rx="4" fill="#e2eeff" stroke="#5596f6" stroke-width="1.2"/>
+  <text x="578" y="682" font-size="18">画面を更新</text>
 </svg>
