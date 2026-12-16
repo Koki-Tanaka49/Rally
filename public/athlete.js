@@ -3,10 +3,8 @@ import { plate } from './model.js'
 import { radius, toss } from './physics.js'
 
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
-const panel = new T.BoxGeometry()
 const collar = new T.CylinderGeometry(0.81, 1, 1, 24)
 const socket = new T.SphereGeometry(1, 24, 16)
-const axle = new T.CylinderGeometry(1, 1, 1, 24).rotateZ(Math.PI / 2)
 // 下から順に [高さ、半幅、前後の半径、前後の中心、側面の持ち上げ量]。
 // 周回の継ぎ目も同じ頂点を使い、ハイライトが途切れないようにする。
 function shell(rows) {
@@ -33,17 +31,10 @@ function shell(rows) {
   return geometry
 }
 const helmet = shell([
-  [-0.119, 0.049, 0.064, 0.068], [-0.095, 0.092, 0.115, 0.035],
-  [-0.031, 0.132, 0.169, 0.004], [0.049, 0.14, 0.18, -0.009],
-  [0.094, 0.122, 0.156, -0.014], [0.133, 0.074, 0.093, -0.018], [0.14, 0.031, 0.042, -0.02],
+  [-0.17, 0.072, 0.08], [-0.155, 0.149, 0.135], [-0.12, 0.2, 0.174],
+  [-0.066, 0.223, 0.197], [0.018, 0.228, 0.202], [0.085, 0.214, 0.19],
+  [0.142, 0.174, 0.158], [0.18, 0.112, 0.104], [0.194, 0.04, 0.04],
 ])
-const visor = shell([
-  [-0.077, 0.092, 0.102, 0.054, 0.039], [-0.034, 0.137, 0.165, 0.018, 0.024],
-  [0.043, 0.145, 0.182, 0.001, 0.012], [0.048, 0.129, 0.156, 0.002],
-])
-const sensor = new T.LatheGeometry([
-  new T.Vector2(0.143, 0), new T.Vector2(0.144, 0.012),
-], 28, -1.07, 2.14)
 const torso = shell([
   [-0.535, 0.131, 0.115], [-0.478, 0.22, 0.163, -0.029],
   [-0.395, 0.207, 0.149, -0.026], [-0.326, 0.168, 0.127],
@@ -58,15 +49,15 @@ const mantle = shell([
 ])
 // 各リンクの +Y は肩・腰側。上腕と腿は付け根、前腕とすねは関節の下に厚みを持たせる。
 const upperArm = shell([
-  [-0.42, 0.67, 0.72], [-0.23, 0.82, 0.86], [0.02, 0.95, 1.04, 0.08],
+  [-0.49, 0.62, 0.65], [-0.23, 0.82, 0.86], [0.02, 0.95, 1.04, 0.08],
   [0.31, 0.99, 1.13], [0.44, 0.77, 0.78],
 ])
 const forearm = shell([
-  [-0.43, 0.59, 0.69], [-0.31, 0.67, 0.74], [0.13, 1.02, 1.09, -0.08],
-  [0.29, 0.98, 1.05, -0.09], [0.4, 0.75, 0.8],
+  [-0.49, 0.59, 0.69], [-0.31, 0.67, 0.74], [0.13, 1.02, 1.09, -0.08],
+  [0.29, 0.98, 1.05, -0.09], [0.44, 0.84, 0.89],
 ])
 const thigh = shell([
-  [-0.406, 0.76, 0.82], [-0.29, 0.92, 1.06, 0.14], [0.11, 1.12, 1.32, 0.19],
+  [-0.48, 0.73, 0.79], [-0.29, 0.92, 1.06, 0.14], [0.11, 1.12, 1.32, 0.19],
   [0.33, 1.16, 1.25], [0.47, 0.91, 1.01],
 ])
 const shin = shell([
@@ -90,7 +81,7 @@ gradient.addColorStop(1, 'transparent')
 brush.fillStyle = gradient
 brush.fillRect(0, 0, 64, 64)
 const footShadow = new T.CanvasTexture(shade)
-const headPivot = new T.Vector3(0, 0.296, 0.064)
+const headPivot = new T.Vector3(0, 0.32, 0.09)
 
 export function athlete(scene, near, racket, gripHeight, blue = near) {
   const root = new T.Group()
@@ -100,11 +91,11 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const paint = (color, metalness, roughness) => new T.MeshStandardMaterial({
     color, metalness, roughness, transparent: near, depthWrite: !near,
   })
-  const armor = paint(blue ? 0x0080ff : 0xf20a27, 0.48, 0.31)
+  const armor = paint(blue ? 0x0875ff : 0xff203d, 0.21, 0.28)
   armor.emissive.setHex(blue ? 0x002e65 : 0x600016)
   const carbon = paint(0x111a2c, 0.54, 0.27)
-  const steel = paint(0x8797af, 0.68, 0.27)
-  const glass = paint(0x040a17, 0.51, 0.095)
+  const ceramic = paint(0xeaf5ff, 0.12, 0.32)
+  const glass = paint(0x03091c, 0.32, 0.21)
   const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffeee8, transparent: near, depthWrite: !near })
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
   const panels = []
@@ -118,7 +109,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       }
       mesh.getWorldPosition(center).project(camera)
       const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
-      mesh.material.opacity = 0.22 + 0.72 * T.MathUtils.smoothstep(distance, 0.12, 0.46)
+      mesh.material.opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.085, 0.23)
     }
   }
   function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
@@ -137,32 +128,32 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     return mesh
   }
   const body = new T.Group(), head = new T.Group()
-  body.scale.set(0.66, 1, 0.71)
-  head.scale.setScalar(0.8)
+  body.scale.set(0.81, 1, 0.86)
+  head.scale.setScalar(0.94)
   root.add(body, head)
-  part(head, helmet, armor, 0, 0, 0)
-  part(head, visor, glass, 0, 0, 0)
-  part(head, sensor, strip, 0, 0.002, 0.009, 1, 1, 1.22)
+  part(head, helmet, ceramic, 0, 0, 0)
+  part(head, socket, glass, 0, -0.008, 0.121, 0.216, 0.137, 0.118)
+  for (const side of [-1, 1]) {
+    part(head, socket, strip, side * 0.078, -0.006, 0.229, 0.024, 0.057, 0.018).rotation.z = side * 0.15
+    part(head, socket, armor, side * 0.214, -0.012, -0.014, 0.038, 0.093, 0.092)
+  }
+  part(head, socket, armor, 0, -0.014, -0.161, 0.187, 0.075, 0.052)
   part(body, torso, carbon, 0, 0, 0)
   part(body, mantle, armor, 0, 0, 0)
-  part(body, panel, strip, 0, -0.01, -0.201, 0.022, 0.115, 0.01).rotation.x = 0.114
+  for (const side of [-1, 1])
+    part(body, socket, strip, side * 0.056, -0.038, -0.195, 0.019, 0.073, 0.014).rotation.z = -0.32
+  part(body, socket, armor, 0, -0.469, -0.025, 0.25, 0.123, 0.178)
   const delta = new T.Vector3()
   const basis = new T.Matrix4(), along = new T.Vector3(), outward = new T.Vector3()
   // +Y は肩または腰側、+X はヒンジ軸。伸縮するのは内部のシャフトだけ。
   function limb(radius, length, shape, distal) {
     const link = new T.Group()
     root.add(link)
-    const rod = part(link, collar, steel, 0, 0, 0, radius * 0.51, 1, radius * 0.51)
+    const rod = part(link, collar, carbon, 0, 0, 0, radius * 0.68, 1, radius * 0.68)
     const joint = new T.Group()
     link.add(joint)
-    if (distal) {
-      part(joint, axle, carbon, 0, 0, 0, radius * 1.88, radius * 0.81, radius * 0.81)
-      for (const dir of [-1, 1])
-        part(joint, axle, steel, dir * radius * 0.95, 0, 0, 0.009, radius * 0.51, radius * 0.51)
-    } else {
-      part(joint, socket, carbon, 0, 0, 0, radius, radius * 1.04, radius)
-    }
-    part(link, shape, distal ? armor : carbon, 0, 0, 0, radius, length, radius * 1.09)
+    part(joint, socket, distal ? ceramic : carbon, 0, 0, 0, radius, radius, radius)
+    part(link, shape, distal ? ceramic : carbon, 0, 0, 0, radius, length, radius * 1.09)
     return (a, b, hinge) => {
       link.position.lerpVectors(a, b, 0.5)
       const span = along.subVectors(a, b).length()
@@ -262,7 +253,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   for (const side of [-1, 1]) {
     const index = legs.length
     const shoulder = new T.Vector3(), bend = new T.Vector3()
-    const arm = chain(0.064, armLength / 2, upperArm, forearm)
+    const arm = chain(0.084, armLength / 2, upperArm, forearm)
     const hand = new T.Group()
     root.add(hand)
     part(hand, housing, carbon, 0, 0, 0, 0.09, 0.079, 0.127)
@@ -286,16 +277,17 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
         hand.rotateX(Math.PI / 2)
       } else hand.rotation.x = 0.52 * (1 - open)
     })
-    const hip = new T.Vector3(), leg = chain(0.079, legLength / 2, thigh, shin)
+    const hip = new T.Vector3(), leg = chain(0.102, legLength / 2, thigh, shin)
     const shoe = new T.Group(), foot = shoe.position
-    shoe.scale.set(0.68, 1, 0.82)
+    shoe.scale.set(0.88, 1, 0.94)
     root.add(shoe)
     const contact = new T.Mesh(sole, new T.MeshBasicMaterial({
       map: footShadow, transparent: true, depthWrite: false,
     }))
     contact.scale.copy(shoe.scale)
     root.add(contact)
-    part(shoe, trainer, carbon, 0, 0, 0)
+    part(shoe, trainer, armor, 0, 0, 0)
+    part(shoe, trainer, ceramic, 0, -0.069, 0, 1.04, 0.38, 1.04)
     legs.push((lift, tuck) => {
       const plant = plants[index]
       const rise = moving === index ? lift : 0
@@ -361,7 +353,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     let leanX = T.MathUtils.clamp((grip.x + offset) * 0.42, -0.45, 0.45)
     if (near) {
       // 右構えの打点は右斜め前、左構えは正面。振り抜きには胸を追従させない。
-      const readyGap = T.MathUtils.lerp(0.69, -0.42, cross)
+      const readyGap = T.MathUtils.lerp(0.75, -0.47, cross)
       const hitGap = T.MathUtils.lerp(0.64, -0.08, cross)
       const target = root.position.x - handX + T.MathUtils.lerp(readyGap, hitGap, reach)
       const shift = T.MathUtils.damp(body.position.x, target, 22, dt)

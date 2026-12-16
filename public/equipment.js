@@ -45,6 +45,13 @@ function rubberMap(red) {
   c.fillStyle = '#ffffff24'
   for (let y = 0; y < 512; y += 6)
     for (let x = y % 12 / 2; x < 512; x += 6) c.fillRect(x, y, 2, 2)
+  c.strokeStyle = '#ffffff55'
+  c.lineWidth = 3
+  c.beginPath()
+  c.moveTo(78, 388)
+  c.bezierCurveTo(-44, 260, 18, 22, 256, 22)
+  c.bezierCurveTo(494, 22, 556, 260, 434, 388)
+  c.stroke()
   c.translate(256, 256)
   c.transform(1, 0, -0.2, 1, 0, 0)
   c.fillStyle = '#ffffffcd'
@@ -91,8 +98,8 @@ export function paddle(z) {
 
 // 両端のV字架台を中央の桁でつなぐ。天板上面とネット上端は従来の競技寸法。
 export function tableFrame(scene) {
-  const support = plate([[-1.48, 0.86], [-0.78, 0.39], [-1.18, 0.11], [-0.88, 0.11],
-    [-0.35, 0.39], [-1.05, 0.86]], 0.19, 0.018)
+  const support = plate([[-1.48, 0.86], [-0.86, 0.45], [-0.84, 0.39], [-0.87, 0.33], [-1.18, 0.11], [-0.88, 0.11],
+    [-0.43, 0.32], [-0.41, 0.39], [-0.44, 0.46], [-1.05, 0.86]], 0.19, 0.018)
   const trim = plate([[-1.39, 0.82], [-0.737, 0.404], [-0.635, 0.404], [-1.25, 0.82]], 0.016, 0.004)
   const foot = plate([[-1.37, 0.016], [-1.31, 0.118], [-0.71, 0.118], [-0.63, 0.016]], 0.37, 0.012)
   const pivot = new T.CylinderGeometry(0.093, 0.093, 0.228, 24).rotateX(Math.PI / 2)

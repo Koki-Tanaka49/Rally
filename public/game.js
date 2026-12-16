@@ -565,7 +565,9 @@ function lobLift(height) {
   return (excess + width) ** 2 / (4 * width)
 }
 function frameCourt(side, age, serving) {
-  const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age)) ** 2
+  // 対戦は両視点で同じ打点に戻す。CPUのトスだけは1秒で打つ。
+  const contact = mode === 'duel' || serving ? toss.reach : 1
+  const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age / contact)) ** 2
   const x = side * pan
   // レシーブでは構えから少し引き、トス頂点を画角に収めて視線の上下動を抑える。
   const zoom = serving ? closeUp : 0.62 * closeUp
@@ -1573,7 +1575,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     ? T.MathUtils.clamp(nextX, stanceX - stepX, stanceX + stepX)
     : nextX
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
-    Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
+    Math.max(1.06 - head.x, 1.02 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX + pull * (0.12 - 0.24 * backhand), strikeGripX, reach)
   const forehand = stance ? rig.swingDirection < 0 : strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
