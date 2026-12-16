@@ -50,7 +50,7 @@ test('最強は両端へ速く振り、同じ打ち方でも返球がより外�
   }
 })
 
-test('普通の球は全段階で返せ、最強も逆を大きく突かれると届かない', () => {
+test('普通の球は全段階で返せ、最強は逆を突かれた速球にも飛び込める', () => {
   for (const direction of [-1, 1]) {
     const levels = [cpuLevels.easy, cpuLevels.normal, cpuLevels.hard, cpuLevels.expert]
     const catches = (path, start = 0) => levels.map(level => cpuReceive(level, start, path).reachable)
@@ -74,14 +74,14 @@ test('普通の球は全段階で返せ、最強も逆を大きく突かれる�
     assert.deepEqual(crossCourt(1.35), [false, false, true, true])
     assert.deepEqual(crossCourt(1.65), [false, false, false, true])
     assert.deepEqual(crossCourt(1.85), [false, false, false, true])
-    assert.deepEqual(crossCourt(2.1), [false, false, false, false])
+    assert.deepEqual(crossCourt(2.1), [false, false, false, true])
   }
 })
 
 test('CPUは打った直後の位置を保ち、中央に戻って逆側の速球に追いつく', () => {
   for (const direction of [-1, 1]) {
     for (const [level, distance] of [
-      [cpuLevels.easy, 0.5], [cpuLevels.normal, 1.35], [cpuLevels.hard, 1.85], [cpuLevels.expert, 2.1],
+      [cpuLevels.easy, 0.5], [cpuLevels.normal, 1.35], [cpuLevels.hard, 1.85], [cpuLevels.expert, 3.0],
     ]) {
       const start = -direction * distance
       const x = direction * 0.6
@@ -677,7 +677,7 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
   const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
   assert.equal(smash.result, 'イン')
   const x = smash.at(smash.catchAt).x
-  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, false], [2.25, false, false]]) {
+  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, true], [2.25, false, true], [2.8, false, false]]) {
     assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
@@ -821,4 +821,24 @@ test('通常のCPU球は各難易度で手元を狙える。深いサーブと�
   }
   assert.equal(perfectTimeMs(0.8, 0.81, 1.1), 850)
   assert.equal(perfectTimeMs(0.8, 1.3, 1.1), 1050)
+})
+
+test('最強は左右に半台分から横転し、速いスマッシュも飛び込みで拾って高く返す', () => {
+  for (const d of [-1, 1]) {
+    const path = flight({ ...center, y: 2.4 }, 0, { ...shot, direction: d, brush: 0, sideTilt: d * 0.5 }, 0, 'smash')
+    const x = path.at(path.catchAt).x
+    for (const distance of [1.59, 1.61, 2.25, 2.8]) {
+      const receive = cpuReceive(cpuLevels.expert, x - d * distance, path)
+      assert.equal(receive.rollDirection, distance === 1.61 || distance === 2.25 ? d : 0)
+      assert.equal(receive.reachable, distance !== 2.8)
+      if (!receive.rollDirection) continue
+      assert.equal(receive.x, x)
+      const lob = cpuReturn(cpuLevels.expert, receive, path, false, 1)
+      assert.equal(lob.result, 'イン')
+      assert.ok(lob.smashAt)
+    }
+    const fast = { isSmash: true, catchAt: 0.30, at: () => ({ x: 0 }) }
+    for (const distance of [1.4, 1.5, 1.6, 2.1])
+      assert.equal(cpuReceive(cpuLevels.expert, -d * distance, fast).rollDirection, d)
+  }
 })

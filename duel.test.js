@@ -632,3 +632,25 @@ test('通常の対人戦は得点表示を変えず両者のインを数え、�
   game.advance(32000)
   assert.equal(game.streak, 0)
 })
+
+test('浮き球は弱く面を開いても斜め下に切ればカットになり、浅い角度ではスマッシュできる', () => {
+  for (const offset of [-200, 0, 200]) for (const brush of [-0.49, -0.5, -0.59, -0.8]) {
+    const game = new Duel()
+    game.phase = 'flight'
+    game.since = 0
+    game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, front, 0, 'lob')
+    const shot = { ...back, brush, twist: 0.7 }
+    if (brush === -0.8) Object.assign(shot, { power: 0.2, lift: 0.55 })
+    const time = game.path.smashAt * 1000 + offset
+    const pos = game.path.at(time / 1000)
+    game.swing(1, shot, time)
+    assert.equal(game.source, 1)
+    assert.equal(game.path.result, 'イン')
+    assert.equal(game.path.isSmash, brush === -0.49)
+    if (!game.path.isSmash) {
+      assert.ok(game.path.spin > 0)
+      const cut = flight({ ...pos, x: -pos.x, z: -pos.z }, 0, shot)
+      assert.ok(Math.abs(game.path.impact - cut.impact) < 0.05)
+    }
+  }
+})
