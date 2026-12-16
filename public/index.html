@@ -64,6 +64,8 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="10" r="5"/><path d="M2 26a9 9 0 0 1 18 0M20 5a5 5 0 0 1 0 10m3 3a9 9 0 0 1 7 8"/></svg>
         <span>対人戦</span>
       </button>
+      <button hidden id="near"><span>近くの人と対戦</span></button>
+      <button hidden id="far"><span>遠くの人と対戦</span></button>
       <button id="challenge" type="button">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 16C11 9 9 8 7 8a8 8 0 0 0 0 16c6 0 12-16 18-16a8 8 0 0 1 0 16c-2 0-4-1-9-8Z" transform="translate(2 2) scale(.875)"/></svg>
         ラリーチャレンジ
@@ -97,11 +99,13 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
     </button>
     <section id="pairing" hidden aria-label="対人戦のコントローラー登録">
+      <button id="invite" hidden>招待URLをコピー</button>
       <article>
         <h2>1P</h2>
         <img alt="1P 接続用QRコード" /><span class="paired">スマホで「構える」</span>
         <span class="wifi">PCと同じWi-Fiに接続してください</span>
         <strong hidden>READY</strong>
+        <span id="match-status" role="status" hidden></span>
       </article>
       <article>
         <h2>2P</h2>

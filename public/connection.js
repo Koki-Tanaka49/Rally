@@ -43,3 +43,6 @@ export function connectPhone(key, connected, closed, receive) {
     send: data => socket.send(data),
   }
 }
+
+// LAN版のWebSocketは同じPCに接続したスマホ専用。
+export const remoteMatch = null

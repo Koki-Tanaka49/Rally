@@ -1,5 +1,5 @@
 import { sound, loadSound, enableSound, rubberHit, tableHit, hitBall } from './sound.js'
-import { connectScreen } from './connection.js'
+import { connectScreen, remoteMatch } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, tableFrame } from './equipment.js'
 import { Duel } from './duel.js'
@@ -352,6 +352,7 @@ function human(slot) {
 const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
+let room, guest = false, linked = false, hostTime = 0, localPose
 const ballColor = 0xff8d06, ballGlow = 0xd25b00
 const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
@@ -487,7 +488,7 @@ function trackBall(now, dt, state, age, smash, chance) {
   const hideServer = state !== 'idle' || (mode === 'duel' && !bothReady())
   if (serverTag.hidden !== hideServer) serverTag.hidden = hideServer
   if (!hideServer) {
-    const opponent = mode === 'duel' ? duel.server === 1 : !playerServes(score, losses)
+    const opponent = mode === 'duel' ? duel.server === (guest ? 0 : 1) : !playerServes(score, losses)
     serverTag.classList.toggle('opponent', opponent)
   }
   const elapsed = now - (mode === 'duel' ? duel.since : since)
@@ -531,7 +532,7 @@ function frameCourt(side, age, serving) {
   renderer.render(scene, camera)
 }
 function resize() {
-  const split = mode === 'duel'
+  const split = mode === 'duel' && !room
   camera.aspect = innerWidth / innerHeight / (split ? 2 : 1)
   renderer.setSize(innerWidth, innerHeight, false)
 }
@@ -727,8 +728,12 @@ function begin() {
   pairing()
 
 }
-points.onclick = begin
-restart.onclick = begin
+function requestRestart() {
+  if (!room) return begin()
+  if (bothReady()) localInput({ slot: 0, restart: true })
+}
+points.onclick = requestRestart
+restart.onclick = requestRestart
 function point(now, winner) {
   phase = 'point'
   if (earlyReturn) showSwing(home, earlyReturn.shot, '受付外')
@@ -1000,7 +1005,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') return menu()
   if (mode === 'menu') return
   if (mode === 'duel') {
-    if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) begin()
+    if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) requestRestart()
     return
   }
   shiftHeld = e.shiftKey
@@ -1036,7 +1041,8 @@ const duel = new Duel({
     impact.position.copy(duel.position(0))
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
-    sendHit({ slot, power: shot.power, smash: !!duel.path.isSmash })
+    if (!room || slot === Number(guest))
+      sendHit({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
   },
   miss(slot, shot, now) {
     showSwing(players[slot], shot, '受付外')
@@ -1064,7 +1070,10 @@ function pairing() {
     rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
   $('#qr').hidden = mode !== 'solo' || !!home.stance
   $('#pairing').hidden = mode !== 'duel' || bothReady() || duel.over
+  if (linked) $('#match-status').textContent = players[guest ? 0 : 1].stance ? '相手は準備完了です' : '相手の準備を待っています'
   cards.forEach((card, slot) => {
+    if (room && slot === 1) return
+    if (guest) slot = 1
     card.querySelector('img').hidden = !!players[slot].stance
     card.querySelector('strong').hidden = !players[slot].stance
   })
@@ -1088,21 +1097,91 @@ function choose(next, challenge = false) {
   players[1].side.visible = split
   court.rotation.y = 0
   ball.material.roughness = split ? 0.26 : 0.38
-  renderer.setScissorTest(split)
+  renderer.setScissorTest(split && !room)
   shiftHeld = false
   resize()
   begin()
 }
 function showOpponents(challenge) {
+  $('#near').hidden = $('#far').hidden = true
+  $('#solo').hidden = $('#versus').hidden = false
+  $('#challenge-title').textContent = 'ラリーチャレンジ'
   $('#challenge-title').hidden = !challenge
   $('#challenge').hidden = challenge
   $('#solo span').textContent = challenge ? 'CPU' : 'CPU戦'
   $('#versus span').textContent = challenge ? '対人' : '対人戦'
   $('#solo').onclick = () => choose('solo', challenge)
-  $('#versus').onclick = () => choose('duel', challenge)
+  $('#versus').onclick = () => {
+    if (challenge) return choose('duel', true)
+    $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
+    $('#challenge-title').textContent = '対人戦'
+    $('#challenge-title').hidden = $('#near').hidden = $('#far').hidden = $('#back').hidden = false
+    $('#near').focus({ preventScroll: true })
+  }
   $('#back').hidden = !challenge
 }
+$('#near').onclick = () => choose('duel')
+$('#far').onclick = () => startRemote()
+const invite = $('#invite'), matchStatus = $('#match-status')
+const localButton = $('#connections button')
+
+function startRemote(fragment) {
+  if (!remoteMatch) return alert('遠隔対戦はWeb版で遊べます。')
+  guest = !!fragment
+  hostTime = 0
+  sendHit.singleSeat(true)
+  players.forEach(rig => { rig.stance = undefined })
+  document.body.dataset.remote = guest ? 'guest' : 'host'
+  cards[0].querySelector('h2').textContent = guest ? '2P' : '1P'
+  localButton.textContent = guest ? '2P 接続解除' : '1P 接続解除'
+  matchStatus.hidden = false
+  matchStatus.textContent = '対戦相手との接続を準備中…'
+  room = remoteMatch(fragment, () => {
+    invite.hidden = false
+    matchStatus.textContent = '招待URLを相手に送り、PCで開いてもらってください'
+  }, () => {
+    linked = true
+    invite.hidden = true
+    pairing()
+    if (localPose) localInput(localPose)
+  }, (msg, now) => {
+    if (!guest) return hostInput(msg)
+    hostTime = now
+    if (msg) receiveInput(msg, now)
+    else if (bothReady()) duel.advance(now)
+  }, () => {
+    const message = linked ? '対戦相手との接続が切れました。' : '招待の有効期限が切れたか、通信できませんでした。'
+    menu()
+    alert(message + ' 新しい招待URLで再度お試しください。')
+  })
+  choose('duel')
+  if (!guest && localPose) receiveInput(localPose)
+}
+
+invite.onclick = async () => {
+  const current = room
+  const url = current.invite()
+  try {
+    await navigator.clipboard.writeText(url)
+    if (current === room && !linked) matchStatus.textContent = 'コピーしました。最初の発行から3分以内に相手のPCで開いてください'
+  } catch {
+    if (current === room && !linked) prompt('招待URLをコピーしてください（最初の発行から3分間有効）', url)
+  }
+}
+
 function menu() {
+  if (room) {
+    room.close()
+    room = undefined
+    guest = linked = false
+    delete document.body.dataset.remote
+    invite.hidden = matchStatus.hidden = true
+    cards[0].querySelector('h2').textContent = '1P'
+    localButton.textContent = '1P 接続解除'
+    sendHit.singleSeat(false)
+    players.forEach(rig => { rig.stance = undefined })
+    if (localPose) receiveInput(localPose)
+  }
   choose('menu')
   showOpponents(false)
 }
@@ -1139,8 +1218,22 @@ function showSwing(rig, shot, status) {
   rig.readout.lastElementChild.textContent =
     `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}\nひねり　${turn}`
 }
-const sendHit = connectScreen(receiveInput, offline)
-function receiveInput(msg) {
+const sendHit = connectScreen(localInput, offline)
+function localInput(msg) {
+  if (!msg.slot && msg.ready !== undefined) localPose = msg.ready ? msg : undefined
+  if (!room) return receiveInput(msg)
+  if (msg.slot || (!bothReady() && msg.ready === undefined)) return
+  if (guest) room.send(msg)
+  else hostInput(msg)
+}
+
+// 画面更新と操作を同じ順序・同じ時計で両方のDuelに適用する。
+function hostInput(msg) {
+  const now = performance.now()
+  room.send(msg, now)
+  receiveInput(msg, now)
+}
+function receiveInput(msg, now = performance.now()) {
   const rig = players[msg.slot]
   if (msg.restart) {
     if (mode === 'duel' || (mode === 'solo' && rig === home)) begin()
@@ -1149,7 +1242,6 @@ function receiveInput(msg) {
   if (msg.toss || 'power' in msg) {
     const solo = mode === 'solo' && rig === home
     if (!solo && !(mode === 'duel' && bothReady())) return
-    const now = performance.now()
     if (msg.toss) return solo ? requestToss() : duel.toss(msg.slot, now)
     const shot = { ...msg, rotation: msg.strikePose ? racketRotation(msg.strikePose) : rig.pose.clone() }
     if (solo) swing(shot)
@@ -1167,7 +1259,7 @@ function receiveInput(msg) {
   }
   if (mode === 'duel') {
     if (rig.stance && !msg.ready) {
-      if (bothReady()) duel.advance(performance.now())
+      if (bothReady()) duel.advance(now)
       duel.resetBall()
     } else if (rig.stance) duel.turn(msg.slot, msg.stance)
   } else if (mode === 'solo' && rig === home) {
@@ -1181,6 +1273,8 @@ function receiveInput(msg) {
   pairing()
 }
 function offline() {
+  localPose = undefined
+  if (room) menu()
   flash.hidden = true
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
@@ -1459,7 +1553,11 @@ function updateBallMarkers(chance, smash) {
   shadow.position.z = ball.position.z
 }
 function drawDuel(now, dt) {
-  if (bothReady()) duel.advance(now)
+  if (guest) now = hostTime
+  else if (bothReady()) {
+    room?.send(undefined, now)
+    duel.advance(now)
+  }
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
@@ -1491,8 +1589,9 @@ function drawDuel(now, dt) {
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。
   const half = Math.floor(innerWidth / 2)
   for (let slot = 0; slot < 2; slot++) {
-    const width = slot ? innerWidth - half : half
-    renderer.setViewport(slot * half, 0, width, innerHeight)
+    if (room && slot !== Number(guest)) continue
+    const width = room ? innerWidth : slot ? innerWidth - half : half
+    renderer.setViewport(room ? 0 : slot * half, 0, width, innerHeight)
     renderer.setScissor(slot * half, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
     drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000, spinCrowd)
@@ -1505,4 +1604,9 @@ function drawDuel(now, dt) {
 }
 
 menu()
+if (location.hash.startsWith('#match=')) {
+  const fragment = location.hash.slice(1)
+  history.replaceState(null, '', location.pathname)
+  startRemote(fragment)
+}
 renderer.setAnimationLoop(frame)
