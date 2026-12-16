@@ -35,7 +35,7 @@ const helmet = shell([
   [-0.066, 0.223, 0.197], [0.018, 0.228, 0.202], [0.085, 0.214, 0.19],
   [0.142, 0.174, 0.158], [0.18, 0.112, 0.104], [0.194, 0.04, 0.04],
 ])
-// バイザーの正面をそのまま得点表示にも使う。
+// 表情をバイザーの正面に投影する。
 const visorShape = socket.clone()
 const { position, uv } = visorShape.attributes
 for (let i = 0; i < position.count; i++)
@@ -45,7 +45,6 @@ function drawFace(happy) {
   const canvas = document.createElement('canvas')
   canvas.width = 384
   canvas.height = 240
-  canvas.setAttribute('aria-hidden', 'true')
   const c = canvas.getContext('2d')
   c.scale(2, 2)
   c.lineCap = 'round'
@@ -197,7 +196,6 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     // 常にマップを割り当て、初得点でシェーダーを作り直さない。
     visor.material.emissive.setHex(neutral ? 0 : 0xffffff)
     visor.material.emissiveMap = won ? happyFace : sadFace
-    return visor.material.emissiveMap.image
   }
   part(head, socket, armor, 0, -0.014, -0.161, 0.187, 0.075, 0.052)
   part(body, torso, carbon, 0, 0, 0)
