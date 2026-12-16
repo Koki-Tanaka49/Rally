@@ -6,8 +6,8 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, scoopThreshold, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
+  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -484,7 +484,7 @@ const serverTag = $('#server-tag')
 let pan = 0, closeUp = 1
 function trackBall(now, dt, state, age, smash, chance) {
   updateBallMarkers(chance, smash)
-  const hideServer = age === undefined || (mode === 'duel' && !bothReady())
+  const hideServer = state !== 'idle' || (mode === 'duel' && !bothReady())
   if (serverTag.hidden !== hideServer) serverTag.hidden = hideServer
   if (!hideServer) {
     const opponent = mode === 'duel' ? duel.server === 1 : !playerServes(score, losses)
@@ -867,10 +867,12 @@ function returnBall(now, shot) {
     const bounce = bounceTime()
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
     const incomingX = cpuPath?.vx ?? (to - from) / hand
-    const smash = !soloChallenge && smashInput(earlyReturn, since + bounce * 1000) &&
+    const cut = isCut(shot, cpuPath)
+    home.cut = cut
+    const smash = !cut && !soloChallenge && smashInput(earlyReturn, since + bounce * 1000) &&
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
-    if (shot.brush > -scoopThreshold && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
+    if (!cut && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
     const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
@@ -1019,7 +1021,8 @@ const right = new T.Vector3()
 const head = new T.Vector3()
 const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
-  hit(slot, shot, pos, now, rollDirection) {
+  hit(slot, shot, pos, now, rollDirection, cut) {
+    players[slot].cut = cut
     impact.position.copy(duel.position(0))
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
@@ -1222,7 +1225,7 @@ function frame(now) {
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
   let incomingPoint
-  if (earlyReturn?.shot.brush <= -scoopThreshold) {
+  if (earlyReturn && isCut(earlyReturn.shot, cpuPath)) {
     const time = (earlyReturn.contact - since) / 1000
     if (cpuPath) {
       incomingPoint = cutPoint.copy(cpuPath.at(time))
@@ -1278,7 +1281,7 @@ function rollProgress(direction, elapsed) {
 // 打点が確定するまでは小さな踏み込みだけ。予約中は打点に向かって身を乗り出す。
 function approachEdge(startX, endX, seconds, pending, smashable) {
   const direction = mode === 'duel' ? duel.rollDirection(endX) : edgeRoll(startX, endX)
-  if (!direction || smashable || pending?.shot.brush <= -scoopThreshold) return
+  if (!direction || smashable || (pending && isCut(pending.shot, mode === 'duel' ? duel.path : cpuPath))) return
   const step = Math.min(1, seconds * 1.8)
   return { x: T.MathUtils.lerp(startX, endX, 0.50 * step), direction, contact: pending?.contact }
 }
@@ -1298,8 +1301,8 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   let { backhand, stanceX } = rig
   const progress = T.MathUtils.clamp((now - hitAt) / 420, 0, 1)
   // カットは引きの頂点から打点へ加速し、膝が沈みきった後で構えに戻す。
-  const preparing = incomingPoint && pendingShot?.brush <= -scoopThreshold
-  const cutting = returning && !service && swingBrush <= -scoopThreshold && progress < 1 && !rig.rollDirection
+  const preparing = incomingPoint && isCut(pendingShot, mode === 'duel' ? duel.path : cpuPath)
+  const cutting = returning && !service && rig.cut && progress < 1 && !rig.rollDirection
   const load = preparing ? Math.sin(Math.PI * pull) : 0
   const finish = cutting ? Math.sin(Math.PI * (1 - (1 - progress) ** 2)) : 0
   const contactEnd = 1 / 3
@@ -1324,7 +1327,11 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   backhand = T.MathUtils.damp(backhand, targetBackhand, 24, dt)
   const change = strikeFace === 'back' ? 1 - backhand : backhand
   const followThrough = stance ? 1 : 1 - change * T.MathUtils.smoothstep(progress, 0, 0.25)
-  const stroke = Math.sin(Math.PI * progress) * followThrough
+  // スマホの通常返球では強い横振りほど腕と上体を早く振り抜く。構えに戻る時刻は共通。
+  const trackWrist = stance && returning && !service && !rig.rollDirection && !cutting
+  const speedup = trackWrist ? rig.lastHit.power * (1 - Math.abs(swingBrush)) : 0
+  const swingProgress = progress + 0.6 * speedup * progress * (1 - progress)
+  const stroke = Math.sin(Math.PI * swingProgress) * followThrough
   const reach = returning && !rig.rollDirection ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : 0
   player.quaternion.copy(wrist)
   // 表の引きでラケットの先を右に倒す。すでに右に傾けている分は引く。
@@ -1332,8 +1339,11 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const backswing = stance ? 0 : 0.26 * ready * (1 - T.MathUtils.smoothstep(tilt, 0, 0.92))
   player.quaternion.multiply(roll.setFromAxisAngle(localZ, gripAngle * reach - backswing))
   // インパクト後は実際の手首の向きへ滑らかに戻す。
-  if (returning && !rig.rollDirection && progress < 0.6)
-    player.quaternion.slerp(contactRotation, 1 - T.MathUtils.smoothstep(progress, contactEnd, 0.6))
+  if (returning && !rig.rollDirection && progress < 0.6) {
+    const release = trackWrist ? T.MathUtils.smoothstep(now - hitAt, 0, 100)
+      : T.MathUtils.smoothstep(progress, contactEnd, 0.6)
+    player.quaternion.slerp(contactRotation, 1 - release)
+  }
   const approachCut = preparing ? T.MathUtils.smoothstep(pull, 0.32, 1) : 0
   if (preparing) {
     placePaddle(rig, pendingShot, incomingRotation, incomingPoint)

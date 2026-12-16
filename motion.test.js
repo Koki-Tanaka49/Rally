@@ -1261,3 +1261,16 @@ test('黒い面を上にして手首を左右に傾けたカットを拾い、�
     if (hits.length) assert.equal(hits[0].brush, -1)
   }
 })
+
+test('軽い上振りも2回続けば一度だけトスし、小さな揺れでは出ない', () => {
+  let tosses = 0
+  const d = detector(() => tosses++)
+  d.orient(upright(0))
+  for (let i = 0; i < 30; i++) d.sample(idle, i)
+  d.orient({ alpha: 0, beta: 0, gamma: 0 })
+  for (const t of [100, 116]) d.sample({ ...idle, z: 2.2 }, t)
+  d.sample({ ...idle, z: 2.3 }, 132)
+  assert.equal(tosses, 0)
+  for (const t of [148, 164, 180]) d.sample({ ...idle, z: 2.5 }, t)
+  assert.equal(tosses, 1)
+})

@@ -1,4 +1,4 @@
-import { perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
@@ -128,12 +128,13 @@ export class Duel {
     const x = this.position(slot).x
     return Math.abs(x - this.stance(x, now)) <= armReach(shot) && this.ball.y >= minY &&
       (withinReach(shot, -this.ball.z, this.switched[slot], scoopLimit, cutLimit, this.challenge ? 0 : duelMargin) ||
-        (this.canSmashInput && strongDrive(shot) && this.smashCue(now)))
+        (!isCut(shot, this.path) && this.canSmashInput && strongDrive(shot) && this.smashCue(now)))
   }
 
   hit(slot, shot, now) {
     const pos = this.position(slot)
     let rollDirection = 0
+    const cut = isCut(shot, this.path)
     if (this.phase === 'toss') {
       this.path = serve(pos.y, shot, { keepIn: true })
     } else {
@@ -147,18 +148,18 @@ export class Duel {
         this.events.miss?.(slot, shot, now)
         return this.point(this.source, now)
       }
-      const stretched = gap > lobSlack && shot.brush > -scoopThreshold
+      const stretched = gap > lobSlack && !cut
       const rescue = !this.canReach(slot, shot, now) || stretched
-      const smash = this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
+      const smash = !cut && this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
       const lifting = shot.brush >= scoopThreshold || shot.lift > 0.45
       const soft = shot.power < 0.25
       // 低い球をすくう、浮いた球に当てるだけ、強打に押される場合は高く返る。
       const pressured = this.path.smashAt !== undefined || this.path.isSmash
-      const floats = !this.challenge && (
+      const floats = !this.challenge && !(cut && this.path.smashAt !== undefined) && (
         (pressured && (soft || lifting)) ||
         (lifting && pos.y < 1.35)
       )
-      if (beyond > 0 || (shot.brush > -scoopThreshold && (!smash || rescue || floats)))
+      if (beyond > 0 || (!cut && (!smash || rescue || floats)))
         rollDirection = this.rollDirection(pos.x)
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, this.pending?.start ?? now, this.since, impact, receiveAt, this.path.second)
@@ -175,7 +176,7 @@ export class Duel {
     this.since = now
     this.firstBounce = this.bounced = false
     this.switched[slot] = this.pending = undefined
-    this.events.hit?.(slot, shot, pos, now, rollDirection)
+    this.events.hit?.(slot, shot, pos, now, rollDirection, cut)
   }
 
   point(winner, now) {

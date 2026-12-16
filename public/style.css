@@ -568,22 +568,26 @@ canvas {
   transform: translate(-50%, -50%);
   pointer-events: none;
   white-space: nowrap;
-  padding: .37em .91em;
-  border: 2px solid #cff6ff;
+  padding: .28em .7em;
+  border: 1px solid var(--ice);
   border-radius: 2em;
-  background: linear-gradient(#17bfff, #007ee9);
-  box-shadow: 0 0 0 3px #78ceff61, inset 0 1px 1px #fff9, 0 4px 16px #00163295;
+  background: #07528f;
+  box-shadow: 0 2px 6px #00163255;
   color: white;
-  font-size: clamp(14px, 3.1vmin, 34px);
-  font-weight: 900;
+  font-size: clamp(12px, 2vmin, 20px);
+  font-weight: 700;
   line-height: 1.2;
-  text-shadow: 0 2px 3px #064799;
 }
-#server-tag.opponent { top: 37%; left: 66% }
+#server-tag.opponent {
+  top: 37%;
+  left: 66%;
+  border-color: var(--coral);
+  background: #a4233c;
+}
 .court[data-mode="duel"] #server-tag {
   top: 73%;
   left: min(39%, 50% - 3.5em);
-  font-size: clamp(11px, 2.4vmin, 28px);
+  font-size: clamp(11px, 1.8vmin, 18px);
 }
 .court[data-mode="duel"] #server-tag.opponent { left: min(89%, 100% - 3.5em) }
 #point-flash {

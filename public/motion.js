@@ -190,7 +190,7 @@ export function detector(onToss) {
     }
     // 赤い面が天井を向くと表裏の境界になる。持ち替え判定より先に鉛直の動きを拾う。
     const y = acceleration.y
-    const lifting = normal.y >= screenUp && y >= 3 && y > Math.hypot(acceleration.x, acceleration.z)
+    const lifting = normal.y >= screenUp && y >= 2.3 && y > Math.hypot(acceleration.x, acceleration.z)
     if (!lifting || time - lastLift > 50) liftSamples = 0
     if (lifting && time > lastLift) {
       lastLift = time
