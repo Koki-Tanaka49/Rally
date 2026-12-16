@@ -504,6 +504,14 @@ function trackBall(now, dt, state, age, smash, chance) {
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
 }
+// 高い球を追い始める前後だけ、視線と画角の変化を緩やかにする。
+function lobLift(height) {
+  const excess = height - 3.1
+  const width = 0.3
+  if (excess <= -width) return 0
+  if (excess >= width) return excess
+  return (excess + width) ** 2 / (4 * width)
+}
 function frameCourt(side, age, serving) {
   const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age)) ** 2
   const x = side * pan
@@ -513,7 +521,7 @@ function frameCourt(side, age, serving) {
   const field = serving ? 4.4 * zoom : 6 * zoom + 1.8 * rise
   camera.position.set(1.12 * x + 1.48 * zoom, 5.42 - 2.87 * zoom, 14.8 - 2.35 * zoom)
   // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
-  const lob = age === undefined ? Math.max(0, ball.position.y - 3.1) : 0
+  const lob = age === undefined ? lobLift(ball.position.y) : 0
   camera.lookAt(0.11 * x, 0.82 + aim + 0.55 * lob, 0)
   camera.fov = Math.max(21.6 + field + 3 * lob, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
   camera.updateProjectionMatrix()
@@ -796,7 +804,7 @@ function swing(shot) {
     if (phase !== 'toss') return
     if (age < toss.start) return animateSwing(home, shot, now)
     if (age < toss.reach) {
-      windup = { shot, rotation, start: age }
+      windup = { shot, rotation, start: windup?.start ?? age }
       return
     }
   } else {
@@ -808,7 +816,9 @@ function swing(shot) {
     const hand = since + (cpuPath?.receiveAt ?? cpuLevel.duration) * 1000
     const contact = contactTime(shot, now, bounce, hand)
     if (!bounced || contact > now) {
-      earlyReturn = { shot, rotation, start: now, contact }
+      // 再入力で腕を引き直さない。判定には直近の入力時刻を使う。
+      const motionStart = earlyReturn?.motionStart ?? now
+      earlyReturn = { shot, rotation, start: now, motionStart, contact }
       home.hitAt = -Infinity
       return
     }
@@ -1184,6 +1194,12 @@ function offline() {
   pairing()
 }
 let previousFrame = performance.now()
+// 振り抜きの頂点までは元の速さを保ち、構えに戻る瞬間に速度をゼロにする。
+function swingArc(t) {
+  const recovery = Math.max(0, 2 * t - 1)
+  return Math.sin(Math.PI * (t + recovery ** 2 * (1 - t)))
+}
+
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
@@ -1223,17 +1239,17 @@ function frame(now) {
       !soloChallenge && cpuPath?.smashAt !== undefined)
   }
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
-    : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.start, earlyReturn.contact) : 0
+    : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.motionStart, earlyReturn.contact) : 0
   let incomingPoint
-  if (earlyReturn && isCut(earlyReturn.shot, cpuPath)) {
+  if (earlyReturn && !approach) {
     const time = (earlyReturn.contact - since) / 1000
     if (cpuPath) {
-      incomingPoint = cutPoint.copy(cpuPath.at(time))
+      incomingPoint = predictedPoint.copy(cpuPath.at(time))
       incomingPoint.z *= -1
-    } else incomingPoint = drivePosition(time / cpuLevel.duration, cutPoint)
+    } else incomingPoint = drivePosition(time / cpuLevel.duration, predictedPoint)
   }
   drawHuman(home, now, dt, {
-    incomingPoint, incomingRotation: earlyReturn?.rotation, returning: !!path, service: path?.first !== undefined,
+    incomingPoint, incomingRotation: (windup ?? earlyReturn)?.rotation, returning: !!path, service: path?.first !== undefined,
     targetX, approach, highBall, tracking: phase === 'in' && bounced,
     pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
   const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
@@ -1244,7 +1260,7 @@ function frame(now) {
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
-  const finish = Math.sin(Math.PI * follow)
+  const finish = swingArc(follow)
   const draw = path && receive && phase !== 'point'
     ? Math.sin(Math.PI * T.MathUtils.smoothstep(elapsed / 1000, receive.reaction, path.catchAt)) : 0
   const cpuToss = mine ? undefined : tossAge
@@ -1293,15 +1309,19 @@ function prepareHighBall(height, remaining) {
   return T.MathUtils.clamp(height - 1.74, 0, 0.94) * ready * release
 }
 
-const cutPoint = new T.Vector3(), cutGrip = new T.Vector3()
+const predictedPoint = new T.Vector3(), cutGrip = new T.Vector3()
 function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, pendingShot, tossAge, approach, highBall = 0,
   incomingPoint, incomingRotation }) {
+  // 予約中は球が到達する位置へ先に腕を伸ばす。実際の打点は打球時に再計算する。
+  if (pendingShot && tossAge !== undefined)
+    incomingPoint = predictedPoint.set(0, toss.height(toss.reach), toss.z)
+  if (incomingPoint) placePaddle(rig, pendingShot, incomingRotation, incomingPoint)
   const { player, body, wrist, pose, stance, strikeFace, hitAt, swingBrush, gripAngle,
     strikeGripX, swingCenter, contactRotation } = rig
   let { backhand, stanceX } = rig
   const progress = T.MathUtils.clamp((now - hitAt) / 420, 0, 1)
   // カットは引きの頂点から打点へ加速し、膝が沈みきった後で構えに戻す。
-  const preparing = incomingPoint && isCut(pendingShot, mode === 'duel' ? duel.path : cpuPath)
+  const preparing = incomingPoint && tossAge === undefined && isCut(pendingShot, mode === 'duel' ? duel.path : cpuPath)
   const cutting = returning && !service && rig.cut && progress < 1 && !rig.rollDirection
   const load = preparing ? Math.sin(Math.PI * pull) : 0
   const finish = cutting ? Math.sin(Math.PI * (1 - (1 - progress) ** 2)) : 0
@@ -1331,8 +1351,12 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const trackWrist = stance && returning && !service && !rig.rollDirection && !cutting
   const speedup = trackWrist ? rig.lastHit.power * (1 - Math.abs(swingBrush)) : 0
   const swingProgress = progress + 0.6 * speedup * progress * (1 - progress)
-  const stroke = Math.sin(Math.PI * swingProgress) * followThrough
-  const reach = returning && !rig.rollDirection ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : 0
+  const stroke = swingArc(swingProgress) * followThrough
+  // 端の浮き球はスマッシュの構えから飛び込むこともあるため、腕だけを先に伸ばさない。
+  const mayRoll = incomingPoint && tossAge === undefined &&
+    (mode === 'duel' ? duel.rollDirection(incomingPoint.x) : edgeRoll(receiverX, incomingPoint.x))
+  const extend = incomingPoint && !preparing && !mayRoll ? pull : 0
+  const reach = returning && !rig.rollDirection ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : extend
   player.quaternion.copy(wrist)
   // 表の引きでラケットの先を右に倒す。すでに右に傾けている分は引く。
   const ready = (1 - backhand) * (1 - reach)
@@ -1345,10 +1369,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     player.quaternion.slerp(contactRotation, 1 - release)
   }
   const approachCut = preparing ? T.MathUtils.smoothstep(pull, 0.32, 1) : 0
-  if (preparing) {
-    placePaddle(rig, pendingShot, incomingRotation, incomingPoint)
-    player.quaternion.slerp(contactRotation, approachCut)
-  }
+  if (preparing || extend) player.quaternion.slerp(contactRotation, preparing ? approachCut : extend)
   const cutSide = (preparing ? pendingShot.face : strikeFace) === 'back' ? -1 : 1
   if (load || finish) {
     player.quaternion.premultiply(roll.setFromAxisAngle(localZ, cutSide * (0.32 * load - 0.93 * finish)))
@@ -1371,7 +1392,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     : nextX
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(0.81 - head.x, 0.85 - 0.06 * backhand), setup)
-  const handX = T.MathUtils.lerp(restX, strikeGripX, reach) + pull * (0.12 - 0.24 * backhand)
+  const handX = T.MathUtils.lerp(restX + pull * (0.12 - 0.24 * backhand), strikeGripX, reach)
   const forehand = stance ? rig.swingDirection < 0 : strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
   const sweep = (rig.swingDirection ?? 1) * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
@@ -1453,7 +1474,7 @@ function drawDuel(now, dt) {
     let targetX = 0
     if (receiving) targetX = duel.stance(tracking ? duel.position(slot).x : -path.at(path.impact).x, now)
     if (mine && path) targetX = path.at(0).x
-    const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.start, pending.contact) : 0
+    const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.motionStart, pending.contact) : 0
     const queued = pending?.slot === slot ? pending : undefined
     const contactAge = queued ? (queued.contact - duel.since) / 1000 : path?.receiveAt
     const contact = receiving ? path.at(contactAge) : undefined
@@ -1461,7 +1482,7 @@ function drawDuel(now, dt) {
     const approach = receiving ? approachEdge(duel.receiverX, -contact.x, (now - duel.since) / 1000, queued,
       !duel.challenge && path.smashAt !== undefined) : undefined
     drawHuman(rig, now, dt, {
-      incomingPoint: queued && contact && cutPoint.set(-contact.x, contact.y, -contact.z),
+      incomingPoint: queued && !approach && contact && predictedPoint.set(-contact.x, contact.y, -contact.z),
       incomingRotation: queued?.shot.rotation,
       returning: mine && !!path, service: path?.first !== undefined, targetX, highBall, tracking, pull,
       pendingShot: queued?.shot, approach, tossAge: mine ? age : undefined,

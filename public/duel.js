@@ -90,6 +90,12 @@ export class Duel {
     return !this.challenge && this.phase === 'flight' && smashWindow(this.path, (now - this.since) / 1000)
   }
 
+  queueSwing(slot, shot, now, contact) {
+    // 再入力は、腕の動きだけを継続する。
+    const motionStart = this.pending?.motionStart ?? now
+    this.pending = { slot, shot, start: now, motionStart, contact }
+  }
+
   swing(slot, shot, now) {
     this.advance(now)
     const serving = this.phase === 'toss'
@@ -101,7 +107,7 @@ export class Duel {
       if (age >= toss.reach) return this.hit(slot, shot, now)
       if (age >= toss.start) {
         const contact = this.since + 1000 * toss.reach / toss.time(1, true)
-        this.pending = { slot, shot, start: now, contact }
+        this.queueSwing(slot, shot, now, contact)
         return
       }
     } else if (this.path.result === 'イン') {
@@ -109,7 +115,7 @@ export class Duel {
       if (bounce - now <= returnLeadMs) {
         const contact = contactTime(shot, now, bounce, this.since + this.path.receiveAt * 1000)
         if (!this.bounced || contact > now) {
-          this.pending = { slot, shot, start: now, contact }
+          this.queueSwing(slot, shot, now, contact)
           return
         }
         this.pending = undefined

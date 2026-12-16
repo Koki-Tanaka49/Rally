@@ -654,3 +654,27 @@ test('浮き球は弱く面を開いても斜め下に切ればカットにな�
     }
   }
 })
+
+test('同じ打点への再入力は腕の動きを継続し、判定には最後の入力を使う', () => {
+  const game = new Duel()
+  start(game)
+  const bounce = game.since + game.path.impact * 1000
+  game.swing(1, back, bounce - 150)
+  const contact = game.pending.contact
+  game.swing(1, back, bounce - 50)
+  assert.equal(game.pending.contact, contact)
+  assert.equal(game.pending.motionStart, bounce - 150)
+  assert.equal(game.pending.start, bounce - 50)
+})
+
+test('振り直して打点が変わっても腕の動きは最初の入力から続く', () => {
+  const game = new Duel()
+  start(game)
+  const bounce = game.since + game.path.impact * 1000
+  game.swing(1, back, bounce - 150)
+  const contact = game.pending.contact
+  game.swing(1, { ...back, direction: -1 }, bounce - 10)
+  assert.ok(game.pending.contact > contact)
+  assert.equal(game.pending.motionStart, bounce - 150)
+  assert.equal(game.pending.start, bounce - 10)
+})
