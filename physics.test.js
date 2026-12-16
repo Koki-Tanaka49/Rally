@@ -134,14 +134,15 @@ test('エンドラインの外で頭より高くトスし、落下中に打点�
   for (let t = toss.reach; t < toss.end; t += 0.01) assert.ok(toss.height(t + 0.01) < toss.height(t))
 })
 
-test('自分のサーブは落下中の0.60秒から1.23秒まで振れ、トスの高さとCPUのテンポは変わらない', () => {
+test('自分のサーブは上昇中の0.35秒から落下中の1.52秒まで振れ、トスの高さとCPUのテンポは変わらない', () => {
   const age = seconds => toss.time(seconds, true)
-  assert.ok(age(0.59) < toss.start && age(0.60) >= toss.start)
+  assert.ok(age(0.349) < toss.start && age(0.35) >= toss.start)
   assert.ok(age(1.04) < toss.reach && age(1.05) > toss.reach)
-  assert.ok(age(1.23) < toss.end && age(1.24) > toss.end)
+  assert.ok(age(1.52) < toss.end && age(1.53) > toss.end)
   assert.ok(toss.height(age(0.60)) < toss.height(age(0.59)))
   assert.ok(Math.abs(toss.height(age(0.59)) - 4) < 0.01)
   assert.equal(toss.time(1, false), 1)
+  assert.equal(toss.time(1.4, false), 1.4)
 })
 
 test('サーブは振った側へ進み、自陣に弾んでネットを越え、相手の台に弾んでから受けられる', () => {

@@ -20,17 +20,42 @@ test('サーバーだけがトス可能。空振りは無失点、早めの正�
   game.toss(0, 10)
   game.swing(1, back, 1050)
   game.swing(0, { ...back, direction: -1 }, 100)
-  game.advance(1300)
+  game.advance(1550)
   assert.equal(game.phase, 'idle')
   assert.deepEqual(game.score, [0, 0])
-  game.toss(0, 1500)
-  game.swing(0, front, 2270)
+  game.toss(0, 1600)
+  game.swing(0, front, 2370)
   assert.equal(game.phase, 'toss')
-  game.advance(2550)
-  game.swing(0, back, 2560)
+  game.advance(2650)
+  game.swing(0, back, 2660)
   assert.deepEqual(hits, [0])
   assert.equal(game.path.result, 'イン')
   assert.ok(game.ball.x < 0)
+})
+
+test('トス直後の振りは除き、早振りは打点で、遅振りはその場で一度だけ打つ', () => {
+  for (const time of [349, 350, 550, 1050, 1250, 1500, 1530]) {
+    const hits = []
+    const game = new Duel({ hit: slot => hits.push(slot) })
+    game.toss(0, 0)
+    game.swing(0, front, time)
+    if (time < 1040) {
+      game.advance(1040)
+      assert.deepEqual(hits, [])
+      game.advance(1050)
+    }
+    if (time === 349 || time === 1530) {
+      game.advance(1550)
+      assert.equal(game.phase, 'idle')
+      assert.deepEqual(game.score, [0, 0])
+      assert.deepEqual(hits, [])
+    } else {
+      assert.equal(game.phase, 'flight')
+      assert.equal(game.path.result, 'イン')
+      game.swing(0, back, Math.max(1060, time + 10))
+      assert.deepEqual(hits, [0])
+    }
+  }
 })
 
 test('2人から同じ1球が逆側に見え、同じ人は連打できず、打ち返しても球の位置が飛ばない', () => {
@@ -604,7 +629,7 @@ test('輪が合っても協力、弱打、カット、すくい、逆振りで�
 })
 
 test('裏を上にして切るサーブは早振り・直接打球とも有効。手を下ろすだけの動きとすくいは除く', () => {
-  for (const time of [600, 800, 1060, 1230]) {
+  for (const time of [350, 450, 600, 800, 1060, 1230, 1400, 1520]) {
     const hits = []
     const game = new Duel({ hit: (_, shot) => hits.push(shot) })
     game.toss(0, 0)
