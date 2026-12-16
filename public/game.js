@@ -352,6 +352,7 @@ function human(slot) {
 const players = [human(0), human(1)]
 const home = players[0]
 let mode = 'menu'
+let hostReceived, queuedPose, localSwing, guestClock
 let room, guest = false, linked = false, hostTime = 0, localPose
 const ballColor = 0xff8d06, ballGlow = 0xd25b00
 const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
@@ -705,6 +706,7 @@ function flashScore(left) {
   flash.hidden = false
 }
 function begin() {
+  localSwing = undefined
   flash.hidden = true
   pan = 0
   closeUp = 1
@@ -1129,6 +1131,7 @@ function startRemote(fragment) {
   if (!remoteMatch) return alert('遠隔対戦はWeb版で遊べます。')
   guest = !!fragment
   hostTime = 0
+  guestClock = 0
   sendHit.singleSeat(true)
   players.forEach(rig => { rig.stance = undefined })
   document.body.dataset.remote = guest ? 'guest' : 'host'
@@ -1143,11 +1146,13 @@ function startRemote(fragment) {
     linked = true
     invite.hidden = true
     pairing()
-    if (localPose) localInput(localPose)
-  }, (msg, now) => {
+    queuedPose = localPose
+    flushPose()
+  }, (msg, now, lag) => {
     if (!guest) return hostInput(msg)
     hostTime = now
-    if (msg) receiveInput(msg, now)
+    hostReceived = performance.now()
+    if (msg) receiveInput(msg, now, lag)
     else if (bothReady()) duel.advance(now)
   }, () => {
     const message = linked ? '対戦相手との接続が切れました。' : '招待の有効期限が切れたか、通信できませんでした。'
@@ -1171,6 +1176,7 @@ invite.onclick = async () => {
 
 function menu() {
   if (room) {
+    queuedPose = localSwing = hostReceived = undefined
     room.close()
     room = undefined
     guest = linked = false
@@ -1220,20 +1226,39 @@ function showSwing(rig, shot, status) {
 }
 const sendHit = connectScreen(localInput, offline)
 function localInput(msg) {
+  const previous = localPose
   if (!msg.slot && msg.ready !== undefined) localPose = msg.ready ? msg : undefined
   if (!room) return receiveInput(msg)
   if (msg.slot || (!bothReady() && msg.ready === undefined)) return
+  // 同じ面の姿勢更新だけをまとめ、面の切替や打球との順序は保つ。
+  if (msg.ready && previous?.stance === msg.stance) {
+    if (msg.pose.every((value, i) => value === previous.pose[i])) return
+    queuedPose = msg
+    return
+  }
+  if (msg.ready === false) queuedPose = localSwing = undefined
+  flushPose()
+  if (guest && 'power' in msg) localSwing = { at: performance.now(), direction: msg.direction }
   if (guest) room.send(msg)
   else hostInput(msg)
+}
+function flushPose() {
+  if (!queuedPose) return
+  const pose = queuedPose
+  queuedPose = undefined
+  if (guest) room.send(pose)
+  else hostInput(pose)
 }
 
 // 画面更新と操作を同じ順序・同じ時計で両方のDuelに適用する。
 function hostInput(msg) {
   const now = performance.now()
-  room.send(msg, now)
-  receiveInput(msg, now)
+  const lag = msg.slot === 1 && 'power' in msg ? room.delay : undefined
+  room.send(msg, now, lag)
+  receiveInput(msg, now, lag)
 }
-function receiveInput(msg, now = performance.now()) {
+function receiveInput(msg, now = performance.now(), lag) {
+  if (guest && (msg.ready === false || (msg.slot === 1 && 'power' in msg))) localSwing = undefined
   const rig = players[msg.slot]
   if (msg.restart) {
     if (mode === 'duel' || (mode === 'solo' && rig === home)) begin()
@@ -1245,7 +1270,7 @@ function receiveInput(msg, now = performance.now()) {
     if (msg.toss) return solo ? requestToss() : duel.toss(msg.slot, now)
     const shot = { ...msg, rotation: msg.strikePose ? racketRotation(msg.strikePose) : rig.pose.clone() }
     if (solo) swing(shot)
-    else duel.swing(msg.slot, shot, now)
+    else duel.swing(msg.slot, shot, now, lag)
     const pending = solo ? windup ?? earlyReturn : duel.pending
     if (pending?.shot === shot) showSwing(rig, shot, '予約')
     else if (rig.lastHit !== shot) showSwing(rig, shot, '受付外')
@@ -1298,7 +1323,10 @@ function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
   if (mode === 'menu') return
-  if (mode === 'duel') return drawDuel(now, dt)
+  if (mode === 'duel') {
+    flushPose()
+    return drawDuel(now, dt)
+  }
   const elapsed = Math.max(0, now - since)
   if (phase === 'point') {
     if (now - pointAt >= 1100 && !soloOver()) {
@@ -1410,9 +1438,12 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   if (pendingShot && tossAge !== undefined)
     incomingPoint = predictedPoint.set(0, toss.height(toss.reach), toss.z)
   if (incomingPoint) placePaddle(rig, pendingShot, incomingRotation, incomingPoint)
-  const { player, body, wrist, pose, stance, strikeFace, hitAt, swingBrush, gripAngle,
+  const { player, body, wrist, stance, strikeFace, hitAt, swingBrush, gripAngle,
     strikeGripX, swingCenter, contactRotation } = rig
   let { backhand, stanceX } = rig
+  // 2Pの手元だけはホストから戻る前の姿勢を描画。判定用のrig.poseは変更しない。
+  const local = guest && rig === players[1] && stance && localPose
+  const pose = local ? racketRotation(local.pose) : rig.pose
   const progress = T.MathUtils.clamp((now - hitAt) / 420, 0, 1)
   // カットは引きの頂点から打点へ加速し、膝が沈みきった後で構えに戻す。
   const preparing = incomingPoint && tossAge === undefined && isCut(pendingShot, mode === 'duel' ? duel.path : cpuPath)
@@ -1491,6 +1522,10 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
   const sweep = (rig.swingDirection ?? 1) * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
+  if (local && localSwing && !pendingShot) {
+    const weight = 1 - T.MathUtils.smoothstep(performance.now() - localSwing.at, 0, 200)
+    player.position.x -= localSwing.direction * weight * 0.12
+  }
   if (tossAge !== undefined) highBall = prepareHighBall(toss.height(toss.reach), toss.reach - tossAge)
   const windupHeight = tumble ? start / rollContact * (1 - T.MathUtils.smoothstep(progress, 0, 0.3)) : pull
   const readyY = T.MathUtils.lerp(1.22 + 0.06 * ready, 1.34, setup) + Math.max(highBall, windupHeight * 0.52)
@@ -1553,16 +1588,28 @@ function updateBallMarkers(chance, smash) {
   shadow.position.z = ball.position.z
 }
 function drawDuel(now, dt) {
-  if (guest) now = hostTime
-  else if (bothReady()) {
+  if (guest) {
+    // 受信した球筋の上だけで先読みする。判定は受信イベントでのみ進む。
+    const elapsed = hostReceived === undefined ? 0 : Math.max(0, now - hostReceived)
+    // 通信間隔が揺れても軌跡のサンプル時刻を逆転させない。
+    guestClock = Math.max(guestClock, hostTime + room.delay + Math.min(50, elapsed))
+    now = guestClock
+  } else if (bothReady()) {
     room?.send(undefined, now)
     duel.advance(now)
   }
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
+  let receiver
+  if (guest && phase === 'flight') {
+    const t = (now - duel.since) / 1000
+    const { x, y, z } = path.at(t)
+    receiver = { x: -x, y, z: -z }
+    ball.position.set(source ? -x : x, y, source ? -z : z)
+  } else if (guest && phase === 'toss') ball.position.y = toss.height(Math.min(age, toss.end))
   const smash = phase === 'flight' && path.isSmash
-  const chance = duel.smashCue(now)
+  const chance = duel.smashCue(now, receiver)
   const preview = !pending && duel.smashPreview(now)
   trackBall(now, dt, phase, age, smash, chance)
   for (const [slot, rig] of players.entries()) {
@@ -1570,7 +1617,7 @@ function drawDuel(now, dt) {
     const receiving = !mine && phase === 'flight'
     const tracking = receiving && bounced
     let targetX = 0
-    if (receiving) targetX = duel.stance(tracking ? duel.position(slot).x : -path.at(path.impact).x, now)
+    if (receiving) targetX = duel.stance(tracking ? (receiver ?? duel.position(slot)).x : -path.at(path.impact).x, now)
     if (mine && path) targetX = path.at(0).x
     const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.motionStart, pending.contact) : 0
     const queued = pending?.slot === slot ? pending : undefined
