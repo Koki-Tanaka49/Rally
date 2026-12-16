@@ -818,3 +818,40 @@ canvas {
   #safety figure { width: 100%; font-size: 2.6vh }
   #safety svg { height: 18vh }
 }
+
+#menu #near { background: linear-gradient(105deg, #2167c5, #113872) }
+[data-remote] #pairing { grid-template-columns: 1fr }
+[data-remote] #pairing article + article,
+[data-remote][data-mode="duel"]::after,
+[data-remote] #server-tag.opponent .near,
+[data-remote] #server-tag:not(.opponent) .far,
+[data-remote="guest"] .readout:has(+ .readout),
+[data-remote="host"] .readout + .readout { display: none }
+[data-remote="guest"] #pairing article { --team: var(--coral) }
+[data-remote][data-mode="duel"] #server-tag {
+  --center: 50vw;
+  --scale: min(1vh, 1.06vw);
+}
+#invite {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  padding: .85em 1.25em;
+  border-radius: 24px;
+  font-weight: 800;
+  background: var(--accent-warm);
+  color: #08162b;
+}
+#match-status {
+  padding: .6em 1em;
+  border-radius: 12px;
+  max-width: 95%;
+  text-align: center;
+  background: var(--panel);
+  color: white;
+  font-size: clamp(12px, 2vmin, 18px);
+}
+
+[data-remote] #pairing article { gap: min(1.6vh, 14px) }
+[data-remote] #pairing img, [data-remote] #pairing strong { width: min(70vw, 38vh, 300px) }
+[data-remote] #reload { right: auto; left: var(--edge) }

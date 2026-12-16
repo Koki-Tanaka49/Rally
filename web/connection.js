@@ -69,7 +69,7 @@ export function connectScreen(receive, offline) {
   })
   async function invite(seat) {
     clearTimeout(seat.timer)
-    if (peer.disconnected || seat.link) return
+    if (seat.disabled || peer.disconnected || seat.link) return
     const key = secret()
     seat.key = key
     seat.expires = Date.now() + lifetime
@@ -122,7 +122,7 @@ export function connectScreen(receive, offline) {
     })
     async function authenticate(data) {
       for (const candidate of seats) {
-        if (candidate.link) continue
+        if (candidate.disabled || candidate.link) continue
         for (const [field, expiry] of [['key', 'expires'], ['resume', 'resumeUntil']]) {
           const key = candidate[field]
           if (!key || Date.now() >= candidate[expiry]) continue
@@ -164,10 +164,20 @@ export function connectScreen(receive, offline) {
       receive({ slot: seat.slot, ...msg })
     })
   })
-  return hit => {
+  function sendHit(hit) {
     const seat = seats[hit.slot]
     if (seat.ready && seat.link?.open) seat.link.send(JSON.stringify(hit))
   }
+  sendHit.singleSeat = enabled => {
+    const seat = seats[1]
+    seat.disabled = enabled
+    if (!enabled) return invite(seat)
+    disconnect(seat)
+    clearTimeout(seat.timer)
+    seat.key = seat.resume = undefined
+    seat.images[0].removeAttribute('src')
+  }
+  return sendHit
 }
 
 // 再接続用の鍵はこのページを閉じるまでメモリにだけ保持する。
@@ -246,5 +256,121 @@ export function connectPhone(fragment, connected, closed, receive) {
       link.send('disconnect')
     },
     send: data => link.send(data),
+  }
+}
+
+// スマホ用の鍵・接続とは独立した、1試合用のPC間通信。
+export function remoteMatch(fragment, available, joined, receive, lost) {
+  const guest = !!fragment
+  const params = new URLSearchParams(fragment)
+  const host = params.get('match')
+  let key = guest ? params.get('key') : secret()
+  const peer = new Peer(crypto.randomUUID(), options)
+  let active, deadline, ended = false
+  const timer = setTimeout(fail, timeout)
+
+  function close() {
+    ended = true
+    clearTimeout(timer)
+    clearTimeout(deadline)
+    peer.destroy()
+  }
+  function fail() {
+    if (ended) return
+    close()
+    lost()
+  }
+  peer.on('error', () => { if (!active) fail() })
+  peer.on('disconnected', () => { if (!active) fail() })
+  peer.on('close', fail)
+  peer.on('open', () => {
+    if (guest) {
+      if (!/^[a-f0-9-]{36}$/.test(host) || !/^[a-f0-9]{48}$/.test(key)) return fail()
+      attach(peer.connect(host, { reliable: true, serialization: 'raw' }))
+    } else {
+      clearTimeout(timer)
+      available()
+    }
+  })
+  peer.on('connection', link => {
+    if (guest || active || !deadline || link.serialization !== 'raw' || !link.reliable) return link.close()
+    attach(link)
+  })
+
+  function attach(link) {
+    watchLink(link)
+    const expires = setTimeout(() => link.close(), timeout)
+    link.on('close', () => {
+      clearTimeout(expires)
+      if (guest || active === link) fail()
+    })
+    const challenge = secret()
+    let proof, checking
+    link.on('open', () => { if (!guest) link.send(challenge) })
+    async function authenticate(data) {
+      if (guest && !proof) {
+        if (!/^[a-f0-9]{48}$/.test(data)) return link.close()
+        proof = await pairingProof(key, peer.id, data)
+        return link.send(await proof.sign('guest'))
+      }
+      if (!guest) proof = await pairingProof(key, link.peer, challenge)
+      if (!await proof.verify(guest ? 'host' : 'guest', data)) return link.close()
+      const reply = guest ? null : await proof.sign('host')
+      if (ended || active || !link.open) return link.close()
+      active = link
+      clearTimeout(expires)
+      clearTimeout(timer)
+      clearTimeout(deadline)
+      key = undefined
+      if (!guest) link.send(reply)
+      joined()
+    }
+
+    const ready = [false, false]
+    link.on('data', async data => {
+      if (ended) return
+      if (typeof data !== 'string' || data.length > 1024) return link.close()
+      // ホストの署名直後に届く構えは、署名検証の完了後に受信順で処理する。
+      if (guest && checking) await checking
+      if (ended || !link.open) return
+      if (link !== active) {
+        if (checking || active) return link.close()
+        checking = authenticate(data).catch(() => link.close())
+        await checking
+        checking = undefined
+        return
+      }
+      // ゲストからは操作だけを受け取り、席と時刻はホストが決める。
+      let slot = 1, now, input = data
+      if (guest) {
+        let event
+        try { event = JSON.parse(data) } catch { return fail() }
+        if (!Number.isFinite(event?.now) || event.now < 0) return fail()
+        now = event.now
+        if (!event.msg) return receive(undefined, now)
+        slot = event.msg.slot
+        if (slot !== 0 && slot !== 1) return fail()
+        input = JSON.stringify(event.msg)
+      }
+      const msg = controllerInput(input, true)
+      if (!msg) return fail()
+      if (msg.ready !== undefined) ready[slot] = msg.ready
+      else if (!ready[slot]) return
+      receive({ slot, ...msg }, now)
+    })
+  }
+  return {
+    close,
+    invite() {
+      if (!deadline) deadline = setTimeout(fail, lifetime)
+      const url = new URL('/', location.origin)
+      url.hash = new URLSearchParams({ match: peer.id, key })
+      return url.href
+    },
+    send(msg, now) {
+      if (!active?.open) return
+      if (active.dataChannel.bufferedAmount > 65536) return fail()
+      active.send(JSON.stringify(guest ? msg : { now, msg }))
+    },
   }
 }
