@@ -856,3 +856,35 @@ test('最強は左右に半台分から横転し、速いスマッシュも飛�
       assert.equal(cpuReceive(cpuLevels.expert, -d * distance, fast).rollDirection, d)
   }
 })
+
+test('最強の飛び込み直後は逆角への早いカットとスマッシュが決まり、中央と同じ側は守る', () => {
+  const level = cpuLevels.expert
+  for (const d of [-1, 1]) {
+    const attack = { ...shot, direction: d, power: 1, sideTilt: d * 0.6, brush: 0 }
+    const first = flight({ ...center, y: 2.4 }, 0, attack, 0, 'smash')
+    assert.equal(first.result, 'イン')
+    const dive = cpuReceive(level, 0, first)
+    assert.ok(dive.dived)
+    const lob = cpuReturn(level, dive, first, false, 1)
+    for (const t of [lob.impact + 0.055, lob.smashAt]) {
+      const start = cpuRecoveryX(level, dive.x, t, dive.dived)
+      const origin = lob.at(t)
+      origin.z *= -1
+      const timing = (lob.receiveAt - t) / (lob.receiveAt - lob.impact)
+      if (t < lob.smashAt) {
+        const cut = { ...attack, direction: -d, sideTilt: -0.7 * d, twist: -d, brush: -0.55 }
+        const path = flight(origin, lob.vx, cut, timing)
+        assert.equal(path.result, 'イン')
+        assert.equal(cpuReceive(level, start, path, dive.dived).reachable, false)
+      }
+      for (const side of [-1, 0, 1]) {
+        const hit = { ...attack, direction: side * d || d, sideTilt: side * d * 0.6 }
+        const path = flight(origin, lob.vx, hit, timing, 'smash')
+        assert.equal(path.result, 'イン')
+        const next = cpuReceive(level, start, path, dive.dived)
+        assert.equal(next.reachable, side !== -1)
+        if (next.reachable) assert.ok(cpuReceive(level, 0, first, next.dived).dived)
+      }
+    }
+  }
+})
