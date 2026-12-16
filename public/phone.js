@@ -93,7 +93,7 @@ function onHit({ power, smash }) {
   }
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
-      { boxShadow: 'inset 0 0 42px 8px #ffedb5' },
+      { boxShadow: 'inset 0 0 42px 8px #ff8124' },
       { boxShadow: 'inset 0 0 0 0 transparent' },
     ], { duration: 150, easing: 'ease-out' })
 }
