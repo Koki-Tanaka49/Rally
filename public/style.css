@@ -11,6 +11,7 @@
   --coral: #ff7678;
   --panel: #06101de8;
   --line: inset 0 0 0 1px #bbe4ff36;
+  --after-back: calc(var(--edge) + 58px);
   --edge: clamp(16px, 3.5vmin, 46px);
 }
 body {
@@ -157,9 +158,9 @@ canvas {
 }
 #points[data-winner="player"] #losses,
 #points[data-winner="cpu"] #score { opacity: .45 }
-#qr, #reload {
+#qr, #qr + .paired, .readout {
   position: absolute;
-  top: var(--edge);
+  top: var(--after-back);
   right: var(--edge);
 }
 #qr {
@@ -169,7 +170,6 @@ canvas {
   padding: 5px;
   box-shadow: 0 9px 32px #0003;
 }
-#reload { color: white }
 #difficulty {
   position: absolute;
   bottom: var(--edge);
@@ -384,7 +384,7 @@ canvas {
   top: 49%;
   left: 9%;
   transform: translateY(-50%);
-  width: min(37vw, 61vh, 650px);
+  width: clamp(244px, min(37vw, 61vh), 650px);
   display: grid;
   gap: clamp(10px, 1.5vh, 18px);
 }
@@ -417,30 +417,45 @@ canvas {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 1em;
-  width: 86%;
-  height: clamp(44px, 8vh, 88px);
-  padding: 0 1.55em;
+  gap: .85em;
+  width: 91%;
+  height: clamp(48px, 8vh, 88px);
+  padding: 0 1.45em 0 .85em;
   font: 800 clamp(15px, 2.25vmin, 25px)/1 -apple-system, 'Hiragino Sans', sans-serif;
-  letter-spacing: .07em;
-  background: var(--navy);
-  border: 1px solid #b2d9fa4a;
-  border-radius: 5px;
+  letter-spacing: .055em;
+  background: linear-gradient(110deg, #00786e, #006358);
+  border: 1px solid #14294114;
+  border-radius: 10px;
+  box-shadow: inset 0 1px #ffffff38, 0 3px 0 #004b44, 0 8px 16px #00635824;
   transform: skew(-10deg);
   margin-left: 1.5%;
 }
-@media (width < 850px), (height < 500px) {
-  #menu button { gap: .65em; padding-inline: .9em; letter-spacing: 0 }
-}
 #menu button > * { transform: skew(10deg) }
-#menu #solo {
-  background: linear-gradient(105deg,#ffac48,#ff762a);
-  color: #110c07;
-  border-color: #ffad64;
-  box-shadow: 0 6px 34px #ff701422;
+#menu button svg {
+  flex: none;
+  width: 2.1em;
+  padding: .35em;
+  background: #ffffff1c;
+  border-radius: 30%;
 }
-#menu button:hover, #menu button:focus-visible { filter: brightness(1.18) }
-#menu button:focus-visible { outline: 3px solid #1462b0; outline-offset: 4px }
+#menu #solo, #menu #near {
+  background: linear-gradient(110deg, #ffb64e, #ff822c);
+  color: #201609;
+  box-shadow: inset 0 1px #ffffff66, 0 3px 0 #dc6416, 0 8px 16px #ef791c29;
+}
+#menu :is(#solo, #near) svg { background: #ffffff45 }
+#menu #versus, #menu #far {
+  background: linear-gradient(110deg, #1664ca, #1248aa);
+  box-shadow: inset 0 1px #ffffff38, 0 3px 0 #103583, 0 8px 16px #1255ad29;
+}
+@media (width < 900px), (height < 500px) {
+  #menu button { gap: .55em; padding-inline: .65em 1em; letter-spacing: 0 }
+}
+#menu button:is(:hover, :focus-visible) { filter: brightness(1.07) }
+#menu button:focus-visible, #back:focus-visible, #open-settings:focus-visible {
+  outline: 3px solid #1462b0;
+  outline-offset: 4px;
+}
 #menu button::after {
   content: '';
   margin-left: auto;
@@ -452,40 +467,38 @@ canvas {
 }
 @media (prefers-reduced-motion: no-preference) {
   #menu button { transition: transform .18s ease-out, filter .18s }
-  #menu button:hover { transform: translateX(6px) skew(-10deg) }
+  #menu button:hover { transform: translateX(5px) skew(-10deg) }
+  #menu button:active { transform: translateY(2px) skew(-10deg) }
 }
 #menu button svg, #back svg {
-  width: 1.4em;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-#back {
-  width: 46px;
+#back, #open-settings {
+  top: var(--edge);
+  right: var(--edge);
   height: 46px;
-  left: var(--edge);
-  bottom: var(--edge);
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: #c4d7eb;
-  background: var(--panel);
-  box-shadow: var(--line);
-  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 24px;
+  background: white;
+  color: var(--navy);
+  border: 1px solid #cdd9e4;
+  box-shadow: 0 3px 10px #14294119;
 }
-#back:hover { color: var(--accent-warm) }
-.court[data-mode="solo"] #difficulty { left: calc(var(--edge) + 56px) }
+#back { width: 46px; z-index: 3 }
+#back svg { width: 23px }
+#back:hover, #open-settings:hover { color: #ac4700; border-color: var(--accent-warm) }
+.court:has(#back:not([hidden])) #open-settings, #invite { right: var(--after-back) }
 @media (aspect-ratio < 1) {
   .menu-art { width: min(185vw, 88dvh) }
   #menu { width: min(75vw, 44vh); left: 50%; top: min(68%, 84dvh - 105px); transform: translate(-50%, -50%) }
   #menu h1 { margin-bottom: 2vh }
   #menu button { height: clamp(44px, 7vh, 70px); width: 97% }
-}
-@media (max-width: 390px) {
-  .court[data-mode="solo"] #back { bottom: calc(var(--edge) + 55px) }
-  .court[data-mode="solo"] #difficulty { left: var(--edge) }
 }
 .court[data-mode="duel"]::after {
   content: '';
@@ -552,7 +565,21 @@ canvas {
 #result:not([hidden]) { z-index: 2 }
 #music, #reload { z-index: 3 }
 .offline #pairing img, .offline #qr { visibility: hidden }
-#reload { padding: .8em; background: #08162b; border-radius: 10px }
+#reload {
+  position: absolute;
+  left: var(--edge);
+  bottom: var(--after-back);
+  padding: .8em;
+  background: #08162b;
+  color: white;
+  border-radius: 10px;
+}
+[data-mode="menu"] #reload, .court:has(#pairing:not([hidden])) #reload { bottom: var(--edge) }
+
+.court:has(#pairing:not([hidden])) #ping {
+  top: var(--edge);
+  bottom: auto;
+}
 
 .paired, #qr:not([src]), #pairing img:not([src]) { display: none }
 .court:not(.offline) img:not([hidden]):not([src]) + .paired {
@@ -576,14 +603,9 @@ canvas {
 .court:not(.offline) img[src]:not([hidden]) + .paired + .wifi { display: block }
 #qr + .paired + .wifi {
   position: absolute;
-  top: calc(var(--edge) + var(--qr-size) + 8px);
+  top: calc(var(--after-back) + var(--qr-size) + 8px);
   right: var(--edge);
   width: max(144px, var(--qr-size));
-}
-#qr + .paired {
-  position: absolute;
-  top: var(--edge);
-  right: var(--edge);
 }
 
 #server-tag {
@@ -658,9 +680,6 @@ canvas {
 }
 
 .readout {
-  position: absolute;
-  top: var(--edge);
-  right: var(--edge);
   padding: .55em .9em;
   background: var(--panel);
   box-shadow: var(--line);
@@ -675,27 +694,17 @@ canvas {
 .readout + .readout b { color: var(--coral) }
 [data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }
 @media (max-width: 760px) {
-  [data-mode="duel"] .readout { top: calc(var(--edge) + 58px); max-width: 45vw }
+  [data-mode="duel"] .readout { max-width: 45vw }
 }
 
 .court[data-venue="grid"]:not([data-mode="menu"])::before { display: none }
 .court:not([data-mode="menu"]) #open-settings { display: none }
 #open-settings {
-  top: var(--edge);
-  right: var(--edge);
-  display: flex;
-  align-items: center;
   gap: 8px;
-  padding: 12px 18px;
-  border-radius: 28px;
-  background: white;
-  color: var(--navy);
-  border: 1px solid #cdd9e4;
-  font-size: 15px; font-weight: 700;
-  font-family: inherit;
+  padding: 0 18px;
+  font-size: 15px; font-weight: 700; font-family: inherit;
 }
 #open-settings svg { width: 20px; height: 20px }
-#open-settings:hover { color: #ac4700 }
 #settings {
   width: min(480px, 94vw);
   padding: clamp(16px, 4vw, 30px);
@@ -829,7 +838,6 @@ canvas {
   #safety svg { height: 18vh }
 }
 
-#menu #near { background: linear-gradient(105deg, #2167c5, #113872) }
 [data-remote] #pairing { grid-template-columns: 1fr }
 [data-remote] #pairing article + article,
 [data-remote][data-mode="duel"]::after,
@@ -845,7 +853,6 @@ canvas {
 #invite {
   position: absolute;
   top: var(--edge);
-  right: var(--edge);
   padding: .85em 1.25em;
   border-radius: 24px;
   font-weight: 800;
@@ -864,11 +871,10 @@ canvas {
 
 [data-remote] #pairing article { gap: min(1.6vh, 14px) }
 [data-remote] #pairing img, [data-remote] #pairing strong { width: min(70vw, 38vh, 300px) }
-[data-remote] #reload { right: auto; left: var(--edge) }
 #ping {
   position: absolute;
   bottom: var(--edge);
-  left: calc(var(--edge) + 54px);
+  left: var(--edge);
   z-index: 1;
   padding: 6px 10px;
   border-radius: 16px;
