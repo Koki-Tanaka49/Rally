@@ -758,7 +758,8 @@ canvas {
 }
 #safety::backdrop { background: transparent }
 @media (prefers-reduced-motion: no-preference) {
-  #safety > * { animation: safety-in .6s ease-in-out }
+  #safety > * { animation: safety-in var(--safety-fade) ease-in-out }
+  #safety.leaving > * { animation-play-state: paused }
   @keyframes safety-in { from { opacity: 0 } }
 }
 #safety[open] {
