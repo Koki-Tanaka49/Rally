@@ -333,7 +333,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       arm(shoulder, target, bend)
       hand.position.copy(target)
       fingers.rotation.x = -1.56 * (1 - open)
-      if (side < 0) {
+      if (side < 0 && racket) {
         hand.quaternion.copy(racket.quaternion)
         if (near) hand.quaternion.premultiply(root.quaternion)
         hand.rotateX(Math.PI / 2)
@@ -526,5 +526,23 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       legs[i](liftFoot, foldLeg)
     }
   }
-  return { update, reset, focus, servePose, express }
+  // 試合後は正面を向き、勝者は外側の拳を上げ、敗者は肩を落とす。
+  function finishPose(won, breath) {
+    const side = blue ? -1 : 1
+    express(won)
+    body.position.set(0, (won ? 1.58 : 1.43) + breath * 0.016, 0)
+    body.rotation.set(won ? -0.08 : 0.32, -side * 0.22, won ? -side * 0.08 : 0)
+    head.position.copy(headPivot).multiply(body.scale).applyQuaternion(body.quaternion).add(body.position)
+    head.rotation.set(won ? -0.055 : 0.24 + breath * 0.04, -side * 0.12, side * 0.09)
+    for (const [i, arm] of arms.entries()) {
+      const dir = i * 2 - 1
+      plants[i].set(dir * (won ? 0.31 : 0.22), 0, 0)
+      legs[i](0, 0)
+      if (won && dir === side) grip.set(dir * 0.56, 2.27 + breath * 0.045, 0.22)
+      else if (won) grip.set(dir * 0.33, 1.17, 0.18)
+      else grip.set(dir * 0.42, 0.65, 0.34)
+      arm(grip, 0, 0, 0)
+    }
+  }
+  return { update, reset, focus, servePose, express, finishPose }
 }

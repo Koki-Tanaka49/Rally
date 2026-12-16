@@ -328,8 +328,9 @@ box(3.52, 0.028, 0.042, white, 0, 1.38, 0)
 // 台の高さに柄の断面の半対角ぶんを加える。
 const gripFloor = 1.02 + Math.hypot(0.135, 0.105) / 2
 // 表の構えでは相手側（−Z）が赤、手前（+Z）が黒。
-const court = new T.Group(), cpuSide = new T.Group()
-scene.add(court, cpuSide)
+const court = new T.Group(), cpuSide = new T.Group(), finalists = new T.Group()
+finalists.position.z = 4
+scene.add(court, cpuSide, finalists)
 const cpu = paddle(-2.52)
 cpuSide.add(cpu)
 const cpuBody = athlete(cpuSide, false, cpu, gripHeight)
@@ -717,6 +718,14 @@ function showScore() {
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
   result.hidden = !over
+  finalists.visible = over && !duel.challenge && !soloChallenge
+  court.visible = !finalists.visible
+  cpuSide.visible = !vs && court.visible
+  // 球を隠しても点光源の数を変えず、切替時のシェーダー再生成を避ける。
+  if (finalists.visible) {
+    finalists.add(spill)
+    spill.intensity = 0
+  } else if (spill.parent !== ball) ball.add(spill)
   if (duel.challenge || soloChallenge) {
     const streak = vs ? duel.streak : soloStreak
     $('#score').textContent = streak
@@ -760,15 +769,9 @@ function readyForServe(now) {
 }
 const flash = $('#point-flash')
 function flashScore(left) {
-  if (duel.challenge || soloChallenge) return
+  if (!result.hidden || duel.challenge || soloChallenge) return
   const blue = home.body.express(left)
   const red = (mode === 'duel' ? players[1].body : cpuBody).express(!left)
-  if (!result.hidden) {
-    const finalScore = $('#final-score')
-    finalScore.prepend(blue)
-    finalScore.append(red)
-    return
-  }
   flash.dataset.side = left ? 'left' : 'right'
   flash.firstElementChild.textContent = $('#hits-label').textContent + '  ' + $('#score').textContent
   flash.lastElementChild.textContent = $('#losses').textContent + '  ' + $('#misses-label').textContent
@@ -1167,7 +1170,6 @@ function choose(next, challenge = false) {
   difficulty.hidden = next !== 'solo'
   $('#hits-label').textContent = $('#score').dataset.label = split ? '1P' : '自分'
   $('#misses-label').textContent = $('#losses').dataset.label = split ? '2P' : 'CPU'
-  cpuSide.visible = !split
   players[1].side.visible = split
   court.rotation.y = 0
   ball.material.roughness = split ? 0.26 : 0.38
@@ -1391,6 +1393,38 @@ function swingArc(t) {
   return Math.sin(Math.PI * (t + recovery ** 2 * (1 - t)))
 }
 
+// 試合をした会場で台の手前に並ぶ。対戦中の分割比率は試合用カメラに残す。
+const resultCamera = new T.PerspectiveCamera()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const resultModels = []
+function drawResult(now, leftWon) {
+  if (!resultModels.length) {
+    for (const blue of [true, false]) {
+      const side = new T.Group()
+      finalists.add(side)
+      resultModels.push({ side, body: athlete(side, false, null, gripHeight, blue) })
+    }
+  }
+  drawCrowd(now, 0, (now - cheerAt) / 1000, spinCrowd)
+  const view = resultCamera
+  view.aspect = innerWidth / innerHeight
+  const stacked = view.aspect <= 1.15
+  const height = stacked ? Math.max(5.1, 3.3 / view.aspect) : Math.max(3.2, 4.15 / view.aspect)
+  const aimY = height * (stacked ? 0.22 : 0.36)
+  view.position.set(0, aimY + 1.8, finalists.position.z + 8)
+  view.lookAt(0, aimY, finalists.position.z)
+  view.fov = T.MathUtils.radToDeg(2 * Math.atan(height / 16))
+  view.updateProjectionMatrix()
+  const breath = reducedMotion.matches ? 0 : Math.sin(now * 0.003)
+  resultModels.forEach(({ side, body }, i) => {
+    side.position.x = (i ? 1 : -1) * height * view.aspect * (stacked ? 0.225 : 0.28)
+    body.finishPose(leftWon === (i === 0), breath)
+  })
+  renderer.setViewport(0, 0, innerWidth, innerHeight)
+  renderer.setScissor(0, 0, innerWidth, innerHeight)
+  renderer.render(scene, view)
+}
+
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
@@ -1418,6 +1452,7 @@ function frame(now) {
   } else {
     incoming(now, elapsed)
   }
+  if (finalists.visible) return drawResult(now, score > losses)
   const mine = playerServes(score, losses)
   // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
   const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
@@ -1665,6 +1700,7 @@ function drawDuel(now, dt) {
     room?.send(undefined, now)
     duel.advance(now)
   }
+  if (finalists.visible) return drawResult(now, duel.score[0] > duel.score[1])
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))

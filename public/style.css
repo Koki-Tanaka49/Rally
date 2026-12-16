@@ -64,7 +64,32 @@ body {
   text-shadow: none;
   --accent: #115bab;
 }
-#result:has(~ #points[data-winner="cpu"]) { --accent: #ba2440 }
+/* 対戦コートと得点表示を覆い、3Dの選手の間に結果を置く。 */
+.court:has(#result:not([hidden]) #final-score:not([hidden])) > canvas {
+  position: relative;
+  z-index: 2;
+}
+#result:not([hidden]):has(#final-score:not([hidden])) {
+  background: none;
+  color: white;
+  --accent: var(--ice);
+}
+#result:has(#final-score:not([hidden])) [role="status"] {
+  padding: 2vmin;
+  background: #051326e8;
+  border-radius: 2vmin;
+  box-shadow: 0 12px 40px #03102040;
+}
+#result:not([hidden]):has(~ #points[data-winner="cpu"]) { --accent: var(--coral) }
+.court #result:has(#final-score:not([hidden])) #outcome {
+  font-size: min(7.6vw, 15vh);
+}
+@media (max-aspect-ratio: 23/20) {
+  #result:not([hidden]):has(#final-score:not([hidden])) {
+    align-content: space-between;
+    padding: 8dvh 0 11dvh;
+  }
+}
 #outcome {
   justify-content: center;
   display: flex;
@@ -81,7 +106,7 @@ body {
   font: italic 900 clamp(23px, 5.4vmin, 54px)/1 Arial, sans-serif;
   font-variant-numeric: tabular-nums;
 }
-#final-score canvas, #point-flash canvas {
+#point-flash canvas {
   --team: #147aff;
   width: 1.5em;
   vertical-align: middle;
@@ -89,12 +114,11 @@ body {
   background: linear-gradient(165deg, #293950, #050b19 55%);
   box-shadow: 0 0 0 .08em #edf6ff, -.12em 0 0 .04em var(--team), .12em 0 0 .04em var(--team);
 }
-#final-score canvas:first-child, #point-flash b:first-child canvas { margin-right: .45em }
-#final-score canvas:last-child, #point-flash b:last-child canvas {
+#point-flash b:first-child canvas { margin-right: .45em }
+#point-flash b:last-child canvas {
   --team: #f32949;
   margin-left: .45em;
 }
-#final-score canvas { width: min(3em, 24vw) }
 #restart {
   position: static;
   display: flex;
