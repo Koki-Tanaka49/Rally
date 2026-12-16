@@ -30,7 +30,7 @@ body {
   position: relative;
   isolation: isolate;
 }
-canvas {
+.court > canvas {
   display: block;
   width: 100%;
   height: 100dvh;
@@ -64,8 +64,34 @@ canvas {
   text-shadow: none;
   --accent: #115bab;
 }
-#result:has(~ #points[data-winner="cpu"]) { --accent: #ba2440 }
+/* 対戦コートと得点表示を覆い、3Dの選手の間に結果を置く。 */
+.court:has(#result:not([hidden]) #final-score:not([hidden])) > canvas {
+  position: relative;
+  z-index: 2;
+}
+#result:not([hidden]):has(#final-score:not([hidden])) {
+  background: none;
+  color: white;
+  --accent: var(--ice);
+}
+#result:has(#final-score:not([hidden])) [role="status"] {
+  padding: 2vmin;
+  background: #051326e8;
+  border-radius: 2vmin;
+  box-shadow: 0 12px 40px #03102040;
+}
+#result:not([hidden]):has(~ #points[data-winner="cpu"]) { --accent: var(--coral) }
+.court #result:has(#final-score:not([hidden])) #outcome {
+  font-size: min(7.6vw, 15vh);
+}
+@media (max-aspect-ratio: 23/20) {
+  #result:not([hidden]):has(#final-score:not([hidden])) {
+    align-content: space-between;
+    padding: 8dvh 0 11dvh;
+  }
+}
 #outcome {
+  justify-content: center;
   display: flex;
   align-items: center;
   gap: .24em;
@@ -79,6 +105,19 @@ canvas {
   white-space: pre;
   font: italic 900 clamp(23px, 5.4vmin, 54px)/1 Arial, sans-serif;
   font-variant-numeric: tabular-nums;
+}
+#point-flash canvas {
+  --team: #147aff;
+  width: 1.5em;
+  vertical-align: middle;
+  border-radius: 48% / 55%;
+  background: linear-gradient(165deg, #293950, #050b19 55%);
+  box-shadow: 0 0 0 .08em #edf6ff, -.12em 0 0 .04em var(--team), .12em 0 0 .04em var(--team);
+}
+#point-flash b:first-child canvas { margin-right: .45em }
+#point-flash b:last-child canvas {
+  --team: #f32949;
+  margin-left: .45em;
 }
 #restart {
   position: static;
@@ -652,14 +691,14 @@ canvas {
 [data-mode="duel"] #server-tag:not(.opponent) .far { --center: 75vw }
 #point-flash {
   position: fixed;
-  top: 32%;
+  top: 70%;
   left: 50%;
   translate: -50% -50%;
   padding: .22em .6em;
   background: linear-gradient(110deg, #06244bf5, #040c1bf5 48%, #440f22f5);
   border-bottom: .055em solid var(--winner);
   clip-path: polygon(4% 0, 100% 0, 96% 100%, 0 100%);
-  font: 800 min(8vmin, 8vw) system-ui;
+  font: 800 min(7vmin, 5.8vw) system-ui;
   font-variant-numeric: tabular-nums;
   white-space: pre;
   pointer-events: none;
