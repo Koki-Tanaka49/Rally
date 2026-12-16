@@ -141,6 +141,7 @@
       </article>
     </section>
     <section id="result" hidden aria-label="試合結果">
+      <div id="confetti" aria-hidden="true"></div>
       <div role="status">
         <strong id="outcome"></strong>
         <span id="final-score"></span>
@@ -158,10 +159,10 @@
       <span class="near">サーバー</span>
       <span class="far">サーバー</span>
     </div>
-    <div id="point-flash" hidden role="status"><b></b> – <b></b></div>
+    <div id="score-announcement" role="status"></div>
     <button id="points" hidden aria-label="自分のサーブ・やり直し" aria-describedby="hits-label score misses-label losses">
-      <span id="score">0</span>
-      <span id="losses">0</span>
+      <span id="score"><b>0</b></span>
+      <span id="losses"><b>0</b></span>
     </button>
     <img id="qr" hidden alt="スマホ接続用QRコード" /><span class="paired">スマホで「構える」</span>
     <span class="wifi">PCと同じWi-Fiに接続してください</span>

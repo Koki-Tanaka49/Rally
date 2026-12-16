@@ -710,13 +710,14 @@ function soloOver() {
 }
 function countReturn() {
   soloStreak++
-  if (soloChallenge) $('#score').textContent = soloStreak
+  if (soloChallenge) $('#score b').textContent = soloStreak
 }
 function showScore() {
   const vs = mode === 'duel'
   const [a, b] = vs ? duel.score : [score, losses]
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
+  if (over && result.hidden && !reducedMotion.matches) throwConfetti()
   result.hidden = !over
   finalists.visible = over && !duel.challenge && !soloChallenge
   court.visible = !finalists.visible
@@ -728,14 +729,14 @@ function showScore() {
   } else if (spill.parent !== ball) ball.add(spill)
   if (duel.challenge || soloChallenge) {
     const streak = vs ? duel.streak : soloStreak
-    $('#score').textContent = streak
+    $('#score b').textContent = streak
     points.dataset.server = points.dataset.winner = ''
     points.setAttribute('aria-label', '連続返球数・やり直し')
     if (over) $('#outcome').textContent = streak
     return
   }
-  $('#score').textContent = a
-  $('#losses').textContent = b
+  $('#score b').textContent = a
+  $('#losses b').textContent = b
   points.dataset.server = over ? '' : mine ? 'player' : 'cpu'
   points.dataset.winner = !over ? '' : a > b ? 'player' : 'cpu'
   if (over) {
@@ -747,10 +748,10 @@ function showScore() {
   points.setAttribute('aria-label', status + '・やり直し')
 }
 function readyForServe(now) {
+  points.querySelector('.scored')?.classList.remove('scored')
   home.body.express()
   cpuBody.express()
   if (windup) showSwing(home, windup.shot, '受付外')
-  flash.hidden = true
   phase = 'idle'
   soloStreak = 0
   since = now
@@ -767,21 +768,53 @@ function readyForServe(now) {
   cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, mine ? 1.23 : 1.55, -toss.z)
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
-const flash = $('#point-flash')
-function flashScore(left) {
+const confetti = $('#confetti')
+function throwConfetti() {
+  const stamps = ['🏓', '🏆', '🥇', '🔥', '👏']
+  const colors = ['#ff5278', '#3fbdff', '#ffbd25', '#945cff', '#12d5ae']
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 160; i++) {
+      const piece = document.createElement('i')
+      const stamp = i % 5 === 0
+      if (stamp) piece.textContent = stamps[(i / 5) % stamps.length]
+      else piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)]
+      confetti.append(piece)
+      // 絵文字は反対側の中央寄りに、細かい紙は端まで散らす。
+      const travel = stamp ? 55 + Math.random() * 21 : 54 + Math.random() * 40
+      const drift = Math.random()
+      const height = 48 + Math.random() * 57
+      const spin = (Math.random() - 0.5) * (stamp ? 180 : 1080)
+      const size = 0.68 + Math.random() * 0.64
+      // 左右の下隅から上がり、頂点で減速して中央を越えた位置に落ちる。
+      const frames = Array.from({ length: 17 }, (_, step) => {
+        const t = step / 16
+        // 真上に近い軌道と、最初から中央へ飛ぶ軌道の間に散らす。
+        const progress = T.MathUtils.lerp(t ** 3, 1 - (1 - t) ** 3, drift)
+        const x = 50 + side * (48 - travel * progress)
+        const y = 8 - 4 * height * t * (1 - t)
+        return { transform: `translate(${x}vw, ${y}dvh) rotate(${spin * (t - 0.25)}deg) scale(${size})` }
+      })
+      const flight = piece.animate(frames, {
+        delay: Math.random() * 520, duration: 1550 + Math.random() * 950, fill: 'backwards',
+      })
+      flight.onfinish = () => piece.remove()
+    }
+  }
+}
+
+function reactToPoint(left) {
   if (!result.hidden || duel.challenge || soloChallenge) return
-  const blue = home.body.express(left)
-  const red = (mode === 'duel' ? players[1].body : cpuBody).express(!left)
-  flash.dataset.side = left ? 'left' : 'right'
-  flash.firstElementChild.textContent = $('#hits-label').textContent + '  ' + $('#score').textContent
-  flash.lastElementChild.textContent = $('#losses').textContent + '  ' + $('#misses-label').textContent
-  flash.firstElementChild.prepend(blue)
-  flash.lastElementChild.append(red)
-  flash.hidden = false
+  home.body.express(left)
+  const opponent = mode === 'duel' ? players[1].body : cpuBody
+  opponent.express(!left)
+  $(left ? '#score' : '#losses').classList.add('scored')
+  $('#score-announcement').textContent =
+    `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
 }
 function begin() {
+  confetti.replaceChildren()
+  $('#score-announcement').textContent = ''
   localSwing = undefined
-  flash.hidden = true
   pan = 0
   closeUp = 1
   sampleTrail(0, false)
@@ -819,7 +852,7 @@ function point(now, winner) {
   if (winner === 'cpu') losses++
   if (winner !== 'let') celebrate(now, soloStreak, winner === 'player' ? path?.isSmash : cpuPath?.isSmash)
   showScore()
-  if (winner !== 'let') flashScore(winner === 'player')
+  if (winner !== 'let') reactToPoint(winner === 'player')
 }
 function throwBall(now) {
   if (!playerServes(score, losses)) cpuLevel = selectedLevel()
@@ -1125,14 +1158,14 @@ const duel = new Duel({
     animateSwing(players[slot], shot, now)
   },
   bounce: () => tableHit(),
-  count(streak) { $('#score').textContent = streak },
+  count(streak) { $('#score b').textContent = streak },
   point(winner, now) {
     if (winner !== null) celebrate(now, duel.streak, winner === duel.source && duel.path?.isSmash)
     showScore()
-    if (winner !== null) flashScore(winner === 0)
+    if (winner !== null) reactToPoint(winner === 0)
   },
   reset() {
-    flash.hidden = true
+    points.querySelector('.scored')?.classList.remove('scored')
     for (const rig of players) {
       rig.body.express()
       rig.hitAt = -Infinity
@@ -1374,7 +1407,6 @@ function receiveInput(msg, now = performance.now(), lag) {
 function offline() {
   localPose = undefined
   if (room) menu()
-  flash.hidden = true
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
   for (const rig of players) {
