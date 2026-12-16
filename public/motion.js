@@ -24,7 +24,7 @@ export function detector(onToss) {
   let turnQuiet = 0, turnBrake = 0, depthOnly = false, confirmSwing
   let sentFace, sentAt, sentLift
   let lastPullAt = -Infinity
-  let liftSamples = 0, lastLift = -Infinity
+  let liftSamples = 0, lastTossSample = -Infinity, lastLift = -Infinity
   let quietSince, still = 0, braking = 0, impulse = 0
   let peakTwist = 0, peakVertical = 0
   let lastUp = -Infinity, previousToward = 0, previousY = 0, previousTime = -Infinity
@@ -190,10 +190,14 @@ export function detector(onToss) {
     }
     // 赤い面が天井を向くと表裏の境界になる。持ち替え判定より先に鉛直の動きを拾う。
     const y = acceleration.y
-    const lifting = normal.y >= screenUp && y >= 2.3 && y > Math.hypot(acceleration.x, acceleration.z)
-    if (!lifting || time - lastLift > 50) liftSamples = 0
-    if (lifting && time > lastLift) {
-      lastLift = time
+    const horizontal = Math.hypot(acceleration.x, acceleration.z)
+    // カットの誤検出を防ぐ制動判定は、鉛直が主の持ち上げに限る。
+    if (normal.y >= screenUp && y >= 2.3 && y > horizontal && time > lastLift) lastLift = time
+    // トスは画面が水平から約75度まで傾いていても、斜め上に振れば拾う。
+    const lifting = normal.y >= 0.25 && y >= 2.3 && y > 0.7 * horizontal
+    if (!lifting || time - lastTossSample > 50) liftSamples = 0
+    if (lifting && time > lastTossSample) {
+      lastTossSample = time
       if (++liftSamples === 2) onToss?.()
     }
     const cross = face === 'front' ? -1 : 1

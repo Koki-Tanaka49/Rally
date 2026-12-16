@@ -601,7 +601,7 @@ test('輪が合っても協力、弱打、カット、すくい、逆振りで�
 })
 
 test('裏を上にして切るサーブは早振り・直接打球とも有効。手を下ろすだけの動きとすくいは除く', () => {
-  for (const time of [800, 1060]) {
+  for (const time of [600, 800, 1060, 1230]) {
     const hits = []
     const game = new Duel({ hit: (_, shot) => hits.push(shot) })
     game.toss(0, 0)
@@ -612,7 +612,7 @@ test('裏を上にして切るサーブは早振り・直接打球とも有効�
     assert.equal(game.pending, undefined)
     const cut = { ...back, brush: -1, lift: 1 }
     game.swing(0, cut, time)
-    game.advance(1100)
+    game.advance(Math.max(1100, time))
     assert.deepEqual(hits, [cut])
     assert.equal(game.path.result, 'イン')
   }

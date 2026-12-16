@@ -168,8 +168,8 @@ const tossSpeed = 9
 function descendingAt(y) {
   return (tossSpeed + Math.sqrt(tossSpeed ** 2 - 2 * gravity * (y - release))) / gravity
 }
-// 自分のトスだけ弧の全体を少しゆっくり進め、打点の0.33秒前から振り始められる。
-const tossRate = 0.94
+// 自分のトスだけ弧の全体を少しゆっくり進め、打点の0.45秒前から振り始められる。
+const tossRate = 0.9
 const reach = descendingAt(2.58)
 export const toss = {
   // トスの上振りと手を下ろす動きは除き、黒い面を上に向けたカットは受け付ける。
@@ -177,7 +177,7 @@ export const toss = {
   z: 2.72,
   time: (seconds, player) => player ? seconds * tossRate : seconds,
   height: t => Math.max(radius, release + tossSpeed * t - gravity * t * t / 2),
-  start: reach - 0.33 * tossRate,
+  start: reach - 0.45 * tossRate,
   reach,
   end: descendingAt(tableY),
 }
