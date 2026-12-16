@@ -359,8 +359,8 @@ const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const cueInner = 1.42
-const normalRing = new T.RingGeometry(radius * cueInner, radius * 1.62, 48)
-const perfectRing = new T.RingGeometry(radius * cueInner, radius * 1.88, 48)
+const normalRing = new T.RingGeometry(cueInner, 1.62, 48)
+const perfectRing = new T.RingGeometry(cueInner, 1.88, 48)
 const cue = new T.Mesh(
   normalRing,
   new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
@@ -368,7 +368,8 @@ const cue = new T.Mesh(
 const pulse = new T.Mesh(normalRing, cue.material.clone())
 pulse.material.color.setHex(0x82edff)
 cue.add(pulse)
-court.add(ball, shadow, cue)
+ball.add(cue)
+court.add(ball, shadow)
 // 光源は常に1個。台すれすれの球と打点付近のラバーだけを暖色で照らす。
 const spill = new T.PointLight(0xff6214, 0.036, 0.82)
 ball.add(spill)
@@ -528,6 +529,14 @@ function frameCourt(side, age, serving) {
   camera.fov = Math.max(21.6 + field + 3 * lob, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
+  // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
+  const depth = T.MathUtils.inverseLerp(-2.5, 2.5, side * ball.position.z)
+  const size = T.MathUtils.lerp(0.88, 1.42, T.MathUtils.clamp(depth, 0, 1))
+  ball.scale.setScalar(radius * size)
+  const height = Math.max(0, ball.position.y - 1.02 - radius)
+  const split = mode === 'duel'
+  shadow.material.opacity = split ? 0.72 / (1 + height) : 0.52 / (1 + 1.7 * height)
+  shadow.scale.x = shadow.scale.z = size * ((split ? 0.14 : 0.11) + height * 0.038)
   home.body.focus(camera, ball, side === 1)
   if (mode === 'duel') players[1].body.focus(camera, ball, side === -1)
   renderer.render(scene, camera)
@@ -1578,12 +1587,7 @@ function updateBallMarkers(chance, smash) {
   cue.geometry = normalRing
   cue.material.opacity = 0.9
   cue.scale.setScalar(chance ? 1.25 : 1)
-  cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
-  const height = Math.max(0, ball.position.y - 1.02 - radius)
-  const split = mode === 'duel'
-  shadow.material.opacity = split ? 0.72 / (1 + height) : 0.52 / (1 + 1.7 * height)
-  shadow.scale.x = shadow.scale.z = (split ? 0.14 : 0.11) + height * 0.038
   shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }
