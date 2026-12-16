@@ -82,11 +82,11 @@
           <legend>試合の背景</legend>
           <label>
             <span class="venue-art" aria-hidden="true"></span>
-            <input type="radio" name="venue" value="arena" autocomplete="off" checked />アリーナ
+            <input type="radio" name="venue" value="arena" autocomplete="off" />アリーナ
           </label>
           <label>
             <span class="venue-art" aria-hidden="true"></span>
-            <input type="radio" name="venue" value="grid" autocomplete="off" />白グリッド
+            <input type="radio" name="venue" value="grid" autocomplete="off" checked />白グリッド
           </label>
         </fieldset>
         <p id="storage-note" hidden>このブラウザでは、再読み込みすると設定が戻ります。</p>
@@ -146,6 +146,10 @@
     <div class="readout" hidden><b></b><span></span></div>
     <div class="readout" hidden><b></b><span></span></div>
     <audio src="/rally.mp3" preload="none" loop></audio>
+    <div id="connections">
+      <button hidden>1P 接続解除</button>
+      <button hidden>2P 接続解除</button>
+    </div>
     <button id="music" aria-label="BGM" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 17V6l11-2v11M9 9l11-2" />

@@ -1,6 +1,6 @@
-import { cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
-const duelMargin = 0.40
+const duelMargin = 0.36
 const lobSlack = 0.32
 const armReach = shot => 1.08 + paddleRadius * cutReach(shot.brush)
 
@@ -119,8 +119,9 @@ export class Duel {
       const bounce = this.since + this.path.impact * 1000
       // 高く跳ねて打ち返せる球は、スマッシュのチャンスを最後まで残す。
       const fastSmash = !this.challenge && this.path.isSmash && this.path.smashAt === undefined
-      const lead = fastSmash ? cueLeadMs : returnLeadMs
-      if (now >= bounce - lead && (!fastSmash || now <= this.perfectAt + 120)) {
+      const extra = this.alignedSmashReturn(shot) ? 40 : 0
+      const lead = fastSmash ? cueLeadMs + extra : returnLeadMs
+      if (now >= bounce - lead && (!fastSmash || now <= this.perfectAt + 120 + extra)) {
         const contact = contactTime(shot, now, bounce, this.since + this.path.receiveAt * 1000)
         if (!this.bounced || contact > now) {
           this.queueSwing(slot, shot, now, contact)
@@ -131,6 +132,10 @@ export class Duel {
       }
     }
     this.events.miss?.(slot, shot, now)
+  }
+
+  alignedSmashReturn(shot) {
+    return !this.challenge && this.path.isSmash && this.path.smashAt === undefined && !reverseSwing(shot)
   }
 
   get canSmashInput() {
@@ -157,7 +162,7 @@ export class Duel {
       const dx = pos.x - this.stance(pos.x, now)
       const gap = Math.abs(dx)
       const beyond = gap - armReach(shot)
-      if (beyond > 1.5) {
+      if (beyond > (this.alignedSmashReturn(shot) ? 1.67 : 1.42)) {
         this.pending = undefined
         this.events.miss?.(slot, shot, now)
         return this.point(this.source, now)

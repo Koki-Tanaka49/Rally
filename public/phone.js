@@ -97,14 +97,26 @@ function onHit({ power, smash }) {
       { boxShadow: 'inset 0 0 0 0 transparent' },
     ], { duration: 150, easing: 'ease-out' })
 }
+const disconnect = document.querySelector('#disconnect')
+disconnect.onclick = () => {
+  disconnect.hidden = true
+  stop('解除中…')
+  button.disabled = true
+  trySound.hidden = true
+  socket.disconnect()
+}
 function connect() {
   button.disabled = true
   button.textContent = '接続中…'
   socket = connectPhone(key, () => {
+    disconnect.hidden = false
     stop('構える')
     button.onclick = start
-  }, message => {
+  }, (message, released) => {
+    disconnect.hidden = true
+    tuning.close()
     stop(message)
+    button.disabled = !!released
     button.onclick = connect
   }, onHit)
   if (!socket) button.textContent = 'QRを読み直す'

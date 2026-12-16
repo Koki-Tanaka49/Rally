@@ -242,7 +242,7 @@ scene.add(studio)
 const settings = $('#settings')
 const venueKey = 'rally.venue'
 function selectVenue(value) {
-  const light = value === 'grid'
+  const light = value !== 'arena'
   stadium.visible = !light
   studio.visible = light
   scene.background = new T.Color(light ? 0xffffff : 0x050b18)
@@ -254,7 +254,7 @@ let savedVenue
 try {
   savedVenue = localStorage.getItem(venueKey)
 } catch {
-  // サイトデータが制限されていてもアリーナで開始できる。
+  // サイトデータが制限されていても白グリッドで開始できる。
   $('#storage-note').hidden = false
 }
 selectVenue(savedVenue)
