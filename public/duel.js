@@ -111,7 +111,7 @@ export class Duel {
       const age = toss.time((now - this.since) / 1000, true)
       if (age >= toss.reach) return this.hit(slot, shot, now)
       if (age >= toss.start) {
-        const contact = this.since + 1000 * toss.reach / toss.time(1, true)
+        const contact = this.since + toss.reachMs
         this.queueSwing(slot, shot, now, contact)
         return
       }

@@ -169,16 +169,21 @@ const tossSpeed = 9
 function descendingAt(y) {
   return (tossSpeed + Math.sqrt(tossSpeed ** 2 - 2 * gravity * (y - release))) / gravity
 }
-// 自分のトスだけ弧の全体を少しゆっくり進め、打点の0.45秒前から振り始められる。
 const tossRate = 0.9
 const reach = descendingAt(2.58)
 export const toss = {
   // トスの上振りと手を下ろす動きは除き、黒い面を上に向けたカットは受け付ける。
   canHit: ({ face, brush, lift }) => Math.abs(brush) < 0.85 || (face === 'back' && brush < 0 && lift > 0.42),
   z: 2.72,
-  time: (seconds, player) => player ? seconds * tossRate : seconds,
+  // 早振りは従来の打点まで待ち、そこを過ぎた球だけゆっくり落とす。
+  time(seconds, player) {
+    if (!player) return seconds
+    const age = seconds * tossRate
+    return age <= reach ? age : reach + (age - reach) * 0.4
+  },
   height: t => Math.max(radius, release + tossSpeed * t - gravity * t * t / 2),
-  start: reach - 0.45 * tossRate,
+  start: 0.35 * tossRate,
+  reachMs: 1000 * reach / tossRate,
   reach,
   end: descendingAt(tableY),
 }
