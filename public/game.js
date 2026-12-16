@@ -504,6 +504,14 @@ function trackBall(now, dt, state, age, smash, chance) {
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
 }
+// 高い球を追い始める前後だけ、視線と画角の変化を緩やかにする。
+function lobLift(height) {
+  const excess = height - 3.1
+  const width = 0.3
+  if (excess <= -width) return 0
+  if (excess >= width) return excess
+  return (excess + width) ** 2 / (4 * width)
+}
 function frameCourt(side, age, serving) {
   const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age)) ** 2
   const x = side * pan
@@ -513,7 +521,7 @@ function frameCourt(side, age, serving) {
   const field = serving ? 4.4 * zoom : 6 * zoom + 1.8 * rise
   camera.position.set(1.12 * x + 1.48 * zoom, 5.42 - 2.87 * zoom, 14.8 - 2.35 * zoom)
   // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
-  const lob = age === undefined ? Math.max(0, ball.position.y - 3.1) : 0
+  const lob = age === undefined ? lobLift(ball.position.y) : 0
   camera.lookAt(0.11 * x, 0.82 + aim + 0.55 * lob, 0)
   camera.fov = Math.max(21.6 + field + 3 * lob, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
   camera.updateProjectionMatrix()
@@ -1184,6 +1192,12 @@ function offline() {
   pairing()
 }
 let previousFrame = performance.now()
+// 振り抜きの頂点までは元の速さを保ち、構えに戻る瞬間に速度をゼロにする。
+function swingArc(t) {
+  const recovery = Math.max(0, 2 * t - 1)
+  return Math.sin(Math.PI * (t + recovery ** 2 * (1 - t)))
+}
+
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
@@ -1244,7 +1258,7 @@ function frame(now) {
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
-  const finish = Math.sin(Math.PI * follow)
+  const finish = swingArc(follow)
   const draw = path && receive && phase !== 'point'
     ? Math.sin(Math.PI * T.MathUtils.smoothstep(elapsed / 1000, receive.reaction, path.catchAt)) : 0
   const cpuToss = mine ? undefined : tossAge
@@ -1331,7 +1345,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const trackWrist = stance && returning && !service && !rig.rollDirection && !cutting
   const speedup = trackWrist ? rig.lastHit.power * (1 - Math.abs(swingBrush)) : 0
   const swingProgress = progress + 0.6 * speedup * progress * (1 - progress)
-  const stroke = Math.sin(Math.PI * swingProgress) * followThrough
+  const stroke = swingArc(swingProgress) * followThrough
   const reach = returning && !rig.rollDirection ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : 0
   player.quaternion.copy(wrist)
   // 表の引きでラケットの先を右に倒す。すでに右に傾けている分は引く。
