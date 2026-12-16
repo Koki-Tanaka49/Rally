@@ -6,6 +6,41 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle fill='%23ff982c' cx='16' cy='16' r='14'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/style.css" />
   <body class="court" data-mode="menu">
+    <dialog id="safety" aria-labelledby="safety-title">
+      <h2 id="safety-title">プレイ前のお願い</h2>
+      <div>
+        <figure>
+          <svg viewBox="0 0 220 140" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <g transform="rotate(-14 110 70)">
+              <rect x="80" y="13" width="59" height="104" rx="10" fill="#194363"/>
+              <path d="M102 22h15M100 108h19"/>
+              <path fill="#ff9638" d="M82 129v-12Q61 102 63 86V56Q63 46 72 50L82 70Q107 86 97 109L97 129Z M146 129V98L132 64H83V129Z" stroke="none"/>
+              <path d="M82 129v-12Q61 102 63 86V56Q63 46 72 50L82 70Q107 86 97 109"/>
+              <g fill="#ff9638">
+                <rect x="116" y="51" width="37" height="18" rx="9"/>
+                <rect x="111" y="69" width="43" height="18" rx="9"/>
+                <rect x="114" y="87" width="38" height="18" rx="9"/>
+                <rect x="121" y="105" width="28" height="16" rx="8"/>
+              </g>
+            </g>
+            <path stroke="#77ccff" d="M40 53l-12-7m11 22H23m134-40 9-11m2 24 15-5"/>
+          </svg>
+          <figcaption>スマホをしっかり握る</figcaption>
+        </figure>
+        <figure>
+          <svg viewBox="0 0 220 140" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="110" cy="111" rx="99" ry="22" stroke="#77ccff" stroke-width="3" stroke-dasharray="7 7"/>
+            <circle cx="110" cy="23" r="12" fill="currentColor"/>
+            <path d="M58 49h104M110 49v32l-24 32m24-32 24 32" stroke-width="10"/>
+            <path d="M110 51v23" stroke-width="25"/>
+            <path stroke="#ff9638" d="M44 49H10l11-11M10 49l11 11m155-11h34l-11-11m11 11-11 11"/>
+          </svg>
+          <figcaption>周りに人や物がない<br>広い場所で遊ぶ</figcaption>
+        </figure>
+      </div>
+      <p>スマホの飛び出し・落下によるけがや破損<br>について、当ゲームは責任を負いません。</p>
+    </dialog>
+    <script src="/safety.js"></script>
     <canvas aria-label="卓球コート"></canvas>
     <main id="menu">
       <div class="discipline" lang="en">Table Tennis</div>
