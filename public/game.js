@@ -358,9 +358,15 @@ const ballColor = 0xff8d06, ballGlow = 0xd25b00
 const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
+const ripple = new T.Mesh(
+  new T.RingGeometry(0.84, 1, 48),
+  new T.MeshBasicMaterial({ color: 0x89faff, transparent: true, depthWrite: false }),
+)
+ripple.rotation.x = -Math.PI / 2
+court.add(ripple)
 const cueInner = 1.42
-const normalRing = new T.RingGeometry(radius * cueInner, radius * 1.62, 48)
-const perfectRing = new T.RingGeometry(radius * cueInner, radius * 1.88, 48)
+const normalRing = new T.RingGeometry(cueInner, 1.62, 48)
+const perfectRing = new T.RingGeometry(cueInner, 1.88, 48)
 const cue = new T.Mesh(
   normalRing,
   new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
@@ -368,7 +374,8 @@ const cue = new T.Mesh(
 const pulse = new T.Mesh(normalRing, cue.material.clone())
 pulse.material.color.setHex(0x82edff)
 cue.add(pulse)
-court.add(ball, shadow, cue)
+ball.add(cue)
+court.add(ball, shadow)
 // 光源は常に1個。台すれすれの球と打点付近のラバーだけを暖色で照らす。
 const spill = new T.PointLight(0xff6214, 0.036, 0.82)
 ball.add(spill)
@@ -395,23 +402,27 @@ impact.renderOrder = -1
 court.add(impact)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function returnCue(elapsed, bounce, hand, incoming, challenge) {
-  const lead = challenge ? 130 : cueLeadMs
-  if (elapsed < bounce * 1000 - lead) return false
-  if (challenge || incoming?.smashAt !== undefined) return elapsed <= hand * 1000
-  const target = perfectTimeMs(bounce, hand, incoming?.second)
+const cueShrinkMs = 180
+function returnCue(now, start, bounce, hand, incoming, challenge) {
+  const elapsed = now - start
+  if (challenge || incoming?.smashAt !== undefined) {
+    const lead = challenge ? 130 : cueLeadMs
+    return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
+  }
+  const target = start + perfectTimeMs(bounce, hand, incoming?.second)
+  if (now < target - cueShrinkMs) return false
   // ぴったりの瞬間に輪の内側が球の外周に重なる。
-  const distanceMs = Math.abs(elapsed - target)
-  cue.scale.setScalar((1 + Math.min(1.2, distanceMs / 150)) / cueInner)
+  const distanceMs = Math.abs(now - target)
+  cue.scale.setScalar((1 + 1.2 * Math.min(1, distanceMs / cueShrinkMs)) / cueInner)
   if (distanceMs <= perfectWindowMs) {
     cue.geometry = perfectRing
     cue.material.opacity = 1
-    const progress = (elapsed - target + perfectWindowMs) / (2 * perfectWindowMs)
+    const progress = (now - target + perfectWindowMs) / (2 * perfectWindowMs)
     pulse.visible = true
     pulse.scale.setScalar((1.3 + 0.8 * progress) / cue.scale.x)
     pulse.material.opacity = 0.85 * (1 - progress)
   }
-  return elapsed <= Math.max(hand * 1000, target + perfectWindowMs)
+  return now <= Math.max(start + hand * 1000, target + perfectWindowMs)
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
@@ -438,9 +449,9 @@ function ballTrail() {
   trail.renderOrder = 2
   court.add(trail)
   const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
-  let length = 0, wasSmash = false
-  return (now, active, smash = false) => {
-    const lifetime = smash ? 210 : 145
+  let length = 0, wasSmash = false, lifetime
+  function sampleTrail(now, active, smash = false) {
+    lifetime = smash ? 210 : 145
     if (!active || smash !== wasSmash || now - samples[0].time > lifetime) length = 0
     wasSmash = smash
     if (active) {
@@ -452,36 +463,74 @@ function ballTrail() {
       while (length && now - samples[length - 1].time > lifetime) length--
     }
     trail.visible = length > 1
+  }
+  function drawTrail(side) {
     if (!trail.visible) return
+    const now = samples[0].time
+    const smash = wasSmash
     for (let i = 0; i < length; i++) {
       const { point, time } = samples[i]
       const strength = 1 - (now - time) / lifetime
       direction.subVectors(samples[Math.max(0, i - 1)].point, samples[Math.min(length - 1, i + 1)].point).normalize()
       across.set(0, direction.z, -direction.y).normalize()
       vertical.crossVectors(direction, across)
+      const size = depthSize(side, point.z)
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
         // 炎は球のすぐ後ろで広がり、赤い尾の先に向かって細くなる。
-        let width = 0.056 * Math.sqrt(strength)
+        let width = 0.064 * Math.sqrt(strength)
         if (smash) {
           const flicker = Math.sin(3 * angle + time / 17)
           const flare = Math.min(1, (1 - strength) * 6)
           width = radius * strength * (0.84 + flare * (0.9 + 0.52 * flicker))
           tint.lerpColors(ember, flame, strength ** 5 * (0.68 - 0.32 * flicker))
         }
+        width *= size
         const x = Math.cos(angle) * width, y = Math.sin(angle) * width
         positions.setXYZ(i * sides + j, point.x + vertical.x * y,
           point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
         if (smash) colors.setXYZW(i * sides + j, tint.r, tint.g, tint.b, 0.9 * Math.sqrt(strength))
-        else colors.setXYZW(i * sides + j, 1, 0.41 + 0.35 * strength, 0.13, 0.48 * strength ** 2)
+        else colors.setXYZW(i * sides + j, 1, 0.41 + 0.35 * strength, 0.13, 0.68 * strength ** 2)
       }
     }
     geometry.setDrawRange(0, (length - 1) * sides * 6)
     positions.needsUpdate = colors.needsUpdate = true
     geometry.computeBoundingSphere()
   }
+  return { sampleTrail, drawTrail }
 }
-const updateTrail = ballTrail()
+const { sampleTrail, drawTrail } = ballTrail()
+
+function depthSize(side, z) {
+  const depth = T.MathUtils.inverseLerp(-2.5, 2.5, side * z)
+  return T.MathUtils.lerp(0.88, 1.42, T.MathUtils.clamp(depth, 0, 1))
+}
+
+// 描画フレーム間に弾んでも、波紋は球を追わず着地点に残す。
+function drawRipple(state, t) {
+  ripple.visible = false
+  if (state === 'idle' || state === 'toss') return
+  const vs = mode === 'duel'
+  const trajectory = vs ? duel.path : path ?? cpuPath
+  let contact
+  if (trajectory) {
+    const { first, impact, second, result } = trajectory
+    if (t < impact) contact = first
+    else if (['イン', '自陣に落下', 'レット'].includes(result))
+      contact = t >= second ? second : impact
+  } else if (!vs && state === 'in') contact = cpuLevel.duration * bounceAt
+  if (contact === undefined || t < contact) return
+  const progress = (t - contact) / 0.2
+  if (progress >= 1) return
+  const { x, z } = trajectory ? trajectory.at(contact) : drivePosition(bounceAt, ripple.position)
+  if (Math.abs(x) > 1.6 || Math.abs(z) > 2.5) return
+  const side = vs && duel.source ? -1 : 1
+  ripple.position.set(side * x, 1.035, !vs && cpuPath ? -z : side * z)
+  ripple.scale.setScalar(0.13 + 0.27 * progress)
+  ripple.material.opacity = 0.95 * (1 - progress)
+  ripple.visible = true
+}
+
 const serverTag = $('#server-tag')
 let pan = 0, closeUp = 1
 function trackBall(now, dt, state, age, smash, chance) {
@@ -493,6 +542,7 @@ function trackBall(now, dt, state, age, smash, chance) {
     serverTag.classList.toggle('opponent', opponent)
   }
   const elapsed = now - (mode === 'duel' ? duel.since : since)
+  drawRipple(state, elapsed / 1000)
   const fade = state === 'out' || state === 'in' || state === 'flight'
     ? 1 - T.MathUtils.clamp(elapsed / (smash ? 205 : 145), 0, 1) : 0
   impact.visible = fade > 0
@@ -501,7 +551,7 @@ function trackBall(now, dt, state, age, smash, chance) {
   spill.intensity = 0.036 + (smash ? 0.29 : 0.12) * fade * fade
   halo.material.opacity = 0.8 + 0.2 * (1 - T.MathUtils.smoothstep(now - cheerAt, 0, 750))
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
-  updateTrail(now, flying, smash)
+  sampleTrail(now, flying, smash)
   pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
@@ -521,13 +571,20 @@ function frameCourt(side, age, serving) {
   const zoom = serving ? closeUp : 0.62 * closeUp
   const aim = serving ? 0.81 * zoom + 0.57 * rise : 1.03 * zoom + 0.68 * rise
   const field = serving ? 4.4 * zoom : 6 * zoom + 1.8 * rise
-  camera.position.set(1.12 * x + 1.48 * zoom, 5.42 - 2.87 * zoom, 14.8 - 2.35 * zoom)
+  camera.position.set(1.12 * x + 1.48 * zoom, 5.1 - 2.55 * zoom, 10.8 + 1.65 * zoom)
   // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
   const lob = age === undefined ? lobLift(ball.position.y) : 0
   camera.lookAt(0.11 * x, 0.82 + aim + 0.55 * lob, 0)
-  camera.fov = Math.max(21.6 + field + 3 * lob, 2 * Math.atan(0.216 / camera.aspect) * 180 / Math.PI)
+  camera.fov = Math.max(30 - 8.4 * zoom + field + 3 * lob, 2 * Math.atan((0.30 - 0.084 * zoom) / camera.aspect) * 180 / Math.PI)
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
+  // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
+  const size = depthSize(side, ball.position.z)
+  drawTrail(side)
+  ball.scale.setScalar(radius * size)
+  const height = Math.max(0, ball.position.y - 1.02 - radius)
+  shadow.material.opacity = 0.88 / (1 + 0.85 * height)
+  shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
   home.body.focus(camera, ball, side === 1)
   if (mode === 'duel') players[1].body.focus(camera, ball, side === -1)
   renderer.render(scene, camera)
@@ -710,7 +767,7 @@ function begin() {
   flash.hidden = true
   pan = 0
   closeUp = 1
-  updateTrail(0, false)
+  sampleTrail(0, false)
   cheerAt = -Infinity
   spinCrowd = false
   cheerSource?.stop()
@@ -1403,7 +1460,7 @@ function frame(now) {
   const tumble = rollProgress(receive?.rollDirection, relativeMs + diveMs)
   cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloChallenge)))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine)
 }
 const rollMs = 720
@@ -1578,12 +1635,7 @@ function updateBallMarkers(chance, smash) {
   cue.geometry = normalRing
   cue.material.opacity = 0.9
   cue.scale.setScalar(chance ? 1.25 : 1)
-  cue.position.copy(ball.position)
   shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
-  const height = Math.max(0, ball.position.y - 1.02 - radius)
-  const split = mode === 'duel'
-  shadow.material.opacity = split ? 0.72 / (1 + height) : 0.52 / (1 + 1.7 * height)
-  shadow.scale.x = shadow.scale.z = (split ? 0.14 : 0.11) + height * 0.038
   shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }
@@ -1645,7 +1697,7 @@ function drawDuel(now, dt) {
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
-        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, path, duel.challenge)))
+        !preview && returnCue(now, duel.since, path.impact, path.receiveAt, path, duel.challenge)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }
