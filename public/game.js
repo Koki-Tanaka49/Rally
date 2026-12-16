@@ -738,6 +738,8 @@ function showScore() {
   points.setAttribute('aria-label', status + '・やり直し')
 }
 function readyForServe(now) {
+  home.body.express()
+  cpuBody.express()
   if (windup) showSwing(home, windup.shot, '受付外')
   flash.hidden = true
   phase = 'idle'
@@ -758,10 +760,20 @@ function readyForServe(now) {
 }
 const flash = $('#point-flash')
 function flashScore(left) {
-  if (!result.hidden || duel.challenge || soloChallenge) return
+  if (duel.challenge || soloChallenge) return
+  const blue = home.body.express(left)
+  const red = (mode === 'duel' ? players[1].body : cpuBody).express(!left)
+  if (!result.hidden) {
+    const finalScore = $('#final-score')
+    finalScore.prepend(blue)
+    finalScore.append(red)
+    return
+  }
   flash.dataset.side = left ? 'left' : 'right'
   flash.firstElementChild.textContent = $('#hits-label').textContent + '  ' + $('#score').textContent
   flash.lastElementChild.textContent = $('#losses').textContent + '  ' + $('#misses-label').textContent
+  flash.firstElementChild.prepend(blue)
+  flash.lastElementChild.append(red)
   flash.hidden = false
 }
 function begin() {
@@ -1119,6 +1131,7 @@ const duel = new Duel({
   reset() {
     flash.hidden = true
     for (const rig of players) {
+      rig.body.express()
       rig.hitAt = -Infinity
       rig.strikeFace = undefined
     }

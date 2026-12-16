@@ -35,6 +35,56 @@ const helmet = shell([
   [-0.066, 0.223, 0.197], [0.018, 0.228, 0.202], [0.085, 0.214, 0.19],
   [0.142, 0.174, 0.158], [0.18, 0.112, 0.104], [0.194, 0.04, 0.04],
 ])
+// バイザーの正面をそのまま得点表示にも使う。
+const visorShape = socket.clone()
+const { position, uv } = visorShape.attributes
+for (let i = 0; i < position.count; i++)
+  uv.setXY(i, 0.5 + position.getX(i) / 2, 0.5 + position.getY(i) / 2)
+
+function drawFace(happy) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 384
+  canvas.height = 240
+  canvas.setAttribute('aria-hidden', 'true')
+  const c = canvas.getContext('2d')
+  c.scale(2, 2)
+  c.lineCap = 'round'
+  c.lineWidth = 9
+  c.strokeStyle = happy ? '#fff8dc' : '#c4f6ff'
+  for (const side of [-1, 1]) {
+    c.save()
+    c.translate(96 + side * 39, 51)
+    c.scale(side, 1)
+    c.beginPath()
+    if (happy) {
+      c.moveTo(-16, 3)
+      c.quadraticCurveTo(0, -27, 16, 3)
+      c.fillStyle = '#ff7992'
+      c.fill(new Path2D('M 2 18 a 12 6 0 1 0 24 0 a 12 6 0 1 0 -24 0'))
+    } else {
+      c.moveTo(-16, -7)
+      c.quadraticCurveTo(-8, 7, 16, 7)
+      c.fillStyle = '#45caff'
+      c.fill(new Path2D('M 12 12 Q 28 31 12 32 Q -4 31 12 12'))
+    }
+    c.stroke()
+    c.restore()
+  }
+  c.beginPath()
+  if (happy) {
+    c.moveTo(78, 70)
+    c.quadraticCurveTo(96, 98, 114, 70)
+  } else {
+    c.moveTo(82, 85)
+    c.quadraticCurveTo(96, 69, 110, 85)
+  }
+  c.lineWidth = 7
+  c.stroke()
+  const texture = new T.CanvasTexture(canvas)
+  texture.colorSpace = T.SRGBColorSpace
+  return texture
+}
+const happyFace = drawFace(true), sadFace = drawFace(false)
 const torso = shell([
   [-0.535, 0.131, 0.115], [-0.478, 0.22, 0.163, -0.029],
   [-0.395, 0.207, 0.149, -0.026], [-0.326, 0.168, 0.127],
@@ -132,10 +182,22 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   head.scale.setScalar(0.94)
   root.add(body, head)
   part(head, helmet, ceramic, 0, 0, 0)
-  part(head, socket, glass, 0, -0.008, 0.121, 0.216, 0.137, 0.118)
+  glass.emissiveMap = happyFace
+  const visor = part(head, visorShape, glass, 0, -0.008, 0.121, 0.216, 0.137, 0.118)
+  const eyes = []
   for (const side of [-1, 1]) {
-    part(head, socket, strip, side * 0.078, -0.006, 0.229, 0.024, 0.057, 0.018).rotation.z = side * 0.15
+    const eye = part(head, socket, strip, side * 0.078, -0.006, 0.229, 0.024, 0.057, 0.018)
+    eye.rotation.z = side * 0.15
+    eyes.push(eye)
     part(head, socket, armor, side * 0.214, -0.012, -0.014, 0.038, 0.093, 0.092)
+  }
+  function express(won) {
+    const neutral = won === undefined
+    for (const eye of eyes) eye.visible = neutral
+    // 常にマップを割り当て、初得点でシェーダーを作り直さない。
+    visor.material.emissive.setHex(neutral ? 0 : 0xffffff)
+    visor.material.emissiveMap = won ? happyFace : sadFace
+    return visor.material.emissiveMap.image
   }
   part(head, socket, armor, 0, -0.014, -0.161, 0.187, 0.075, 0.052)
   part(body, torso, carbon, 0, 0, 0)
@@ -464,5 +526,5 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       legs[i](liftFoot, foldLeg)
     }
   }
-  return { update, reset, focus, servePose }
+  return { update, reset, focus, servePose, express }
 }
