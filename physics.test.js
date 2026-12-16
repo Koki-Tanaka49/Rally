@@ -559,33 +559,46 @@ test('斜めのカットでも後ろの球を拾え、落下による受付上�
   }
 })
 
-test('横転しない弱・中はサーブレシーブと苦しい返球が浮く。協力では抽選しない', () => {
+test('余裕のあるサーブレシーブは各難易度の基本確率で浮く', () => {
+  const path = serve(1.6, shot)
+  assert.equal(path.result, 'イン')
+  assert.equal(smashWindow(path, path.catchAt), false)
+  for (const level of Object.values(cpuLevels)) {
+    const receive = cpuReceive(level, 0, path)
+    assert.equal(receive.reachable, true)
+    assert.equal(receive.stretched, false)
+    assert.equal(receive.rollDirection, 0)
+    assert.ok(cpuReturn(level, receive, path, false, level.lobRate - 0.0001).smashAt)
+    assert.equal(cpuReturn(level, receive, path, false, level.lobRate), undefined)
+  }
+})
+
+test('弱・中は苦しい返球が浮く。協力では抽選しない', () => {
   for (const [level, rate] of [[cpuLevels.easy, 0.45], [cpuLevels.normal, 0.35]]) {
     const receive = cpuReceive(level, 0, flight(center, 0, shot))
-    assert.ok(cpuLob(level, receive, false, false, rate - 0.0001))
-    assert.equal(cpuLob(level, receive, false, false, rate), undefined)
-    assert.equal(cpuLob(level, receive, true, false, 0.99).result, 'イン')
+    assert.ok(cpuLob(level, receive, false, rate - 0.0001))
+    assert.equal(cpuLob(level, receive, false, rate), undefined)
     const wide = { ...receive, stretched: true }
-    assert.equal(cpuLob(level, wide, true, true, 0), undefined)
-    assert.equal(cpuLob(level, wide, false, false, 0.99).result, 'イン')
+    assert.equal(cpuLob(level, wide, true, 0), undefined)
+    assert.equal(cpuLob(level, wide, false, 0.99).result, 'イン')
   }
 })
 
 test('強は30%、最強は25%の境界で浮き球を判定し、協力と届かない球を除く', () => {
   for (const [level, rate] of [[cpuLevels.hard, 0.30], [cpuLevels.expert, 0.25]]) {
-    for (const stretched of [false, true]) for (const serve of [false, true]) {
+    for (const stretched of [false, true]) {
       const receive = { contact: { ...center, z: -2.4 }, reachable: true, stretched }
-      assert.equal(cpuLob(level, receive, serve, false, rate - 0.0001).result, 'イン')
-      assert.equal(cpuLob(level, receive, serve, false, rate), undefined)
-      assert.equal(cpuLob(level, receive, serve, true, 0), undefined)
-      assert.equal(cpuLob(level, { ...receive, reachable: false }, serve, false, 0), undefined)
+      assert.equal(cpuLob(level, receive, false, rate - 0.0001).result, 'イン')
+      assert.equal(cpuLob(level, receive, false, rate), undefined)
+      assert.equal(cpuLob(level, receive, true, 0), undefined)
+      assert.equal(cpuLob(level, { ...receive, reachable: false }, false, 0), undefined)
     }
   }
 })
 
 test('CPUの浮き球は左右・浅深で台に入り、頂点で強打できる', () => {
   for (const x of [-2.2, 0, 2.2]) for (const z of [-0.8, -2.4, -3.5]) for (const y of [1.12, 2.2]) {
-    const path = cpuLob(cpuLevels.normal, { contact: { x, y, z }, reachable: true }, true, false)
+    const path = cpuLob(cpuLevels.normal, { contact: { x, y, z }, reachable: true }, false, 0)
     assert.equal(path.result, 'イン')
     assert.ok(smashPreview(path, 0))
     assert.equal(smashWindow(path, path.impact - 0.001), false)
@@ -622,7 +635,7 @@ test('CPUの浮き球は左右・浅深で台に入り、頂点で強打でき�
 
 test('浮き球は頂点付近をゆっくり通り、上下に揺り返さずCPUも同じ高さで返せる', () => {
   const level = cpuLevels.normal
-  const path = cpuLob(level, { contact: { x: 0, y: 1.35, z: -2.4 }, reachable: true }, true, false)
+  const path = cpuLob(level, { contact: { x: 0, y: 1.35, z: -2.4 }, reachable: true }, false, 0)
   const { impact, smashAt, second, at } = path
   const floor = at(impact).y
   const top = at(smashAt).y
@@ -640,7 +653,7 @@ test('浮き球は頂点付近をゆっくり通り、上下に揺り返さずCP
   }
   const receive = cpuReceive(level, 0, path)
   assert.ok(top - receive.contact.y < 0.02)
-  assert.equal(cpuLob(level, receive, true, false).result, 'イン')
+  assert.equal(cpuLob(level, receive, false, 0).result, 'イン')
 })
 
 test('頂点からのスマッシュは前進速度14.4で約0.34秒で手元に届く', () => {
@@ -653,7 +666,7 @@ test('弱・中では守備範囲の限界に近づくと、届く球でも浮�
   for (const [level, start] of [[cpuLevels.easy, 1.8], [cpuLevels.normal, 2.69]]) {
     const receive = cpuReceive(level, start, flight(center, 0, shot))
     assert.ok(receive.reachable)
-    assert.ok(cpuLob(level, receive, false, false, 0.99))
+    assert.ok(cpuLob(level, receive, false, 0.99))
   }
 })
 
@@ -782,7 +795,7 @@ test('CPUは届く大きな横移動で確率によらず高く返し、協力�
       const receive = cpuReceive(level, x - d * distance, path)
       assert.equal(receive.rollDirection, distance === 3.03 ? d : 0)
       for (const challenge of [true, false]) {
-        const lob = cpuLob(level, receive, false, challenge, 1)
+        const lob = cpuLob(level, receive, challenge, 1)
         if (distance === 3.03) {
           assert.ok(lob.smashAt)
           assert.equal(lob.result, 'イン')

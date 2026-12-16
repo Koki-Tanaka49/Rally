@@ -111,14 +111,14 @@ export function cpuReturn(level, receive, path, challenge, random) {
       power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
     }, 0, 'smash')
   }
-  return cpuLob(level, receive, path.first !== undefined, challenge, random)
+  return cpuLob(level, receive, challenge, random)
 }
 
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
-export function cpuLob(level, receive, returningServe, challenge, random) {
+export function cpuLob(level, receive, challenge, random) {
   if (!receive.reachable || (challenge && !receive.rollDirection)) return
   const practice = level === cpuLevels.easy || level === cpuLevels.normal
-  const lob = receive.rollDirection || (practice && (returningServe || receive.stretched)) || random < level.lobRate
+  const lob = receive.rollDirection || (practice && receive.stretched) || random < level.lobRate
   if (!lob) return
   const { x, y, z } = receive.contact
   return flight({ x, y, z: -z }, 0, {
