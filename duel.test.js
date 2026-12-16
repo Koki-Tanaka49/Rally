@@ -746,3 +746,45 @@ test('低いスマッシュは表裏とも正方向だけ早めの入力と遠�
     }
   }
 })
+
+test('遠隔の返球は通信時間を引いて判定し、確定した失点は戻さない', () => {
+  for (const [offset, lag, expected] of [
+    [60, 0, 'lob'], [60, 40, 'smash'], [180, 19, 'miss'], [180, 20, 'lob'], [200, 100, 'point'],
+  ]) {
+    const game = new Duel()
+    game.phase = 'flight'
+    game.since = 1000
+    game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, back, 0, 'smash')
+    const received = game.perfectAt + offset
+    game.swing(1, back, received, lag)
+    if (expected === 'point') {
+      assert.deepEqual(game.score, [1, 0])
+      assert.equal(game.phase, 'point')
+    } else if (expected === 'miss') {
+      assert.equal(game.source, 0)
+      assert.equal(game.pending, undefined)
+    } else {
+      assert.equal(game.source, 1)
+      assert.equal(game.since, received)
+      assert.equal(game.path.isSmash, expected === 'smash')
+      assert.equal(!!game.path.smashAt, expected === 'lob')
+    }
+  }
+})
+
+test('遠隔で予約したスイングは補正した入力時刻を保ち、両PCで同じ球になる', () => {
+  const host = new Duel(), guest = new Duel()
+  start(host)
+  start(guest)
+  const bounce = host.since + host.path.impact * 1000
+  const event = { msg: { slot: 1, ...back }, now: bounce - 120, lag: 40 }
+  for (const [game, { msg, now, lag }] of [[host, event], [guest, JSON.parse(JSON.stringify(event))]]) {
+    game.swing(msg.slot, msg, now, lag)
+    assert.equal(game.pending.start, bounce - 160)
+    assert.equal(game.pending.motionStart, now)
+    game.advance(bounce + 60)
+    assert.equal(game.source, 1)
+    assert.ok(game.path.smashAt)
+  }
+  assert.deepEqual(guest.path.at(0.2), host.path.at(0.2))
+})

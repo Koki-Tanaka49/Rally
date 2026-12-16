@@ -855,3 +855,15 @@ canvas {
 [data-remote] #pairing article { gap: min(1.6vh, 14px) }
 [data-remote] #pairing img, [data-remote] #pairing strong { width: min(70vw, 38vh, 300px) }
 [data-remote] #reload { right: auto; left: var(--edge) }
+#ping {
+  position: absolute;
+  bottom: var(--edge);
+  left: calc(var(--edge) + 54px);
+  z-index: 1;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: var(--panel);
+  color: white;
+  font: 600 13px/1.4 monospace;
+  pointer-events: none;
+}

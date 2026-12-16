@@ -68,7 +68,7 @@ export class Duel {
   }
 
   // スマッシュの合図は表・裏どちらの横振りでも強打できる位置だけに出す。
-  smashCue(now) {
+  smashCue(now, receiver = this.position(1 - this.source)) {
     if (this.phase !== 'flight' || this.challenge) return false
     const bounce = this.since + this.path.impact * 1000
     if (now < bounce) {
@@ -79,7 +79,7 @@ export class Duel {
         withinReach({ face: 'front', brush: 0 }, -z, null, scoopLimit, cutLimit, duelMargin)
     }
     if (!this.smashWindow(now)) return false
-    const { x, z } = this.position(1 - this.source)
+    const { x, z } = receiver
     const descending = (now - this.since) / 1000 >= this.path.smashAt && this.smashPreview(now)
     return Math.abs(x - this.stance(x, now)) <= lobSlack && (descending
       ? z <= scoopLimit
@@ -90,10 +90,10 @@ export class Duel {
     return !this.challenge && this.phase === 'flight' && smashWindow(this.path, (now - this.since) / 1000)
   }
 
-  queueSwing(slot, shot, now, contact) {
+  queueSwing(slot, shot, now, contact, start = now) {
     // 再入力は、腕の動きだけを継続する。
     const motionStart = this.pending?.motionStart ?? now
-    this.pending = { slot, shot, start: now, motionStart, contact }
+    this.pending = { slot, shot, start, motionStart, contact }
   }
 
   get perfectAt() {
@@ -101,7 +101,7 @@ export class Duel {
     return this.since + perfectTimeMs(impact, receiveAt, second)
   }
 
-  swing(slot, shot, now) {
+  swing(slot, shot, now, lag = 0) {
     this.advance(now)
     const serving = this.phase === 'toss'
     if (serving) {
@@ -121,14 +121,16 @@ export class Duel {
       const fastSmash = !this.challenge && this.path.isSmash && this.path.smashAt === undefined
       const extra = this.alignedSmashReturn(shot) ? 40 : 0
       const lead = fastSmash ? cueLeadMs + extra : returnLeadMs
-      if (now >= bounce - lead && (!fastSmash || now <= this.perfectAt + 120 + extra)) {
+      // 通信分は振ったタイミングにだけ反映し、球・足・確定済みの得点は戻さない。
+      const inputAt = now - lag
+      if (inputAt >= bounce - lead && (!fastSmash || inputAt <= this.perfectAt + 120 + extra)) {
         const contact = contactTime(shot, now, bounce, this.since + this.path.receiveAt * 1000)
         if (!this.bounced || contact > now) {
-          this.queueSwing(slot, shot, now, contact)
+          this.queueSwing(slot, shot, now, contact, inputAt)
           return
         }
         this.pending = undefined
-        return this.hit(slot, shot, now)
+        return this.hit(slot, shot, now, inputAt)
       }
     }
     this.events.miss?.(slot, shot, now)
@@ -150,7 +152,7 @@ export class Duel {
         (!isCut(shot, this.path) && this.canSmashInput && strongDrive(shot) && this.smashCue(now)))
   }
 
-  hit(slot, shot, now) {
+  hit(slot, shot, now, inputAt = this.pending?.start ?? now) {
     const pos = this.position(slot)
     let rollDirection = 0
     const cut = isCut(shot, this.path)
@@ -173,7 +175,6 @@ export class Duel {
       const lifting = shot.brush >= scoopThreshold || shot.lift > 0.45
       const soft = shot.power < 0.25
       // 低い球をすくう、浮いた球に当てるだけ、強打に押される場合は高く返る。
-      const inputAt = this.pending?.start ?? now
       const mistimed = !cut && this.path.smashAt === undefined && (
         inputAt < this.since + impact * 1000 - 150 ||
         inputAt > this.perfectAt + 100

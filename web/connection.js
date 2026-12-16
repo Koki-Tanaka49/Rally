@@ -261,18 +261,28 @@ export function connectPhone(fragment, connected, closed, receive) {
 
 // スマホ用の鍵・接続とは独立した、1試合用のPC間通信。
 export function remoteMatch(fragment, available, joined, receive, lost) {
+  const maxLag = 100
   const guest = !!fragment
   const params = new URLSearchParams(fragment)
   const host = params.get('match')
   let key = guest ? params.get('key') : secret()
   const peer = new Peer(crypto.randomUUID(), options)
   let active, deadline, ended = false
+  let probe, sentAt, rtt
+  const ping = document.querySelector('#ping')
+  function measure() {
+    if (!active?.open || sentAt !== undefined) return
+    sentAt = performance.now()
+    active.send('ping')
+  }
   const timer = setTimeout(fail, timeout)
 
   function close() {
     ended = true
     clearTimeout(timer)
     clearTimeout(deadline)
+    clearInterval(probe)
+    ping.hidden = true
     peer.destroy()
   }
   function fail() {
@@ -324,6 +334,8 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
       key = undefined
       if (!guest) link.send(reply)
       joined()
+      measure()
+      probe = setInterval(measure, 2000)
     }
 
     const ready = [false, false]
@@ -340,13 +352,25 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
         checking = undefined
         return
       }
+      if (data === 'ping') return link.send('pong')
+      if (data === 'pong') {
+        if (sentAt === undefined) return
+        const sample = performance.now() - sentAt
+        sentAt = undefined
+        rtt = rtt === undefined ? sample : 0.75 * rtt + 0.25 * sample
+        ping.textContent = 'Ping ' + Math.round(rtt) + ' ms'
+        ping.hidden = false
+        return
+      }
       // ゲストからは操作だけを受け取り、席と時刻はホストが決める。
-      let slot = 1, now, input = data
+      let slot = 1, now, lag, input = data
       if (guest) {
         let event
         try { event = JSON.parse(data) } catch { return fail() }
         if (!Number.isFinite(event?.now) || event.now < 0) return fail()
         now = event.now
+        lag = event.lag
+        if (lag !== undefined && (!Number.isFinite(lag) || lag < 0 || lag > maxLag)) return fail()
         if (!event.msg) return receive(undefined, now)
         slot = event.msg.slot
         if (slot !== 0 && slot !== 1) return fail()
@@ -356,7 +380,7 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
       if (!msg) return fail()
       if (msg.ready !== undefined) ready[slot] = msg.ready
       else if (!ready[slot]) return
-      receive({ slot, ...msg }, now)
+      receive({ slot, ...msg }, now, lag)
     })
   }
   return {
@@ -367,10 +391,11 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
       url.hash = new URLSearchParams({ match: peer.id, key })
       return url.href
     },
-    send(msg, now) {
+    get delay() { return Math.min(maxLag, (rtt ?? 0) / 2) },
+    send(msg, now, lag) {
       if (!active?.open) return
       if (active.dataChannel.bufferedAmount > 65536) return fail()
-      active.send(JSON.stringify(guest ? msg : { now, msg }))
+      active.send(JSON.stringify(guest ? msg : { now, msg, lag }))
     },
   }
 }
