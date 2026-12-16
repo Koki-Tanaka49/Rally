@@ -69,6 +69,7 @@ const mac = http.createServer(
     'spectator.js',
     'arena.js',
     'game.js',
+    'safety.js',
     'sound.js',
     'input.js',
     'duel.js',

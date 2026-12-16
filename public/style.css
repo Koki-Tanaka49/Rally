@@ -744,3 +744,53 @@ canvas {
   font: inherit;
   font-weight: 800;
 }
+
+#safety {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  padding: 12px;
+  background: radial-gradient(ellipse at center, #102d48, #040b15 80%);
+  color: #f6fbff;
+  text-align: center;
+}
+#safety[open] {
+  display: grid;
+  align-content: center;
+  gap: clamp(12px, 5vh, 54px);
+}
+#safety h2, #safety figure, #safety p { margin: 0 }
+#safety h2 { font-size: clamp(20px, 4vmin, 42px); letter-spacing: .08em }
+#safety div {
+  display: flex;
+  justify-content: center;
+  gap: 5vw;
+}
+#safety figure {
+  width: min(40vw, 400px);
+  font-size: clamp(15px, 2.9vmin, 30px);
+  font-weight: bold;
+  line-height: 1.45;
+}
+#safety svg { width: 100%; height: min(25vh, 220px); margin-bottom: 1vh }
+#safety p { color: #c6d9eb; font-size: clamp(12px, 2vmin, 20px); line-height: 1.65 }
+#safety::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--accent-warm);
+  transform-origin: left;
+  animation: safety-time 7s linear;
+}
+@keyframes safety-time { from { transform: scaleX(0) } }
+@media (prefers-reduced-motion: reduce) {
+  #safety::after { visibility: hidden }
+}
+@media (max-aspect-ratio: 4/5) {
+  #safety div { flex-direction: column; align-items: center; gap: 3vh }
+  #safety figure { width: 100%; font-size: 2.6vh }
+  #safety svg { height: 18vh }
+}
