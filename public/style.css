@@ -210,6 +210,23 @@ canvas {
   text-shadow: none;
 }
 #difficulty label:has(:focus-visible) { outline: 2px solid white }
+#connections {
+  position: absolute;
+  right: calc(var(--edge) + 54px);
+  bottom: var(--edge);
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+#connections button {
+  position: static;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 24px;
+  background: var(--panel);
+  box-shadow: var(--line);
+}
+#connections button:hover { color: var(--accent-warm) }
 #music {
   bottom: var(--edge);
   right: var(--edge);
@@ -291,7 +308,7 @@ canvas {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#try-sound {
+#try-sound, #disconnect {
   color: white;
   background: #80051a55;
   border: 1px solid #ffffff90;

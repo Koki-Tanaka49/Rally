@@ -108,7 +108,7 @@ function broadcast(seat, value) {
 }
 function clearSeat(seat) {
   seat.stance = seat.pose = undefined
-  broadcast(seat, { ready: false })
+  broadcast(seat, { ready: false, connected: !!seat.controller })
 }
 for (const [server, origin] of [
   [mac, screen],
@@ -130,13 +130,18 @@ for (const [server, origin] of [
       if (server === mac) {
         screens.add(client)
         client.on('message', (data, binary) => {
-          const hit = !binary && hitFeedback(data.toString())
+          const message = !binary && data.toString()
+          if (message === 'disconnect:0' || message === 'disconnect:1') {
+            const slot = message === 'disconnect:0' ? 0 : 1
+            return seats[slot].controller?.close(4003)
+          }
+          const hit = message && hitFeedback(message)
           if (!hit) return client.close(1008)
           const target = seats[hit.slot]
           if (target.stance) target.controller.send(JSON.stringify(hit))
         })
-        for (const { slot, stance, pose } of seats)
-          client.send(JSON.stringify({ slot, ready: !!stance, stance, pose }))
+        for (const { slot, stance, pose, controller } of seats)
+          client.send(JSON.stringify({ slot, connected: !!controller, ready: !!stance, stance, pose }))
         client.on('close', () => screens.delete(client))
         return
       }

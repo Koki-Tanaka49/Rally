@@ -2,8 +2,19 @@ import { hitFeedback } from './input.js'
 
 export function connectScreen(receive, offline) {
   const socket = new WebSocket('ws://' + location.host + '/ws')
-  socket.onmessage = e => receive(JSON.parse(e.data))
-  socket.onclose = offline
+  const buttons = document.querySelectorAll('#connections button')
+  buttons.forEach((button, slot) => {
+    button.onclick = () => socket.send('disconnect:' + slot)
+  })
+  socket.onmessage = e => {
+    const msg = JSON.parse(e.data)
+    if ('connected' in msg) buttons[msg.slot].hidden = !msg.connected
+    receive(msg)
+  }
+  socket.onclose = () => {
+    buttons.forEach(button => button.hidden = true)
+    offline()
+  }
   document.querySelector('#qr').src = '/qr.svg'
   document.querySelectorAll('#pairing img').forEach((img, slot) => {
     img.src = slot ? '/qr2.svg' : '/qr.svg'
@@ -22,9 +33,13 @@ export function connectPhone(key, connected, closed, receive) {
     if (hit) receive(hit)
     else socket.close(4002)
   }
-  socket.onclose = e => closed(e.code === 4001 ? '別端末が使用中・再接続' : '再接続')
+  socket.onclose = e => {
+    if (e.code === 4003) return closed('QRを読み直す', true)
+    closed(e.code === 4001 ? '別端末が使用中・再接続' : '再接続')
+  }
   return {
     get open() { return socket.readyState === WebSocket.OPEN },
+    disconnect: () => socket.close(4003),
     send: data => socket.send(data),
   }
 }

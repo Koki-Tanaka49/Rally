@@ -482,9 +482,9 @@ test('ラリーチャレンジは台幅の8.5/9から横転する', () => {
   assert.equal(game.rollDirection(-1.48), -1)
 })
 
-test('対人戦は台幅の8/9以上で左右に横転し、腕の先から1.5を超えると一度だけ空振りして失点する', () => {
+test('対人戦は台幅の8/9以上で左右に横転し、腕の先から1.42を超えると一度だけ空振りして失点する', () => {
   for (const sign of [-1, 1]) for (const [startX, expected] of [
-    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.26, 'roll'], [3.28, 'miss'],
+    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.18, 'roll'], [3.20, 'miss'], [3.26, 'miss'], [3.28, 'miss'],
   ]) {
     const hits = [], misses = []
     const game = new Duel({
@@ -682,10 +682,10 @@ test('振り直して打点が変わっても腕の動きは最初の入力か�
   assert.equal(game.pending.start, bounce - 10)
 })
 
-test('低いスマッシュは着台200ms前から輪が重なる120ms後まで。早い返球は浮く', () => {
+test('低いスマッシュへの正方向の振りは着台240ms前から輪が重なる160ms後まで。早い返球は浮く', () => {
   for (const [offset, expected] of [
-    [-201, 'miss'], [-200, 'lob'], [-151, 'lob'], [-150, 'drive'],
-    [0, 'smash'], [120, 'lob'], [121, 'miss'],
+    [-241, 'miss'], [-240, 'lob'], [-201, 'lob'], [-200, 'lob'], [-151, 'lob'], [-150, 'drive'],
+    [0, 'smash'], [120, 'lob'], [121, 'lob'], [160, 'lob'], [161, 'miss'],
   ]) {
     const misses = []
     const game = new Duel({ miss: slot => misses.push(slot) })
@@ -724,5 +724,25 @@ test('普通の球は最後に振った時刻で浮き球を判定し、協力�
     if (offset < 0) game.advance(target)
     assert.equal(game.source, 1)
     assert.equal(!!game.path.smashAt, floats, String(offset))
+  }
+})
+
+test('低いスマッシュは表裏とも正方向だけ早めの入力と遠い打点を救済する', () => {
+  for (const face of [front, back]) for (const reverse of [false, true]) {
+    const shot = reverse ? { ...face, direction: -face.direction } : face
+    for (const [offset, distance, returns] of [
+      [-220, 0, !reverse], [0, 2.49, true], [0, 2.51, !reverse],
+      [0, 2.74, !reverse], [0, 2.76, false],
+    ]) {
+      const game = new Duel()
+      game.phase = 'flight'
+      game.since = 0
+      const path = game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, back, 0, 'smash')
+      const now = game.perfectAt
+      game.receiverX = -path.at(now / 1000).x + 3.4 * (now / 1000 - 0.04) + distance
+      game.swing(1, shot, offset ? path.impact * 1000 + offset : now)
+      if (offset) game.advance(now)
+      assert.equal(game.source, returns ? 1 : 0)
+    }
   }
 })

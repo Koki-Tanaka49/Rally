@@ -45,6 +45,28 @@ export function connectScreen(receive, offline) {
   const seats = Array.from(document.querySelectorAll('#pairing img'), (image, slot) => ({
     slot, images: slot ? [image] : [image, document.querySelector('#qr')],
   }))
+  const buttons = document.querySelectorAll('#connections button')
+  function release(seat) {
+    buttons[seat.slot].hidden = true
+    seat.link = undefined
+    seat.ready = false
+    seat.resumeUntil = Date.now() + lifetime
+    invite(seat)
+    receive({ slot: seat.slot, ready: false })
+  }
+  function disconnect(seat) {
+    const link = seat.link
+    if (!link) return
+    seat.resume = undefined
+    release(seat)
+    link.send('disconnect')
+    // スマホが通知を受けて閉じる。応答しない端末も席を占有させない。
+    const timer = setTimeout(() => link.close(), timeout)
+    link.on('close', () => clearTimeout(timer))
+  }
+  seats.forEach(seat => {
+    buttons[seat.slot].onclick = () => disconnect(seat)
+  })
   async function invite(seat) {
     clearTimeout(seat.timer)
     if (peer.disconnected || seat.link) return
@@ -96,11 +118,7 @@ export function connectScreen(receive, offline) {
     link.on('close', () => {
       clearTimeout(timer)
       if (seat?.link !== link) return
-      seat.link = undefined
-      seat.resumeUntil = Date.now() + lifetime
-      invite(seat)
-      seat.ready = false
-      receive({ slot: seat.slot, ready: false })
+      release(seat)
     })
     async function authenticate(data) {
       for (const candidate of seats) {
@@ -121,6 +139,7 @@ export function connectScreen(receive, offline) {
           seat.key = undefined
           seat.resume = resume
           seat.link = link
+          buttons[seat.slot].hidden = false
           seat.ready = false
           for (const img of seat.images) img.removeAttribute('src')
           receive({ slot: seat.slot, ready: false })
@@ -137,7 +156,8 @@ export function connectScreen(receive, offline) {
         authenticate(data).catch(() => link.close())
         return
       }
-      if (seat.link !== link) return link.close()
+      if (seat.link !== link) return
+      if (data === 'disconnect') return disconnect(seat)
       const msg = controllerInput(data, seat.ready)
       if (!msg) return link.close()
       if (msg.ready !== undefined) seat.ready = msg.ready
@@ -160,14 +180,15 @@ export function connectPhone(fragment, connected, closed, receive) {
   const phoneId = crypto.randomUUID()
   const peer = new Peer(phoneId, options)
   let link, open = false, ended = false
-  const timer = setTimeout(() => finish('通信を確認・再接続'), timeout)
+  let timer = setTimeout(() => finish('通信を確認・再接続'), timeout)
   function finish(message) {
     if (ended) return
+    const released = open && !resumeKey
     ended = true
     open = false
     clearTimeout(timer)
     peer.destroy()
-    closed(message)
+    closed(released ? 'QRを読み直す' : message, released)
   }
   peer.on('error', () => {
     if (!open) finish('QRと通信を確認・再接続')
@@ -198,6 +219,10 @@ export function connectPhone(fragment, connected, closed, receive) {
     link.on('data', async message => {
       if (ended) return
       if (open) {
+        if (message === 'disconnect') {
+          resumeKey = undefined
+          return finish()
+        }
         const hit = hitFeedback(message)
         if (!hit) return finish('QRを読み直す')
         return receive(hit)
@@ -215,6 +240,11 @@ export function connectPhone(fragment, connected, closed, receive) {
   })
   return {
     get open() { return open },
+    disconnect() {
+      resumeKey = undefined
+      timer = setTimeout(() => finish(), timeout)
+      link.send('disconnect')
+    },
     send: data => link.send(data),
   }
 }
