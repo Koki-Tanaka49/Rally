@@ -1,6 +1,6 @@
 const safety = document.querySelector('#safety')
 const fadeDuration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1000
-const safetyDuration = 7000 + 2 * fadeDuration
+const safetyDuration = 5000 + 2 * fadeDuration
 
 safety.style.setProperty('--safety-duration', safetyDuration + 'ms')
 safety.style.setProperty('--safety-fade', fadeDuration + 'ms')
