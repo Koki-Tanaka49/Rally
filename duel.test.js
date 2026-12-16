@@ -442,18 +442,18 @@ test('浮き球は再着台の1ms前までスマッシュでき、台上で2度�
   }
 })
 
-test('以前は通常球だった横移動の遅れでも浮く。受付より早い入力は描画が遅れても通常返球', () => {
+test('以前は通常球だった横移動の遅れでも浮く。先行入力は描画が遅れても通常返球', () => {
   assert.ok(corner(1.1).path.smashAt)
   assert.equal(corner(0.9).path.smashAt, undefined)
   const game = corner(1.5)
   const bounce = game.since + 1000 * game.path.impact
-  game.swing(0, front, bounce - 201)
+  game.swing(0, front, bounce - 81)
   game.advance(bounce + 110)
   assert.equal(game.source, 0)
   assert.equal(game.path.isSmash, false)
 })
 
-test('受付開始直後のスマッシュは台に入り、深い球への受付より早い入力は浮く', () => {
+test('受付開始直後のスマッシュは台に入り、深い球への先行入力は浮く', () => {
   const early = corner(1.5)
   early.swing(0, front, early.since + early.path.impact * 1000 + 1)
   assert.equal(early.source, 1)
@@ -468,7 +468,7 @@ test('受付開始直後のスマッシュは台に入り、深い球への受�
   game.phase = 'flight'
   game.since = 0
   game.path = flight({ x: 0, y: 1.5, z: 4 }, 0, back, 0, 'lob')
-  game.swing(1, front, game.path.impact * 1000 - 201)
+  game.swing(1, front, game.path.impact * 1000 - 81)
   assert.ok(game.pending)
   game.advance(game.path.second * 1000 - 1)
   assert.equal(game.source, 1)
@@ -558,20 +558,20 @@ test('浮き球をすくう・面を開く・スマッシュに当てるだけ�
   }
 })
 
-test('スマッシュの受付の輪と先行入力は着台200ms前から。打球は着台後で逆振りは除く', () => {
-  for (const lead of [201, 200, 150, 81, 80, 50, 1]) for (const reverse of [false, true]) {
+test('スマッシュの受付の輪と先行入力は着台80ms前から。打球は着台後で逆振りは除く', () => {
+  for (const lead of [81, 80, 50, 1]) for (const reverse of [false, true]) {
     const game = corner(1.5)
     const bounce = game.since + 1000 * game.path.impact
     const now = bounce - lead
     game.advance(now)
-    assert.equal(game.smashCue(now), lead <= 200)
+    assert.equal(game.smashCue(now), lead <= 80)
     game.swing(0, reverse ? { ...front, direction: 1 } : front, now)
     game.advance(bounce - 0.1)
     assert.equal(game.source, 1)
     assert.ok(game.pending.contact >= bounce)
     game.advance(game.pending.contact + 1)
     assert.equal(game.source, 0)
-    assert.equal(game.path.isSmash, lead <= 200 && !reverse)
+    assert.equal(game.path.isSmash, lead <= 80 && !reverse)
   }
 })
 

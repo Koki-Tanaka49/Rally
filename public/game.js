@@ -402,23 +402,27 @@ impact.renderOrder = -1
 court.add(impact)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
-function returnCue(elapsed, bounce, hand, incoming, challenge) {
-  const lead = challenge ? 130 : cueLeadMs
-  if (elapsed < bounce * 1000 - lead) return false
-  if (challenge || incoming?.smashAt !== undefined) return elapsed <= hand * 1000
-  const target = perfectTimeMs(bounce, hand, incoming?.second)
+const cueShrinkMs = 180
+function returnCue(now, start, bounce, hand, incoming, challenge) {
+  const elapsed = now - start
+  if (challenge || incoming?.smashAt !== undefined) {
+    const lead = challenge ? 130 : cueLeadMs
+    return elapsed >= bounce * 1000 - lead && elapsed <= hand * 1000
+  }
+  const target = start + perfectTimeMs(bounce, hand, incoming?.second)
+  if (now < target - cueShrinkMs) return false
   // ぴったりの瞬間に輪の内側が球の外周に重なる。
-  const distanceMs = Math.abs(elapsed - target)
-  cue.scale.setScalar((1 + Math.min(1.2, distanceMs / 150)) / cueInner)
+  const distanceMs = Math.abs(now - target)
+  cue.scale.setScalar((1 + 1.2 * Math.min(1, distanceMs / cueShrinkMs)) / cueInner)
   if (distanceMs <= perfectWindowMs) {
     cue.geometry = perfectRing
     cue.material.opacity = 1
-    const progress = (elapsed - target + perfectWindowMs) / (2 * perfectWindowMs)
+    const progress = (now - target + perfectWindowMs) / (2 * perfectWindowMs)
     pulse.visible = true
     pulse.scale.setScalar((1.3 + 0.8 * progress) / cue.scale.x)
     pulse.material.opacity = 0.85 * (1 - progress)
   }
-  return elapsed <= Math.max(hand * 1000, target + perfectWindowMs)
+  return now <= Math.max(start + hand * 1000, target + perfectWindowMs)
 }
 // 過去の球の位置をつなぐ。両側から同じカーブが見えるよう、断面を細い円にする。
 function ballTrail() {
@@ -1456,7 +1460,7 @@ function frame(now) {
   const tumble = rollProgress(receive?.rollDirection, relativeMs + diveMs)
   cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now - since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloChallenge)))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine)
 }
 const rollMs = 720
@@ -1693,7 +1697,7 @@ function drawDuel(now, dt) {
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
-        !preview && returnCue(now - duel.since, path.impact, path.receiveAt, path, duel.challenge)))
+        !preview && returnCue(now, duel.since, path.impact, path.receiveAt, path, duel.challenge)))
     frameCourt(slot ? -1 : 1, age, source === slot)
   }
 }
