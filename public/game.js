@@ -7,7 +7,7 @@ import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
   edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
-  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, returnLeadMs, withinReach,
+  cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
@@ -394,7 +394,7 @@ court.add(impact)
 
 // 白い輪は振り始めの目安。手元を過ぎても届く間は打てる。
 function returnCue(elapsed, bounce, hand, incoming, challenge) {
-  const lead = challenge ? 130 : 200
+  const lead = challenge ? 130 : cueLeadMs
   if (elapsed < bounce * 1000 - lead) return false
   if (challenge || incoming?.smashAt !== undefined) return elapsed <= hand * 1000
   const target = perfectTimeMs(bounce, hand, incoming?.second)

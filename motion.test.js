@@ -38,8 +38,8 @@ test('赤い画面を上にした軽い上振りで、傾きや重力の符号�
   }
 })
 
-test('横に65度傾けてもトスでき、66度では反応しない', () => {
-  for (const gamma of [-66, -65, 65, 66]) {
+test('横に75度傾けてもトスでき、76度では反応しない', () => {
+  for (const gamma of [-76, -75, -66, -65, 65, 66, 75, 76]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -48,7 +48,19 @@ test('横に65度傾けてもトスでき、66度では反応しない', () => {
     const angle = gamma * Math.PI / 180
     const up = { x: -4 * Math.sin(angle), y: 0, z: 4 * Math.cos(angle) }
     for (const t of [100, 116]) d.sample(up, t)
-    assert.equal(tosses, Math.abs(gamma) === 65 ? 1 : 0)
+    assert.equal(tosses, Math.abs(gamma) <= 75 ? 1 : 0)
+  }
+})
+
+test('斜め上への振りはトスになり、横や前への押し出しは除く', () => {
+  for (const [x, y, z, expected] of [[5, 0, 4, 1], [10, 0, 7, 0], [10, 0, 7.1, 1], [0, 8, 3, 0]]) {
+    let tosses = 0
+    const d = detector(() => tosses++)
+    d.orient(upright(0))
+    for (let i = 0; i < 30; i++) d.sample(idle, i)
+    d.orient({ alpha: 0, beta: 0, gamma: 0 })
+    for (const t of [100, 116, 132]) d.sample({ x, y, z }, t)
+    assert.equal(tosses, expected)
   }
 })
 

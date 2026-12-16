@@ -1,4 +1,4 @@
-import { perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.40
 const lobSlack = 0.32
@@ -96,6 +96,11 @@ export class Duel {
     this.pending = { slot, shot, start: now, motionStart, contact }
   }
 
+  get perfectAt() {
+    const { impact, receiveAt, second } = this.path
+    return this.since + perfectTimeMs(impact, receiveAt, second)
+  }
+
   swing(slot, shot, now) {
     this.advance(now)
     const serving = this.phase === 'toss'
@@ -112,7 +117,10 @@ export class Duel {
       }
     } else if (this.path.result === 'イン') {
       const bounce = this.since + this.path.impact * 1000
-      if (bounce - now <= returnLeadMs) {
+      // 高く跳ねて打ち返せる球は、スマッシュのチャンスを最後まで残す。
+      const fastSmash = !this.challenge && this.path.isSmash && this.path.smashAt === undefined
+      const lead = fastSmash ? cueLeadMs : returnLeadMs
+      if (now >= bounce - lead && (!fastSmash || now <= this.perfectAt + 120)) {
         const contact = contactTime(shot, now, bounce, this.since + this.path.receiveAt * 1000)
         if (!this.bounced || contact > now) {
           this.queueSwing(slot, shot, now, contact)
@@ -160,15 +168,20 @@ export class Duel {
       const lifting = shot.brush >= scoopThreshold || shot.lift > 0.45
       const soft = shot.power < 0.25
       // 低い球をすくう、浮いた球に当てるだけ、強打に押される場合は高く返る。
+      const inputAt = this.pending?.start ?? now
+      const mistimed = !cut && this.path.smashAt === undefined && (
+        inputAt < this.since + impact * 1000 - 150 ||
+        inputAt > this.perfectAt + 100
+      )
       const pressured = this.path.smashAt !== undefined || this.path.isSmash
       const floats = !this.challenge && !(cut && this.path.smashAt !== undefined) && (
-        (pressured && (soft || lifting)) ||
+        mistimed || (pressured && (soft || lifting)) ||
         (lifting && pos.y < 1.35)
       )
       if (beyond > 0 || (!cut && (!smash || rescue || floats)))
         rollDirection = this.rollDirection(pos.x)
       const perfect = !this.challenge && this.path.smashAt === undefined &&
-        perfectReturn(shot, this.pending?.start ?? now, this.since, impact, receiveAt, this.path.second)
+        perfectReturn(shot, inputAt, this.since, impact, receiveAt, this.path.second)
       const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
       // 打点まで足が届かない分だけ減速する。カットは腕を伸ばして勢いを保てる。
       const strain = rollDirection ? 1 : stroke === 'lob' ? Math.min(1, gap / armReach(shot))
