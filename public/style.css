@@ -756,7 +756,13 @@ canvas {
   color: #f6fbff;
   text-align: center;
 }
+#safety::backdrop { background: transparent }
+@media (prefers-reduced-motion: no-preference) {
+  #safety > * { animation: safety-in .6s ease-in-out }
+  @keyframes safety-in { from { opacity: 0 } }
+}
 #safety[open] {
+  cursor: pointer;
   display: grid;
   align-content: center;
   gap: clamp(12px, 5vh, 54px);
@@ -783,7 +789,7 @@ canvas {
   height: 4px;
   background: var(--accent-warm);
   transform-origin: left;
-  animation: safety-time 7s linear;
+  animation: safety-time var(--safety-duration) linear;
 }
 @keyframes safety-time { from { transform: scaleX(0) } }
 @media (prefers-reduced-motion: reduce) {
