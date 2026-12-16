@@ -8,6 +8,7 @@ const netY = 1.397 + radius
 const smashHeight = netY + 0.65
 export const paddleRadius = 0.328
 export const returnLeadMs = 350
+export const cueLeadMs = 200
 export const smashLeadMs = 80
 
 // 台の左端を1、右端を10とし、台外の打点は最寄りの端として扱う。
