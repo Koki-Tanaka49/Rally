@@ -773,25 +773,29 @@ function throwConfetti() {
   const stamps = ['🏓', '🏆', '🥇', '🔥', '👏']
   const colors = ['#ff5278', '#3fbdff', '#ffbd25', '#945cff', '#12d5ae']
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 52; i++) {
+    for (let i = 0; i < 160; i++) {
       const piece = document.createElement('i')
-      if (i % 4 === 0) piece.textContent = stamps[(i / 4) % stamps.length]
-      else piece.style.backgroundColor = colors[i % colors.length]
+      const stamp = i % 5 === 0
+      if (stamp) piece.textContent = stamps[(i / 5) % stamps.length]
+      else piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)]
       confetti.append(piece)
-      const travel = 56 + Math.random() * 18
-      const drift = Math.random() * 0.94
-      const height = 62 + Math.random() * 42
-      const spin = (Math.random() - 0.5) * (piece.textContent ? 180 : 1080)
+      // 絵文字は反対側の中央寄りに、細かい紙は端まで散らす。
+      const travel = stamp ? 55 + Math.random() * 21 : 54 + Math.random() * 40
+      const drift = Math.random()
+      const height = 48 + Math.random() * 57
+      const spin = (Math.random() - 0.5) * (stamp ? 180 : 1080)
       const size = 0.68 + Math.random() * 0.64
       // 左右の下隅から上がり、頂点で減速して中央を越えた位置に落ちる。
-      const frames = Array.from({ length: 25 }, (_, step) => {
-        const t = step / 24
-        const x = 50 + side * (48 - travel * t * (1 + drift * (1 - t)))
+      const frames = Array.from({ length: 17 }, (_, step) => {
+        const t = step / 16
+        // 真上に近い軌道と、最初から中央へ飛ぶ軌道の間に散らす。
+        const progress = T.MathUtils.lerp(t ** 3, 1 - (1 - t) ** 3, drift)
+        const x = 50 + side * (48 - travel * progress)
         const y = 8 - 4 * height * t * (1 - t)
         return { transform: `translate(${x}vw, ${y}dvh) rotate(${spin * (t - 0.25)}deg) scale(${size})` }
       })
       const flight = piece.animate(frames, {
-        delay: Math.random() * 270, duration: 1650 + Math.random() * 650, fill: 'backwards',
+        delay: Math.random() * 520, duration: 1550 + Math.random() * 950, fill: 'backwards',
       })
       flight.onfinish = () => piece.remove()
     }
