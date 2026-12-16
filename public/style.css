@@ -562,9 +562,14 @@ canvas {
 }
 
 #server-tag {
+  --center: 50vw;
+  /* 各視点の中央を基準に、画角が広がる細い画面では横幅に合わせる。 */
+  --scale: min(1vh, 1.06vw);
+}
+#server-tag span {
   position: absolute;
-  top: 67%;
-  left: 73%;
+  top: calc(50% + 17 * var(--scale));
+  left: calc(var(--center) + 24 * var(--scale));
   transform: translate(-50%, -50%);
   pointer-events: none;
   white-space: nowrap;
@@ -578,18 +583,27 @@ canvas {
   font-weight: 700;
   line-height: 1.2;
 }
-#server-tag.opponent {
-  top: 37%;
-  left: 66%;
+#server-tag.opponent span {
   border-color: var(--coral);
   background: #a4233c;
 }
-.court[data-mode="duel"] #server-tag {
-  top: 73%;
-  left: min(39%, 50% - 3.5em);
-  font-size: clamp(11px, 1.8vmin, 18px);
+#server-tag .far {
+  top: calc(50% - 10 * var(--scale));
+  left: calc(var(--center) + 13 * var(--scale));
+  font-size: clamp(10px, 1.6vmin, 16px);
+  padding: .22em .55em;
 }
-.court[data-mode="duel"] #server-tag.opponent { left: min(89%, 100% - 3.5em) }
+[data-mode="solo"] #server-tag.opponent .near,
+[data-mode="solo"] #server-tag:not(.opponent) .far { display: none }
+[data-mode="duel"] #server-tag {
+  --scale: min(1vh, .53vw);
+  --center: 25vw;
+}
+[data-mode="duel"] #server-tag .near {
+  left: calc(var(--center) + min(24 * var(--scale), 25vw - 3em));
+}
+[data-mode="duel"] #server-tag.opponent .near,
+[data-mode="duel"] #server-tag:not(.opponent) .far { --center: 75vw }
 #point-flash {
   position: fixed;
   top: 32%;
