@@ -164,7 +164,10 @@ export class Duel {
       const dx = pos.x - this.stance(pos.x, now)
       const gap = Math.abs(dx)
       const beyond = gap - armReach(shot)
-      if (beyond > (this.alignedSmashReturn(shot) ? 1.67 : 1.42)) {
+      const roll = this.rollDirection(pos.x)
+      const rollBonus = !this.challenge && roll ? 0.16 : 0
+      const limit = this.alignedSmashReturn(shot) ? 1.67 : 1.42
+      if (beyond > limit + rollBonus) {
         this.pending = undefined
         this.events.miss?.(slot, shot, now)
         return this.point(this.source, now)
@@ -185,7 +188,7 @@ export class Duel {
         (lifting && pos.y < 1.35)
       )
       if (beyond > 0 || (!cut && (!smash || rescue || floats)))
-        rollDirection = this.rollDirection(pos.x)
+        rollDirection = roll
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, inputAt, this.since, impact, receiveAt, this.path.second)
       const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
