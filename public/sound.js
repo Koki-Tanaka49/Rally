@@ -1,5 +1,7 @@
 export const sound = new AudioContext()
 const clipLength = 0.2
+const smashOffset = 6 * clipLength
+const smashLength = 0.42
 let contacts
 export async function loadSound(url) {
   const response = await fetch(url)
@@ -9,7 +11,7 @@ export async function loadSound(url) {
 async function loadContacts() {
   const buffer = await loadSound('/contacts.wav')
   // 音声出力の周波数に変換する際の丸めで、末尾の無音が1サンプルずれることがある。
-  if (Math.abs(buffer.length - Math.round(6 * clipLength * buffer.sampleRate)) > 1)
+  if (Math.abs(buffer.length - Math.round((smashOffset + smashLength) * buffer.sampleRate)) > 1)
     throw new Error('打音のデータ長が正しくありません')
   contacts = buffer
 }
@@ -24,7 +26,7 @@ prepareContacts()
 
 function contactSound(first) {
   let next = 0
-  return (rate = 1, volume = 1, delay = 0) => {
+  return (rate = 1, volume = 1) => {
     // 接触した瞬間だけ発音し、再生許可や読み込みを待った音は後から流さない。
     if (!contacts || sound.state !== 'running') return
     const source = sound.createBufferSource()
@@ -33,7 +35,7 @@ function contactSound(first) {
     const gain = sound.createGain()
     gain.gain.value = volume
     source.connect(gain).connect(sound.destination)
-    source.start(sound.currentTime + delay, (first + next) * clipLength, clipLength)
+    source.start(sound.currentTime, (first + next) * clipLength, clipLength)
     next = (next + 1) % 3
     return source
   }
@@ -49,19 +51,8 @@ export function previewHit(frequency, smash) {
 export function hitBall(power, smash, frequency, play = rubberHit) {
   if (!contacts || sound.state !== 'running') return
   const now = sound.currentTime
-  function accent(from, to, volume, duration) {
-    const tone = sound.createOscillator()
-    const gain = sound.createGain()
-    tone.frequency.setValueAtTime(from, now)
-    tone.frequency.setTargetAtTime(to, now, 0.018)
-    gain.gain.setValueAtTime(volume, now)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
-    tone.connect(gain).connect(sound.destination)
-    tone.start(now)
-    tone.stop(now + duration)
-  }
   if (frequency !== undefined) {
-    // 打音のピークを避けて低音を立ち上げる。スマッシュは二つ目の打音も待つ。
+    // 打音のピークを避けて低音を立ち上げる。
     const tone = sound.createOscillator()
     const gain = sound.createGain()
     // 振動APIがない場合は低音を一定にし、打音本体で強弱を表す。
@@ -81,13 +72,11 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     tone.stop(release + 0.05)
   }
   if (!smash) return play(0.97 + power * 0.09, 0.64 + power * 0.36)
-  // 短い打音に、上へ抜ける高音とその倍音を重ねる。
-  play(1.85, 0.96)
-  const tail = play(1.06, 0.56, 0.006)
-  if (frequency === undefined) accent(820, 240, 0.24, 0.14)
-  accent(1550, 3200, 0.17, 0.16)
-  accent(3100, 6400, 0.065, 0.09)
-  return tail
+  const source = sound.createBufferSource()
+  source.buffer = contacts
+  source.connect(sound.destination)
+  source.start(now, smashOffset)
+  return source
 }
 function resumeSound() {
   if (sound.state === 'suspended' || sound.state === 'interrupted')
