@@ -833,3 +833,17 @@ test('遠隔で予約したスイングは補正した入力時刻を保ち、�
   }
   assert.deepEqual(guest.path.at(0.2), host.path.at(0.2))
 })
+
+test('2人チャレンジは台の両端ぎりぎりで横転したときだけ歓声を出す', () => {
+  for (const [start, brush, expected] of [[1.5, 0, false], [1.6, 0, true], [1.6, -1, false]]) {
+    const saves = []
+    const game = new Duel({ hit(slot, shot, pos, now, roll, cut, saved) { saves.push(saved) } })
+    game.challenge = true
+    game.phase = 'flight'
+    game.since = 0
+    game.receiverX = start
+    game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, { ...back, sideTilt: 0.55 }, 0, 'smash')
+    game.swing(1, { ...back, brush }, game.path.receiveAt * 1000)
+    assert.deepEqual(saves, [expected])
+  }
+})

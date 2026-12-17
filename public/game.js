@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  edgeRoll, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -682,6 +682,11 @@ let cheerAt = -Infinity, spinCrowd = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
   .catch(error => console.warn('歓声を読み込めません', error))
 
+function celebrateSave(now) {
+  rollSaveSound()
+  celebrate(now)
+}
+
 function celebrate(now, streak, smash) {
   spinCrowd = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
   cheerAt = now
@@ -1049,6 +1054,7 @@ function returnBall(now, shot) {
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
     if (!cut && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
+    if (home.rollDirection && isWideSave(receiverX, ball.position.x)) celebrateSave(now)
     const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
@@ -1100,6 +1106,7 @@ function outgoing(now, seconds) {
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
+    if (receive.closeSave) celebrateSave(now)
     feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random()))
   }
 }
@@ -1202,10 +1209,7 @@ const duel = new Duel({
     impact.position.copy(duel.position(0))
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
-    if (closeSave) {
-      rollSaveSound()
-      celebrate(now)
-    }
+    if (closeSave) celebrateSave(now)
     if (!room || slot === Number(guest))
       sendFeedback({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
   },
