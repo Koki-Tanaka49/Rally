@@ -1203,7 +1203,7 @@ function choose(next, challenge = false) {
   document.body.dataset.mode = next
   const split = next === 'duel'
   $('#menu').hidden = next !== 'menu'
-  $('#back').hidden = next === 'menu'
+  $('#navigation').hidden = next === 'menu'
   points.hidden = next === 'menu'
   difficulty.hidden = next !== 'solo'
   $('#hits-label').textContent = $('#score').dataset.label = split ? '1P' : '自分'
@@ -1225,14 +1225,14 @@ function showOpponents(challenge) {
   $('#solo span').textContent = challenge ? 'CPU' : 'CPU戦'
   $('#versus span').textContent = challenge ? '対人' : '対人戦'
   $('#solo').onclick = () => choose('solo', challenge)
-  $('#versus').onclick = () => {
-    if (challenge) return choose('duel', true)
-    $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
-    $('#challenge-title').textContent = '対人戦'
-    $('#challenge-title').hidden = $('#near').hidden = $('#far').hidden = $('#back').hidden = false
-    $('#near').focus({ preventScroll: true })
-  }
-  $('#back').hidden = !challenge
+  $('#versus').onclick = challenge ? () => choose('duel', true) : showVersus
+  $('#navigation').hidden = !challenge
+}
+function showVersus() {
+  $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
+  $('#challenge-title').textContent = '対人戦'
+  $('#challenge-title').hidden = $('#near').hidden = $('#far').hidden = $('#navigation').hidden = false
+  $('#near').focus({ preventScroll: true })
 }
 $('#near').onclick = () => choose('duel')
 $('#far').onclick = () => startRemote()
@@ -1303,11 +1303,19 @@ function menu() {
   choose('menu')
   showOpponents(false)
 }
-$('#challenge').onclick = () => {
+function showChallenge() {
   showOpponents(true)
   $('#solo').focus({ preventScroll: true })
 }
-$('#back').onclick = menu
+$('#challenge').onclick = showChallenge
+$('#home').onclick = menu
+$('#back').onclick = () => {
+  const challenge = soloChallenge || duel.challenge
+  const versus = mode === 'duel' && !guest
+  menu()
+  if (challenge) showChallenge()
+  else if (versus) showVersus()
+}
 
 function racketRotation(pose) {
   return new T.Quaternion().fromArray(pose).normalize().multiply(turnOver).premultiply(pitch)
