@@ -24,6 +24,7 @@ export function detector(onToss) {
   let turnQuiet = 0, turnBrake = 0, depthOnly = false, confirmSwing
   let sentFace, sentAt, sentLift
   let lastPullAt = -Infinity
+  let lastToss = -Infinity
   let liftSamples = 0, lastTossSample = -Infinity, lastLift = -Infinity
   let quietSince, still = 0, braking = 0, impulse = 0
   let peakTwist = 0, peakVertical = 0
@@ -104,7 +105,9 @@ export function detector(onToss) {
     sentAt = time
     still = braking = impulse = turnQuiet = turnBrake = 0
     tilt.set(0, 0, 1).applyQuaternion(pose)
-    sentLift = brush === 1 && tilt.y >= screenUp
+    // カット自体は抑えず、上振り直後の反動で次の横振りが消えないようにする。
+    sentLift = (brush === 1 && tilt.y >= screenUp) ||
+      (Math.abs(brush) >= 0.85 && time - lastToss < pullWindow)
     const sign = rubberSign(hitFace)
     return {
       power: Math.min(1, strength / fullPower), face: hitFace, direction,
@@ -193,12 +196,15 @@ export function detector(onToss) {
     const horizontal = Math.hypot(acceleration.x, acceleration.z)
     // カットの誤検出を防ぐ制動判定は、鉛直が主の持ち上げに限る。
     if (normal.y >= screenUp && y >= 2.3 && y > horizontal && time > lastLift) lastLift = time
-    // トスは画面が水平から約75度まで傾いていても、斜め上に振れば拾う。
-    const lifting = normal.y >= 0.25 && y >= 2.3 && y > 0.7 * horizontal
+    // 画面の向きにかかわらず、斜め上への振りもトスとして拾う。
+    const lifting = y >= 2.3 && y > 0.5 * horizontal
     if (!lifting || time - lastTossSample > 50) liftSamples = 0
     if (lifting && time > lastTossSample) {
       lastTossSample = time
-      if (++liftSamples === 2) onToss?.()
+      if (++liftSamples === 2) {
+        lastToss = time
+        onToss?.()
+      }
     }
     const cross = face === 'front' ? -1 : 1
     const backhand = face === 'back' && acceleration.x > 0

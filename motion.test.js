@@ -20,7 +20,7 @@ function ready() {
   return d
 }
 
-test('赤い画面を上にした軽い上振りで、傾きや重力の符号にかかわらず一度だけトスできる', () => {
+test('軽い上振りで、傾きや重力の符号にかかわらず一度だけトスできる', () => {
   for (const polarity of [-1, 1]) for (const beta of [0, 5, 25, 40, -30, 65, -65]) {
     let tosses = 0
     const d = detector(() => tosses++)
@@ -38,8 +38,8 @@ test('赤い画面を上にした軽い上振りで、傾きや重力の符号�
   }
 })
 
-test('横に75度傾けてもトスでき、76度では反応しない', () => {
-  for (const gamma of [-76, -75, -66, -65, 65, 66, 75, 76]) {
+test('横に傾けて画面が垂直になってもトスできる', () => {
+  for (const gamma of [-90, -76, -75, -66, -65, 65, 66, 75, 76, 90]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -48,12 +48,12 @@ test('横に75度傾けてもトスでき、76度では反応しない', () => {
     const angle = gamma * Math.PI / 180
     const up = { x: -4 * Math.sin(angle), y: 0, z: 4 * Math.cos(angle) }
     for (const t of [100, 116]) d.sample(up, t)
-    assert.equal(tosses, Math.abs(gamma) <= 75 ? 1 : 0)
+    assert.equal(tosses, 1)
   }
 })
 
 test('斜め上への振りはトスになり、横や前への押し出しは除く', () => {
-  for (const [x, y, z, expected] of [[5, 0, 4, 1], [10, 0, 7, 0], [10, 0, 7.1, 1], [0, 8, 3, 0]]) {
+  for (const [x, y, z, expected] of [[5, 0, 4, 1], [9, 0, 4.6, 1], [10, 0, 5, 0], [10, 0, 5.1, 1], [10, 0, 7, 1], [10, 0, 7.1, 1], [0, 8, 3, 0]]) {
     let tosses = 0
     const d = detector(() => tosses++)
     d.orient(upright(0))
@@ -64,7 +64,7 @@ test('斜め上への振りはトスになり、横や前への押し出しは�
   }
 })
 
-test('傾けるだけ、単発の揺れ、横振り、下振り、裏が上、立てたままのカットはトスにならない', () => {
+test('傾けるだけ、単発の揺れ、横振り、下振りはトスにならない', () => {
   let tosses = 0
   const d = detector(() => tosses++)
   d.orient(upright(0))
@@ -75,11 +75,27 @@ test('傾けるだけ、単発の揺れ、横振り、下振り、裏が上、�
   }
   for (const [t, x, z] of [[120,0,8], [240,0,9], [256,0,0], [272,9,4], [288,9,4], [304,0,-8], [320,0,-8]])
     d.sample({ x, y: 0, z }, t)
-  d.orient({ alpha: 0, beta: 180, gamma: 0 })
-  for (const t of [400, 416]) d.sample({ ...idle, z: -10 }, t)
-  d.orient(upright(0))
-  for (const t of [500, 516]) d.sample({ ...idle, y: 9 }, t)
   assert.equal(tosses, 0)
+})
+
+for (const beta of [90, 180]) for (const interval of [8, 16, 20]) test(`${interval}ms間隔・角度${beta}度で軽くトスし、反動のあとサーブのタイミングで横振りできる`, () => {
+  let tosses = 0
+  const d = detector(() => tosses++)
+  d.orient(upright(0))
+  for (let i = 0; i < 30; i++) d.sample(idle, i)
+  d.orient({ alpha: 0, beta, gamma: 0 })
+  let time = 100
+  for (const up of interval === 16 ? [4, 4, -6, -6] : [4, 4, 1, -6, -6]) {
+    const a = beta === 90 ? { ...idle, y: up } : { ...idle, z: -up }
+    if (up < 0) a.x = interval === 8 ? -0.5 : interval === 20 ? 0.5 : 0
+    d.sample(a, time += interval)
+  }
+  assert.equal(tosses, 1)
+  d.orient(upright(0))
+  for (let i = 0; i < 350 / interval; i++) d.sample({ ...idle, x: 2.5 }, time += interval)
+  const hits = [8, 12, 7, 0].map(x => d.sample({ ...idle, x }, time += interval)).filter(Boolean)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].direction, 1)
 })
 
 test('傾けてトスし、手を止めずに縦へ戻してから表でも裏でも横振りできる', () => {
@@ -968,6 +984,13 @@ test('裏の小さな横揺れは除き、前に押す従来の軽打は拾う',
     const hits = [100, 116, 132].map(t => d.sample(t === 132 ? idle : { x, y: 0, z }, t))
     assert.equal(hits.filter(Boolean).length, count)
   }
+})
+
+test('縦持ちで軽く引き上げた直後でも中程度のカットを拾う', () => {
+  const d = ready()
+  const hits = [3, 4, 0, -5, -7, -7].map((y, i) => d.sample({ ...idle, y }, 100 + i * 16)).filter(Boolean)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].brush, -1)
 })
 
 test('軽く引き上げて真下に振り、止めても表裏それぞれカット一回だけ', () => {
