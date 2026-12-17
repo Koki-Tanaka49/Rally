@@ -35,6 +35,25 @@ body {
   width: 100%;
   height: 100dvh;
 }
+[data-effect="左右反転"] > canvas { transform: scaleX(-1) }
+[data-effect="上下反転"] > canvas { transform: scaleY(-1) }
+.spotlight { display: none }
+[data-effect="照明ダウン"] .spotlight {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--ball), transparent 5vmin, #010414e6 26vmin);
+}
+[data-mode="solo"] .spotlight + .spotlight { display: none }
+[data-mode="duel"] .spotlight { right: 50% }
+[data-mode="duel"] .spotlight + .spotlight { left: 50%; right: 0 }
+#score small:not(:empty) {
+  display: block;
+  margin-top: .35em;
+  font: bold clamp(13px, 1.9vmin, 20px)/1.2 sans-serif;
+  color: #ffcf61;
+}
 .court:before {
   content: '';
   position: fixed;

@@ -591,6 +591,10 @@ function frameCourt(side, age, serving) {
   home.body.focus(camera, ball, side === 1)
   if (mode === 'duel') players[1].body.focus(camera, ball, side === -1)
   renderer.render(scene, camera)
+  if (document.body.dataset.effect === '照明ダウン') {
+    const { x, y } = ball.getWorldPosition(projectedBall).project(camera)
+    spotlights[side === 1 ? 0 : 1].style.setProperty('--ball', `${(1 + x) * 50}% ${(1 - y) * 50}%`)
+  }
 }
 function resize() {
   const split = mode === 'duel' && !room
@@ -723,9 +727,27 @@ let soloChallenge, soloStreak
 function soloOver() {
   return !soloChallenge ? gameOver(score, losses) : score + losses > 0
 }
+const spotlights = document.querySelectorAll('.spotlight')
+const projectedBall = new T.Vector3()
+const effects = ['左右反転', '上下反転', '照明ダウン']
+let lastEffect
+function showEffect(effect) {
+  if (effect) document.body.dataset.effect = effect
+  else delete document.body.dataset.effect
+  $('#score small').textContent = effect ?? ''
+}
+function challengeCount(streak) {
+  $('#score b').textContent = streak
+  if (streak < 15) return
+  if (streak % 15 === 0) {
+    const choices = effects.filter(effect => effect !== lastEffect)
+    lastEffect = choices[Math.floor(Math.random() * choices.length)]
+    showEffect(lastEffect)
+  } else if (streak % 15 === 5) showEffect()
+}
 function countReturn() {
   soloStreak++
-  if (soloChallenge) $('#score b').textContent = soloStreak
+  if (soloChallenge) challengeCount(soloStreak)
 }
 function showScore() {
   const vs = mode === 'duel'
@@ -747,7 +769,10 @@ function showScore() {
     $('#score b').textContent = streak
     points.dataset.server = points.dataset.winner = ''
     points.setAttribute('aria-label', '連続返球数・やり直し')
-    if (over) $('#outcome').textContent = streak
+    if (over) {
+      showEffect()
+      $('#outcome').textContent = streak
+    }
     return
   }
   $('#score b').textContent = a
@@ -831,6 +856,8 @@ function reactToPoint(left) {
     `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
 }
 function begin() {
+  lastEffect = undefined
+  showEffect()
   document.body.classList.toggle('solo-pairing', mode === 'solo')
   confetti.replaceChildren()
   $('#score-announcement').textContent = ''
@@ -1180,7 +1207,7 @@ const duel = new Duel({
     animateSwing(players[slot], shot, now)
   },
   bounce: () => tableHit(),
-  count(streak) { $('#score b').textContent = streak },
+  count: challengeCount,
   point(winner, now) {
     if (winner !== null) celebrate(now, duel.streak, winner === duel.source && duel.path?.isSmash)
     showScore()
@@ -1803,8 +1830,11 @@ function drawDuel(now, dt) {
   for (let slot = 0; slot < 2; slot++) {
     if (room && slot !== Number(guest)) continue
     const width = room ? innerWidth : slot ? innerWidth - half : half
-    renderer.setViewport(room ? 0 : slot * half, 0, width, innerHeight)
-    renderer.setScissor(slot * half, 0, width, innerHeight)
+    // キャンバス全体を反転しても、1Pの視点は左、2Pは右に残す。
+    const left = room ? 0 : slot * half
+    const x = document.body.dataset.effect === '左右反転' ? innerWidth - left - width : left
+    renderer.setViewport(x, 0, width, innerHeight)
+    renderer.setScissor(x, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
     drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000, spinCrowd)
     cue.visible = !pending && (source === slot

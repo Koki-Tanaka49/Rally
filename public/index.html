@@ -41,6 +41,8 @@
       <p>スマホの飛び出し・落下によるけがや破損<br>について、当ゲームは責任を負いません。</p>
     </dialog>
     <canvas aria-label="卓球コート"></canvas>
+    <div class="spotlight" aria-hidden="true"></div>
+    <div class="spotlight" aria-hidden="true"></div>
     <svg class="menu-art" viewBox="0 0 450 253" aria-hidden="true">
       <defs>
         <clipPath id="equipment">
@@ -166,7 +168,7 @@
     </div>
     <div id="score-announcement" role="status"></div>
     <button id="points" hidden aria-label="自分のサーブ・やり直し" aria-describedby="hits-label score misses-label losses">
-      <span id="score"><b>0</b></span>
+      <span id="score"><b>0</b><small aria-live="polite"></small></span>
       <span id="losses"><b>0</b></span>
     </button>
     <div id="solo-card">
