@@ -80,7 +80,25 @@ document.addEventListener('visibilitychange', () => {
   if (socket.open) socket.send(JSON.stringify({ ready: false }))
   stop('構え直す')
 })
-function onHit({ power, smash }) {
+let leftHanded
+function onFeedback({ power, smash, left }) {
+  if (left !== undefined) {
+    if (!detect || !stance) return
+    const first = leftHanded === undefined
+    leftHanded = left
+    if (!first) return
+    clearTimeout(timer)
+    button.textContent = '構え直す'
+    button.disabled = false
+    restart.hidden = false
+    if (useSwitch) {
+      received = sounds = switchFailures = 0
+      showHitCounts()
+      hitIndicator.hidden = false
+    }
+    keepScreenOn(detect)
+    return
+  }
   if (restart.hidden || document.hidden) return
   if (useSwitch) {
     // 毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
@@ -121,7 +139,7 @@ function connect() {
     stop(message)
     button.disabled = !!released
     button.onclick = connect
-  }, onHit)
+  }, onFeedback)
   if (!socket) button.textContent = 'QRを読み直す'
 }
 async function start() {
@@ -129,6 +147,7 @@ async function start() {
   if (!current.open || document.hidden) return
   enableSound()
   stop('静止…')
+  stance = leftHanded = undefined
   button.disabled = true
   current.send(JSON.stringify({ ready: false }))
   if (!window.DeviceMotionEvent || !window.DeviceOrientationEvent)
@@ -153,10 +172,12 @@ async function start() {
     return
   }
   if (detect !== session || !current.open || document.hidden) return
-  stance = undefined
   window.addEventListener('deviceorientation', orient)
   window.addEventListener('devicemotion', sample)
-  timer = setTimeout(() => stop('立てて再試行'), 8000)
+  timer = setTimeout(() => {
+    if (stance && current.open) current.send(JSON.stringify({ ready: false }))
+    stop(stance ? '通信を確認・再試行' : '立てて再試行')
+  }, 8000)
 }
 function orient(e) {
   if (!socket.open) return
@@ -173,7 +194,9 @@ function orient(e) {
 }
 function sample(e) {
   if (!socket.open) return
-  const result = detect.sample(e.acceleration, e.timeStamp, e.accelerationIncludingGravity)
+  // 構えを送ってから利き手が届くまでは、逆の手でスイングを判定しない。
+  if (stance && leftHanded === undefined) return
+  const result = detect.sample(e.acceleration, e.timeStamp, e.accelerationIncludingGravity, leftHanded)
   if (result === 'unsupported') {
     socket.send(JSON.stringify({ ready: false }))
     stop('加速度未取得・再試行')
@@ -181,17 +204,7 @@ function sample(e) {
   if (result?.ready) {
     stance = result.stance
     sentAt = e.timeStamp
-    clearTimeout(timer)
-    button.textContent = '構え直す'
-    button.disabled = false
     socket.send(JSON.stringify(result))
-    restart.hidden = false
-    if (useSwitch) {
-      received = sounds = switchFailures = 0
-      showHitCounts()
-      hitIndicator.hidden = false
-    }
-    keepScreenOn(detect)
   }
   if (result?.face) socket.send(JSON.stringify(result))
 }

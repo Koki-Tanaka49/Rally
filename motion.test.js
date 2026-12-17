@@ -496,6 +496,15 @@ test('感度を上げた範囲でも、単発の揺れ、弱い逆振り、す�
   }
 })
 
+test('左利きの裏は右に引いて左へ振り返せる。短い制動だけでは返さない', () => {
+  function replay(xs) {
+    const d = ready()
+    return xs.map((x, i) => d.sample({ ...idle, x }, 100 + 16 * i, undefined, true)?.direction).filter(Boolean)
+  }
+  assert.deepEqual(replay([6, 10, 12, 8, 3, 0, -6, -12, -16, -14, -8, 0]), [1, -1])
+  assert.deepEqual(replay([6, 10, 12, 8, 3, 0, -10, -18, -14, -4]), [1])
+})
+
 test('裏の強い引きから続けて右に振れる。急停止の減速だけでは返さない', () => {
   function replay(samples) {
     const d = ready()
@@ -1308,4 +1317,25 @@ test('軽い上振りも2回続けば一度だけトスし、小さな揺れで�
   assert.equal(tosses, 0)
   for (const t of [148, 164, 180]) d.sample({ ...idle, z: 2.5 }, t)
   assert.equal(tosses, 1)
+})
+
+test('左右の利き手で表裏の基本スイングを同じ強さで拾い、振った方向を保つ', () => {
+  for (const front of [false, true]) {
+    const powers = []
+    for (const left of [false, true]) {
+      const d = ready()
+      const hits = []
+      let t = 100
+      for (const x of [0, 0, 8, 12, 7, 0, 0, 0]) {
+        d.orient(upright(front ? 170 : 350))
+        const hit = d.sample({ ...idle, x: left ? -x : x }, t += 16, undefined, left)
+        if (hit) hits.push(hit)
+      }
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].face, front ? 'front' : 'back')
+      assert.equal(hits[0].direction, front === left ? 1 : -1)
+      powers.push(hits[0].power)
+    }
+    assert.equal(powers[0], powers[1])
+  }
 })

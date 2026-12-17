@@ -1,4 +1,4 @@
-import { hitFeedback } from './input.js'
+import { screenFeedback } from './input.js'
 
 export function connectScreen(receive, offline) {
   const socket = new WebSocket('ws://' + location.host + '/ws')
@@ -19,8 +19,8 @@ export function connectScreen(receive, offline) {
   document.querySelectorAll('#pairing img').forEach((img, slot) => {
     img.src = slot ? '/qr2.svg' : '/qr.svg'
   })
-  return hit => {
-    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(hit))
+  return feedback => {
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(feedback))
   }
 }
 
@@ -29,8 +29,8 @@ export function connectPhone(key, connected, closed, receive) {
   const socket = new WebSocket('wss://' + location.host + '/ws', key)
   socket.onopen = connected
   socket.onmessage = e => {
-    const hit = hitFeedback(e.data)
-    if (hit) receive(hit)
+    const feedback = screenFeedback(e.data)
+    if (feedback) receive(feedback)
     else socket.close(4002)
   }
   socket.onclose = e => {

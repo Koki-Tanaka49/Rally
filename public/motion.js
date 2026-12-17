@@ -149,7 +149,7 @@ export function detector(onToss) {
   function verticalPeak(peak, value) {
     return peak * value >= 0 && Math.abs(value) > Math.abs(peak) ? value : peak
   }
-  function sample(a, time, includingGravity) {
+  function sample(a, time, includingGravity, left = false) {
     const linear = hasAxes(a)
     if (!linear && !hasAxes(includingGravity)) return 'unsupported'
     if (!reference) return
@@ -206,8 +206,9 @@ export function detector(onToss) {
         onToss?.()
       }
     }
-    const cross = face === 'front' ? -1 : 1
-    const backhand = face === 'back' && acceleration.x > 0
+    const hand = left ? -1 : 1
+    const cross = -rubberSign(face) * hand
+    const backhand = face === 'back' && acceleration.x * hand > 0
     const base = backhand ? 4 : 5
     const threshold = Math.max(base, noiseFloor)
     // 前後に強く動く持ち替えでは、小さな横揺れを軽打にしない。
@@ -218,7 +219,7 @@ export function detector(onToss) {
     // 真横では端末の奥行きがゲーム内の左右になる。回転中から端末面内の静けさを数える。
     if (sentFace) {
       // 旧面での減速が横から端末の奥行き方向に移っても、ゲーム座標で追い続ける。
-      const brakingSpeed = rubberSign(sentFace) * acceleration.x
+      const brakingSpeed = rubberSign(sentFace) * acceleration.x * hand
       if (brakingSpeed <= quiet) turnBrake = 0
       else if (face === sentFace && !settling) turnBrake = brakingSpeed
       else if (settling && plane < quiet && (turnBrake || time - sentAt < pullWindow))

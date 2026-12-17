@@ -1014,7 +1014,9 @@ function placePaddle(rig, shot, rotation, position) {
   const { player, swingCenter, contactRotation } = rig
   normal.copy(localZ).applyQuaternion(rotation)
   if (normal.z < 0) normal.negate()
-  swingCenter.copy(position).addScaledVector(normal, radius + rubberOffset + rubberDepth)
+  swingCenter.copy(position)
+  swingCenter.x *= rig.side.scale.x
+  swingCenter.addScaledVector(normal, radius + rubberOffset + rubberDepth)
   // 台すれすれの球は面の下側で受ける。球は動かさず、面に沿って中心を上げる。
   const aboveTable = 1 - T.MathUtils.smoothstep(swingCenter.z, 2.8, 2.95)
   const rise = (1.02 + paddleHeight - swingCenter.y) * aboveTable
@@ -1054,7 +1056,7 @@ function returnBall(now, shot) {
   }
   impact.position.copy(ball.position)
   if (shot.slot === undefined) hitBall(shot.power, path.isSmash)
-  else sendHit({ slot: shot.slot, power: shot.power, smash: !!path.isSmash })
+  else sendFeedback({ slot: shot.slot, power: shot.power, smash: !!path.isSmash })
   firstBounce = false
   cpuPath = undefined
   since = now
@@ -1168,7 +1170,7 @@ addEventListener('keydown', (e) => {
   }
   shiftHeld = e.shiftKey
   if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) begin()
-  if (e.target.name === 'cpu' || e.target === restart) return
+  if (e.target.type === 'radio' || e.target === restart) return
   if (e.code === 'ArrowUp' && !e.repeat) {
     e.preventDefault()
     requestToss()
@@ -1180,7 +1182,8 @@ addEventListener('keydown', (e) => {
         power: phase === 'in' && !e.altKey && smashWindow(cpuPath, (performance.now() - since) / 1000) ? 1 : 0.6,
         brush: e.altKey ? 1 : 0,
         face: e.shiftKey ? 'back' : 'front',
-        direction: e.shiftKey ? 1 : -1,
+        left: home.side.scale.x < 0,
+        direction: (e.shiftKey ? 1 : -1) * home.side.scale.x,
         aim: 0.375,
         twist: 0,
         sideTilt: 0,
@@ -1200,7 +1203,7 @@ const duel = new Duel({
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
     if (!room || slot === Number(guest))
-      sendHit({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
+      sendFeedback({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
   },
   miss(slot, shot, now) {
     showSwing(players[slot], shot, '受付外')
@@ -1224,6 +1227,20 @@ const duel = new Duel({
 })
 const bothReady = () => players.every(rig => rig.stance)
 const cards = document.querySelectorAll('#pairing article')
+const hands = [...document.querySelectorAll('.hand')]
+const leftSelected = hand => hand.querySelector('[value="left"]').checked
+function setHand(rig, left) {
+  const sign = left ? -1 : 1
+  if (rig.side.scale.x === sign) return
+  // 選手を鏡映し、ラバーの文字は元の向きに戻す。
+  rig.side.scale.x = rig.player.scale.x = sign
+  rig.stanceX *= -1
+  rig.hitAt = -Infinity
+  rig.lean = rig.rollDirection = 0
+}
+hands.forEach((hand, slot) => {
+  hand.onchange = e => setHand(players[guest ? 1 : slot], e.target.value === 'left')
+})
 function pairing() {
   for (const rig of players)
     rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
@@ -1243,6 +1260,12 @@ function choose(next, challenge = false) {
   $('#losses').hidden = $('#final-score').hidden = challenge
   points.setAttribute('aria-describedby', challenge ? 'score' : 'hits-label score misses-label losses')
   mode = next
+  // CPU戦と対人戦の1台目は同じスマホを使う。
+  const first = next === 'solo' ? $('#solo-card') : cards[0]
+  first.querySelector('.paired').after(hands[0])
+  hands[0].setAttribute('aria-label', guest ? '2Pの利き手' : '1Pの利き手')
+  if (!room) hands.forEach((hand, slot) => setHand(players[slot], leftSelected(hand)))
+  else setHand(players[Number(guest)], leftSelected(hands[0]))
   serverTag.hidden = true
   document.body.dataset.mode = next
   const split = next === 'duel'
@@ -1288,7 +1311,7 @@ function startRemote(fragment) {
   guest = !!fragment
   hostTime = 0
   guestClock = 0
-  sendHit.singleSeat(true)
+  sendFeedback.singleSeat(true)
   players.forEach(rig => { rig.stance = undefined })
   document.body.dataset.remote = guest ? 'guest' : 'host'
   cards[0].querySelector('h2').textContent = guest ? '2P' : '1P'
@@ -1340,7 +1363,7 @@ function menu() {
     invite.hidden = matchStatus.hidden = true
     cards[0].querySelector('h2').textContent = '1P'
     localButton.textContent = '1P 接続解除'
-    sendHit.singleSeat(false)
+    sendFeedback.singleSeat(false)
     players.forEach(rig => { rig.stance = undefined })
     if (localPose) receiveInput(localPose)
   }
@@ -1361,8 +1384,12 @@ $('#back').onclick = () => {
   else if (versus) showVersus()
 }
 
-function racketRotation(pose) {
-  return new T.Quaternion().fromArray(pose).normalize().multiply(turnOver).premultiply(pitch)
+function racketRotation(pose, rig) {
+  const q = new T.Quaternion().fromArray(pose).normalize().multiply(turnOver).premultiply(pitch)
+  // 反転した選手の座標系に移し、画面上では実際の端末と同じ向きにする。
+  q.y *= rig.side.scale.x
+  q.z *= rig.side.scale.x
+  return q
 }
 const faceLabel = face => face === 'front' ? '表' : '裏'
 function angleLabel(degrees, minus, plus) {
@@ -1372,7 +1399,7 @@ function angleLabel(degrees, minus, plus) {
 function showStance(rig, msg) {
   const axis = normal.copy(localZ).applyQuaternion(rig.pose).applyQuaternion(inversePitch)
   if (msg.stance === 'front') axis.negate()
-  const yaw = T.MathUtils.radToDeg(Math.atan2(axis.x, Math.abs(axis.z)))
+  const yaw = T.MathUtils.radToDeg(Math.atan2(axis.x * rig.side.scale.x, Math.abs(axis.z)))
   const lift = T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(axis.y, -1, 1)))
   const side = Math.abs(axis.z) < 0.2 ? '面の境目' : faceLabel(msg.stance)
   const horizontal = Math.abs(axis.y) > 0.999 ? '—' : angleLabel(yaw, '左', '右')
@@ -1388,8 +1415,15 @@ function showSwing(rig, shot, status) {
   rig.readout.lastElementChild.textContent =
     `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}\nひねり　${turn}`
 }
-const sendHit = connectScreen(localInput, offline)
+const sendFeedback = connectScreen(localInput, offline)
 function localInput(msg) {
+  const hand = hands[msg.slot]
+  if (msg.ready) {
+    msg.left = leftSelected(hand)
+    // 構え直しや再接続のたびにスマホ側の判定も合わせる。
+    if (!hand.disabled) sendFeedback({ slot: msg.slot, left: msg.left })
+  }
+  if (msg.ready !== undefined) hand.disabled = msg.ready
   const previous = localPose
   if (!msg.slot && msg.ready !== undefined) localPose = msg.ready ? msg : undefined
   if (!room) return receiveInput(msg)
@@ -1432,7 +1466,8 @@ function receiveInput(msg, now = performance.now(), lag) {
     const solo = mode === 'solo' && rig === home
     if (!solo && !(mode === 'duel' && bothReady())) return
     if (msg.toss) return solo ? requestToss() : duel.toss(msg.slot, now)
-    const shot = { ...msg, rotation: msg.strikePose ? racketRotation(msg.strikePose) : rig.pose.clone() }
+    const rotation = msg.strikePose ? racketRotation(msg.strikePose, rig) : rig.pose.clone()
+    const shot = { ...msg, left: rig.side.scale.x < 0, rotation }
     if (solo) swing(shot)
     else duel.swing(msg.slot, shot, now, lag)
     const pending = solo ? windup ?? earlyReturn : duel.pending
@@ -1441,7 +1476,8 @@ function receiveInput(msg, now = performance.now(), lag) {
     return
   }
   if (msg.ready) {
-    rig.pose.copy(racketRotation(msg.pose))
+    setHand(rig, msg.left)
+    rig.pose.copy(racketRotation(msg.pose, rig))
     showStance(rig, msg)
     if (!rig.stance) rig.wrist.copy(rig.pose)
     if (rig.stance === msg.stance) return
@@ -1634,12 +1670,13 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   if (pendingShot && tossAge !== undefined)
     incomingPoint = predictedPoint.set(0, toss.height(toss.reach), toss.z)
   if (incomingPoint) placePaddle(rig, pendingShot, incomingRotation, incomingPoint)
+  const hand = rig.side.scale.x
   const { player, body, wrist, stance, strikeFace, hitAt, swingBrush, gripAngle,
     strikeGripX, swingCenter, contactRotation } = rig
   let { backhand, stanceX } = rig
   // 2Pの手元だけはホストから戻る前の姿勢を描画。判定用のrig.poseは変更しない。
   const local = guest && rig === players[1] && stance && localPose
-  const pose = local ? racketRotation(local.pose) : rig.pose
+  const pose = local ? racketRotation(local.pose, rig) : rig.pose
   const progress = T.MathUtils.clamp((now - hitAt) / 420, 0, 1)
   // カットは引きの頂点から打点へ加速し、膝が沈みきった後で構えに戻す。
   const preparing = incomingPoint && tossAge === undefined && isCut(pendingShot, mode === 'duel' ? duel.path : cpuPath)
@@ -1662,7 +1699,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
       const direction = pendingShot?.direction ?? rig.swingDirection
       const brush = pendingShot?.brush ?? swingBrush
       const weight = (pendingShot ? pull : 1) * (1 - Math.abs(brush))
-      targetBackhand = T.MathUtils.lerp(targetBackhand, direction > 0 ? 1 : 0, weight)
+      targetBackhand = T.MathUtils.lerp(targetBackhand, direction * hand > 0 ? 1 : 0, weight)
     }
   }
   backhand = T.MathUtils.damp(backhand, targetBackhand, 24, dt)
@@ -1701,11 +1738,11 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   if (tossAge !== undefined) targetX = 0
   // 横転は打点へ飛び込み、回りながら着地点まで進む。
   // 予約中に進んだ分から回転を続ける。直前入力のときはその場から入る。
-  const start = rig.rollDirection ? Math.max(0, rig.rollStart * rig.rollDirection) : 0
-  const tumble = rollProgress(rig.rollDirection, now - hitAt + start * rollMs)
+  const start = rig.rollDirection ? Math.max(0, rig.rollStart * rig.rollDirection * hand) : 0
+  const tumble = rollProgress(rig.rollDirection * hand, now - hitAt + start * rollMs)
   const dive = approach === undefined ? 0 : pull
   const footX = approach === undefined ? targetX : T.MathUtils.lerp(approach.x, targetX, 0.32 * dive ** 2)
-  const nextX = T.MathUtils.damp(stanceX, footX, tumble ? 8 : tracking ? 38 : 10, dt)
+  const nextX = T.MathUtils.damp(stanceX, footX * hand, tumble ? 8 : tracking ? 38 : 10, dt)
   // 対人戦では追う先が急に変わっても、足は打点まで一歩ずつ運ぶ。
   const stepX = 4.8 * dt
   stanceX = mode === 'duel' && !duel.challenge
@@ -1714,13 +1751,13 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(1.06 - head.x, 1.02 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX + pull * (0.12 - 0.24 * backhand), strikeGripX, reach)
-  const forehand = stance ? rig.swingDirection < 0 : strikeFace === 'front'
+  const forehand = stance ? rig.swingDirection * hand < 0 : strikeFace === 'front'
   // 横振りの空振りは前上方へ抜き、見送る球の通り道を横切らない。
-  const sweep = (rig.swingDirection ?? 1) * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
+  const sweep = (rig.swingDirection ?? 1) * hand * (returning ? (forehand ? 0.33 : 0.4) : (forehand ? 0.07 : 0.04))
   player.position.x = handX + sweep * stroke * (1 - Math.abs(swingBrush))
   if (local && localSwing && !pendingShot) {
     const weight = 1 - T.MathUtils.smoothstep(performance.now() - localSwing.at, 0, 200)
-    player.position.x -= localSwing.direction * weight * 0.12
+    player.position.x -= localSwing.direction * hand * weight * 0.12
   }
   if (tossAge !== undefined) highBall = prepareHighBall(toss.height(toss.reach), toss.reach - tossAge)
   const windupHeight = tumble ? start / rollContact * (1 - T.MathUtils.smoothstep(progress, 0, 0.3)) : pull
@@ -1760,7 +1797,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   if (tumble || returning) rig.lean = 0
   else {
     const lead = approach?.contact === undefined ? 0 :
-      approach.direction * T.MathUtils.clamp((now - approach.contact + diveMs) / rollMs, 0, rollContact)
+      approach.direction * hand * T.MathUtils.clamp((now - approach.contact + diveMs) / rollMs, 0, rollContact)
     const limit = dt * rollContact / (lead ? 0.16 : 0.12)
     rig.lean += T.MathUtils.clamp(lead - rig.lean, -limit, limit)
   }
