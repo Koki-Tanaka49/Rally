@@ -1,4 +1,4 @@
-import { controllerInput, hitFeedback } from './public/input.js'
+import { controllerInput, screenFeedback } from './public/input.js'
 import http from 'node:http'
 import https from 'node:https'
 import { networkInterfaces } from 'node:os'
@@ -65,6 +65,7 @@ const mac = http.createServer(
   pages(screen, [
     'index.html',
     'matchpoint.jpg',
+    'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
     'spectator.js',
     'arena.js',
@@ -135,10 +136,10 @@ for (const [server, origin] of [
             const slot = message === 'disconnect:0' ? 0 : 1
             return seats[slot].controller?.close(4003)
           }
-          const hit = message && hitFeedback(message)
-          if (!hit) return client.close(1008)
-          const target = seats[hit.slot]
-          if (target.stance) target.controller.send(JSON.stringify(hit))
+          const feedback = message && screenFeedback(message)
+          if (!feedback) return client.close(1008)
+          const target = seats[feedback.slot]
+          if (target.stance) target.controller.send(JSON.stringify(feedback))
         })
         for (const { slot, stance, pose, controller } of seats)
           client.send(JSON.stringify({ slot, connected: !!controller, ready: !!stance, stance, pose }))

@@ -35,6 +35,25 @@ body {
   width: 100%;
   height: 100dvh;
 }
+[data-effect="左右反転"] > canvas { transform: scaleX(-1) }
+[data-effect="上下反転"] > canvas { transform: scaleY(-1) }
+.spotlight { display: none }
+[data-effect="照明ダウン"] .spotlight {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--ball), transparent 5vmin, #010414e6 26vmin);
+}
+[data-mode="solo"] .spotlight + .spotlight { display: none }
+[data-mode="duel"] .spotlight { right: 50% }
+[data-mode="duel"] .spotlight + .spotlight { left: 50%; right: 0 }
+#score small:not(:empty) {
+  display: block;
+  margin-top: .35em;
+  font: bold clamp(13px, 1.9vmin, 20px)/1.2 sans-serif;
+  color: #ffcf61;
+}
 .court:before {
   content: '';
   position: fixed;
@@ -241,7 +260,7 @@ body {
   height: 38px;
   border-radius: 4px;
 }
-#difficulty input {
+#difficulty input, .hand input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -653,14 +672,46 @@ body {
   text-align: center;
   text-wrap: balance;
 }
-.court:not(.offline) img[src]:not([hidden]) + .paired + .wifi { display: block }
-#qr + .paired + .wifi {
+.court:not(.offline) img[src]:not([hidden]) ~ .wifi { display: block }
+#qr ~ .wifi {
   position: absolute;
-  top: calc(var(--after-back) + var(--qr-size) + 8px);
+  top: calc(var(--after-back) + var(--qr-size) + 56px);
   right: var(--edge);
   width: max(144px, var(--qr-size));
 }
 
+.hand {
+  display: flex;
+  gap: clamp(12px, 3vmin, 24px);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  color: var(--team, #115bab);
+  text-shadow: none;
+}
+.hand label {
+  position: relative;
+  min-width: clamp(66px, 15vmin, 110px);
+  text-align: center;
+  font: bold clamp(13px, 2.3vmin, 18px)/38px sans-serif;
+  border: 2px solid currentColor;
+  border-radius: 10px;
+  background: white;
+}
+.hand label:has(:checked) {
+  background: var(--team, #115bab);
+  border-color: var(--team, #115bab);
+  color: white;
+}
+.hand label:has(:focus-visible) { outline: 3px solid #ff9638; outline-offset: 2px }
+.hand:disabled, img[hidden] ~ .hand, .offline .hand { display: none }
+.court:not(.solo-pairing) #solo-card .hand, #solo-card:has(#qr:not([src])) .hand {
+  position: absolute;
+  right: var(--edge);
+  top: calc(var(--after-back) + var(--qr-size) + 8px);
+}
+.court:not(.solo-pairing) #solo-card .hand label { min-width: 64px }
+#solo-card:has(#qr:not([src])) .hand { top: calc(var(--after-back) + 58px) }
 #solo-card { display: contents }
 #solo-card h2 { display: none }
 .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) {

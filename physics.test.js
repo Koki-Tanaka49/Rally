@@ -928,3 +928,12 @@ test('通常返球や難易度変更で連続が切れ、制限中の横転は�
   assert.equal(cpuReceive(hard, -1.6, path, 4).rollStreak, 0)
   assert.equal(cpuReceive(expert, -1.6, path, 4).rollStreak, 1)
 })
+
+test('左利きは表の右振りと裏の左振りを待たずに返し、逆向きの引きだけ待つ', () => {
+  for (const [face, direction] of [['front', 1], ['back', -1]]) {
+    const left = { ...shot, face, direction, left: true }
+    assert.equal(contactTime(left, 1000, 1000, 1250), 1045)
+    assert.equal(contactTime({ ...left, direction: -direction }, 1000, 1000, 1250), 1120)
+    assert.equal(contactTime({ ...left, left: false }, 1000, 1000, 1250), 1120)
+  }
+})

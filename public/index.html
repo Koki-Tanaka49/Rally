@@ -41,6 +41,8 @@
       <p>スマホの飛び出し・落下によるけがや破損<br>について、当ゲームは責任を負いません。</p>
     </dialog>
     <canvas aria-label="卓球コート"></canvas>
+    <div class="spotlight" aria-hidden="true"></div>
+    <div class="spotlight" aria-hidden="true"></div>
     <svg class="menu-art" viewBox="0 0 450 253" aria-hidden="true">
       <defs>
         <clipPath id="equipment">
@@ -134,6 +136,10 @@
       <article>
         <h2>1P</h2>
         <img alt="1P 接続用QRコード" /><span class="paired">スマホで「構える」</span>
+        <fieldset class="hand" aria-label="1Pの利き手">
+          <label><input type="radio" name="hand1" value="left" autocomplete="off" />左利き</label>
+          <label><input type="radio" name="hand1" value="right" autocomplete="off" checked />右利き</label>
+        </fieldset>
         <span class="wifi">PCと同じWi-Fiに接続してください</span>
         <strong hidden>READY</strong>
         <span id="match-status" role="status" hidden></span>
@@ -141,6 +147,10 @@
       <article>
         <h2>2P</h2>
         <img alt="2P 接続用QRコード" /><span class="paired">スマホで「構える」</span>
+        <fieldset class="hand" aria-label="2Pの利き手">
+          <label><input type="radio" name="hand2" value="left" autocomplete="off" />左利き</label>
+          <label><input type="radio" name="hand2" value="right" autocomplete="off" checked />右利き</label>
+        </fieldset>
         <span class="wifi">PCと同じWi-Fiに接続してください</span>
         <strong hidden>READY</strong>
       </article>
@@ -166,7 +176,7 @@
     </div>
     <div id="score-announcement" role="status"></div>
     <button id="points" hidden aria-label="自分のサーブ・やり直し" aria-describedby="hits-label score misses-label losses">
-      <span id="score"><b>0</b></span>
+      <span id="score"><b>0</b><small aria-live="polite"></small></span>
       <span id="losses"><b>0</b></span>
     </button>
     <div id="solo-card">

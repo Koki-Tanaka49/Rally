@@ -1,7 +1,7 @@
 import { pairingProof } from './proof.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
-import { controllerInput, hitFeedback } from '../public/input.js'
+import { controllerInput, screenFeedback } from '../public/input.js'
 
 let relayExpiring = false
 async function connectionOptions() {
@@ -164,11 +164,11 @@ export function connectScreen(receive, offline) {
       receive({ slot: seat.slot, ...msg })
     })
   })
-  function sendHit(hit) {
-    const seat = seats[hit.slot]
-    if (seat.ready && seat.link?.open) seat.link.send(JSON.stringify(hit))
+  function sendFeedback(feedback) {
+    const seat = seats[feedback.slot]
+    if (seat.ready && seat.link?.open) seat.link.send(JSON.stringify(feedback))
   }
-  sendHit.singleSeat = enabled => {
+  sendFeedback.singleSeat = enabled => {
     const seat = seats[1]
     seat.disabled = enabled
     if (!enabled) return invite(seat)
@@ -177,7 +177,7 @@ export function connectScreen(receive, offline) {
     seat.key = seat.resume = undefined
     seat.images[0].removeAttribute('src')
   }
-  return sendHit
+  return sendFeedback
 }
 
 // 再接続用の鍵はこのページを閉じるまでメモリにだけ保持する。
@@ -233,9 +233,9 @@ export function connectPhone(fragment, connected, closed, receive) {
           resumeKey = undefined
           return finish()
         }
-        const hit = hitFeedback(message)
-        if (!hit) return finish('QRを読み直す')
-        return receive(hit)
+        const feedback = screenFeedback(message)
+        if (!feedback) return finish('QRを読み直す')
+        return receive(feedback)
       }
       if (checking) return finish('QRを読み直す')
       checking = true

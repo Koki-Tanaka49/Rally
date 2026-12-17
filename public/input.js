@@ -12,9 +12,14 @@ function parse(data) {
   }
 }
 
-export function hitFeedback(data) {
-  const { slot, power, smash } = parse(data) ?? {}
-  if ((slot === 0 || slot === 1) && Number.isFinite(power) && power >= 0 && power <= 1 &&
+export function screenFeedback(data) {
+  const { slot, power, smash, left } = parse(data) ?? {}
+  if (slot !== 0 && slot !== 1) return
+  if (left !== undefined) {
+    if (typeof left === 'boolean' && power === undefined && smash === undefined) return { slot, left }
+    return
+  }
+  if (Number.isFinite(power) && power >= 0 && power <= 1 &&
       typeof smash === 'boolean') return { slot, power, smash }
 }
 
@@ -23,9 +28,10 @@ export function controllerInput(data, ready) {
   const msg = parse(data)
   if (msg?.ready === false) return { ready: false }
   if (!ready && msg?.ready !== true) return
-  const { stance, pose } = msg ?? {}
+  const { stance, pose, left } = msg ?? {}
+  if (left !== undefined && typeof left !== 'boolean') return
   if ((stance === 'front' || stance === 'back') && validPose(pose))
-    return { ready: true, stance, pose }
+    return { ready: true, stance, pose, ...(left && { left }) }
   if (!ready) return
   if (msg?.restart === true) return { restart: true }
   if (msg?.toss === true) return { toss: true }

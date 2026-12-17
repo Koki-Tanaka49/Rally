@@ -19,7 +19,7 @@ export function edgeRoll(from, to, threshold = 8.5 / 9) {
   return Math.abs(dx) >= 2 * tableHalfWidth * threshold ? Math.sign(dx) : 0
 }
 
-export const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1)
+export const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1) * (shot.left ? -1 : 1)
 
 // 着台から手元までの2割だけ引きつける。遅い浮き球でも待ちすぎない。
 export function contactTime(shot, now, bounce, hand) {
