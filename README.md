@@ -2,7 +2,7 @@
 
 **スマホをラケットに、PCの画面を卓球台に。** Rallyは、スマホを振って遊ぶブラウザ卓球ゲームです。手首を返すと画面のラケットも裏返り、球を打つと手元のスマホから打球音が鳴ります。
 
-[**Web試用版をPCで開く**](https://rally-omega-eight.vercel.app/)　·　[打ち方とルール](docs/play.md)　·　[ローカル版の起動手順](docs/local.md)
+[**Web試用版をPCで開く**](https://rally.playpong.workers.dev/)　·　[打ち方とルール](docs/play.md)　·　[ローカル版の起動手順](docs/local.md)
 
 ![Rallyのトップ画像。照明を浴びた卓球台の上で、赤いラケットとオレンジの球が向かい合う](public/matchpoint.jpg)
 
@@ -41,7 +41,7 @@ PC間の接続が切れたら新しく招待してください。スマホだけ
 
 ![スマホとPCがWebRTCで操作と打球通知をやり取りする構成](docs/images/overview.svg)
 
-VercelからPCとスマホにそれぞれの画面を配信します。操作と打球通知は **WebRTC DataChannel** でやり取りします。スマホが送るのは、ラケットの向きやスイングの強さなどをまとめた小さなJSONデータです。ゲーム映像はPCで描画します。
+CloudflareからPCとスマホにそれぞれの画面を配信します。操作と打球通知は **WebRTC DataChannel** でやり取りします。スマホが送るのは、ラケットの向きやスイングの強さなどをまとめた小さなJSONデータです。ゲーム映像はPCで描画します。
 
 ## QRコードからつながるまで
 
@@ -83,7 +83,7 @@ npm test
 npm run build
 ```
 
-Web版は生成された `dist/` だけをVercelに配信します。`npm start` で起動する[ローカル版](docs/local.md)は、Mac上のサーバーとWebSocketを使います。ローカル版の証明書や秘密鍵は配信対象に含めません。
+公開版はCloudflare Workersで静的ファイルと中継用APIを配信します。`npm start` で起動する[ローカル版](docs/local.md)は、Mac上のサーバーとWebSocketを使います。ローカル版の証明書や秘密鍵は配信対象に含めません。
 
 | 読みたい処理 | ソースコード |
 | --- | --- |
@@ -92,3 +92,9 @@ Web版は生成された `dist/` だけをVercelに配信します。`npm start`
 | 試合の進行、対人戦、ボールの軌道 | [game.js](public/game.js) · [duel.js](public/duel.js) · [physics.js](public/physics.js) |
 
 [音源とクレジット](docs/audio.md)
+
+## Cloudflare Workers への配信
+
+Node.js 24 で `npm ci` を実行し、`npx wrangler@4.175.0 dev --local` で確認します。Wrangler が `npm run build:cloudflare` を実行し、静的ファイルを `dist-cloudflare/` に生成します。既存の Vercel 用ビルドは `dist/` のままです。
+
+Workers Free のアカウントで、Rally 用の Worker に `CF_ACCOUNT_ID`、`CF_ANALYTICS_TOKEN`、`TURN_KEY_ID`、`TURN_KEY_API_TOKEN` を暗号化されたシークレットとして設定します。初回はリポジトリ外の非公開 JSON を `wrangler deploy --secrets-file` で同時に登録できます。更新時は `npx wrangler@4.175.0 deploy` を使います。公開後にトップと `/phone.html` の表示、同一オリジンからの `POST /api/turn` で中継用の鍵が発行されることを確認してください。設定不足や利用量取得エラー時には直接接続のみになります。TURN の無料枠と上記の発行停止条件は同じアカウントの Vercel 版と共有します。
