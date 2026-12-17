@@ -1,4 +1,4 @@
-import { enableSound, hitBall, previewHit } from './sound.js'
+import { buttonClick, enableSound, hitBall, previewHit } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
@@ -15,6 +15,9 @@ let selected = tuning.querySelector('[aria-pressed="true"]')
 trySound.onclick = () => tuning.showModal()
 document.querySelector('#finish-tuning').onclick = () => tuning.close()
 const samples = tuning.querySelectorAll('.tones button, #try-smash')
+for (const control of document.querySelectorAll('button')) {
+  if (![...samples].includes(control)) control.addEventListener('click', buttonClick)
+}
 for (const sample of samples) {
   sample.onclick = async () => {
     for (const item of samples) item.disabled = true

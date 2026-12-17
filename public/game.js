@@ -1,4 +1,4 @@
-import { sound, loadSound, enableSound, rubberHit, tableHit, hitBall } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall } from './sound.js'
 import { connectScreen, remoteMatch } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, tableFrame } from './equipment.js'
@@ -613,6 +613,7 @@ function cutFar() {
 const points = $('#points')
 const result = $('#result')
 const restart = $('#restart')
+for (const button of document.querySelectorAll('button')) button.addEventListener('click', buttonClick)
 const difficulty = $('#difficulty')
 const selectedLevel = () => cpuLevels[difficulty.querySelector(':checked').value]
 // クリック後はすぐに↑とスペースで打てる。Tabで選択中はラジオボタンのキー操作を優先。

@@ -95,3 +95,22 @@ sound.addEventListener('statechange', () => {
 export function enableSound() {
   return Promise.all([resumeSound(), prepareContacts()])
 }
+
+export async function buttonClick() {
+  if (sound.state !== 'running') {
+    const pressed = performance.now()
+    await resumeSound()
+    if (sound.state !== 'running' || document.hidden || performance.now() - pressed > 100) return
+  }
+  const now = sound.currentTime
+  const tone = sound.createOscillator()
+  const gain = sound.createGain()
+  tone.frequency.setValueAtTime(740, now)
+  tone.frequency.linearRampToValueAtTime(1110, now + 0.025)
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(0.12, now + 0.003)
+  gain.gain.linearRampToValueAtTime(0, now + 0.065)
+  tone.connect(gain).connect(sound.destination)
+  tone.start(now)
+  tone.stop(now + 0.065)
+}
