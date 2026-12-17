@@ -1,4 +1,4 @@
-import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, rollSaveSound } from './sound.js'
 import { connectScreen, remoteMatch } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, tableFrame } from './equipment.js'
@@ -1197,11 +1197,15 @@ const right = new T.Vector3()
 const head = new T.Vector3()
 const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
-  hit(slot, shot, pos, now, rollDirection, cut) {
+  hit(slot, shot, pos, now, rollDirection, cut, closeSave) {
     players[slot].cut = cut
     impact.position.copy(duel.position(0))
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
+    if (closeSave) {
+      rollSaveSound()
+      celebrate(now)
+    }
     if (!room || slot === Number(guest))
       sendFeedback({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
   },

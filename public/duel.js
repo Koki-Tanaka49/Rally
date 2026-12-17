@@ -154,7 +154,7 @@ export class Duel {
 
   hit(slot, shot, now, inputAt = this.pending?.start ?? now) {
     const pos = this.position(slot)
-    let rollDirection = 0
+    let rollDirection = 0, closeSave = false
     const cut = isCut(shot, this.path)
     if (this.phase === 'toss') {
       this.path = serve(pos.y, shot, { keepIn: true })
@@ -172,6 +172,7 @@ export class Duel {
         this.events.miss?.(slot, shot, now)
         return this.point(this.source, now)
       }
+      closeSave = beyond > limit
       const stretched = gap > lobSlack && !cut
       const rescue = !this.canReach(slot, shot, now) || stretched
       const smash = !cut && this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
@@ -204,7 +205,7 @@ export class Duel {
     this.since = now
     this.firstBounce = this.bounced = false
     this.switched[slot] = this.pending = undefined
-    this.events.hit?.(slot, shot, pos, now, rollDirection, cut)
+    this.events.hit?.(slot, shot, pos, now, rollDirection, cut, closeSave)
   }
 
   point(winner, now) {

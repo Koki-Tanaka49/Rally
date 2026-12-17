@@ -515,7 +515,7 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
   ]) {
     const hits = [], misses = []
     const game = new Duel({
-      hit(slot, shot, pos, now, roll) { hits.push(roll) },
+      hit(slot, shot, pos, now, roll, cut, closeSave) { hits.push([roll, closeSave]) },
       miss(slot) { misses.push(slot) },
     })
     game.phase = 'flight'
@@ -536,7 +536,7 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
       assert.deepEqual(misses, [1])
     } else {
       assert.deepEqual(misses, [])
-      assert.deepEqual(hits, [expected === 'roll' ? -sign : 0])
+      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, tilt !== 0 && startX >= 3.20]])
       assert.equal(!!game.path.smashAt, expected !== 'normal')
       assert.equal(game.path.result, 'イン')
       if (expected === 'roll') assert.ok(game.path.impact > 1.1)
@@ -545,16 +545,18 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
 })
 
 test('逆角への低いスマッシュを正方向に振って拾うときも、横転で届く距離が伸びる', () => {
-  for (const sign of [-1, 1]) for (const [startX, returns] of [[2.35, true], [2.37, false]]) {
+  for (const sign of [-1, 1]) for (const [startX, returns, closeSave] of [
+    [2.19, true, false], [2.21, true, true], [2.35, true, true], [2.37, false],
+  ]) {
     const rolls = []
-    const game = new Duel({ hit(slot, shot, pos, now, roll) { rolls.push(roll) } })
+    const game = new Duel({ hit(slot, shot, pos, now, roll, cut, saved) { rolls.push([roll, saved]) } })
     game.phase = 'flight'
     game.since = 0
     game.receiverX = sign * startX
     game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0,
       { ...back, direction: sign, sideTilt: sign * 0.55 }, 0, 'smash')
     game.swing(1, back, game.perfectAt)
-    assert.deepEqual(rolls, returns ? [-sign] : [])
+    assert.deepEqual(rolls, returns ? [[-sign, closeSave]] : [])
     if (returns) assert.ok(game.path.smashAt)
     else assert.deepEqual(game.score, [1, 0])
   }
