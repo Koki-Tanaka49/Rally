@@ -812,6 +812,7 @@ function reactToPoint(left) {
     `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
 }
 function begin() {
+  document.body.classList.toggle('solo-pairing', mode === 'solo' && !soloChallenge)
   confetti.replaceChildren()
   $('#score-announcement').textContent = ''
   localSwing = undefined
@@ -855,6 +856,7 @@ function point(now, winner) {
   if (winner !== 'let') reactToPoint(winner === 'player')
 }
 function throwBall(now) {
+  document.body.classList.remove('solo-pairing')
   if (!playerServes(score, losses)) cpuLevel = selectedLevel()
   phase = 'toss'
   since = now

@@ -76,9 +76,7 @@ body {
 }
 #result:has(#final-score:not([hidden])) [role="status"] {
   padding: 2vmin;
-  background: #051326e8;
-  border-radius: 2vmin;
-  box-shadow: 0 12px 40px #03102040;
+  text-shadow: 0 2px 16px #030c20;
 }
 #result:not([hidden]):has(~ #points[data-winner="cpu"]) { --accent: var(--coral) }
 .court #result:has(#final-score:not([hidden])) #outcome {
@@ -650,6 +648,20 @@ body {
   top: calc(var(--after-back) + var(--qr-size) + 8px);
   right: var(--edge);
   width: max(144px, var(--qr-size));
+}
+
+.solo-pairing {
+  --qr-size: min(70vw, 42vh, 300px);
+}
+.solo-pairing #qr, .solo-pairing #qr + .paired, .solo-pairing #qr + .paired + .wifi {
+  top: 50%;
+  right: 50%;
+  transform: translate(50%, -50%);
+  z-index: 1;
+}
+.solo-pairing #qr + .paired + .wifi {
+  top: calc(50% + var(--qr-size) / 2 + 8px);
+  transform: translateX(50%);
 }
 
 #server-tag {
