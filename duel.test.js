@@ -507,9 +507,11 @@ test('ラリーチャレンジは台幅の8.5/9から横転する', () => {
   assert.equal(game.rollDirection(-1.48), -1)
 })
 
-test('対人戦は台幅の8/9以上で左右に横転し、腕の先から1.42を超えると一度だけ空振りして失点する', () => {
-  for (const sign of [-1, 1]) for (const [startX, expected] of [
-    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.18, 'roll'], [3.20, 'miss'], [3.26, 'miss'], [3.28, 'miss'],
+test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの限界が1.42から1.58に伸びる', () => {
+  for (const sign of [-1, 1]) for (const [startX, expected, tilt = 0.55] of [
+    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.18, 'roll'], [3.20, 'roll'],
+    [3.26, 'roll'], [3.28, 'roll'], [3.34, 'roll'], [3.36, 'miss'],
+    [4.14, 'reach', 0], [4.16, 'miss', 0],
   ]) {
     const hits = [], misses = []
     const game = new Duel({
@@ -520,7 +522,7 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先から1.42�
     game.since = 0
     game.receiverX = sign * startX
     game.path = flight({ x: 0, y: 1.6, z: 2.4 }, 0,
-      { ...back, direction: sign, power: 1, sideTilt: sign * 0.55 })
+      { ...back, direction: sign, power: 1, sideTilt: sign * tilt })
     game.swing(1, back, game.path.impact * 1000 - 10)
     const t = game.pending.contact
     game.advance(t)
@@ -539,6 +541,22 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先から1.42�
       assert.equal(game.path.result, 'イン')
       if (expected === 'roll') assert.ok(game.path.impact > 1.1)
     }
+  }
+})
+
+test('逆角への低いスマッシュを正方向に振って拾うときも、横転で届く距離が伸びる', () => {
+  for (const sign of [-1, 1]) for (const [startX, returns] of [[2.35, true], [2.37, false]]) {
+    const rolls = []
+    const game = new Duel({ hit(slot, shot, pos, now, roll) { rolls.push(roll) } })
+    game.phase = 'flight'
+    game.since = 0
+    game.receiverX = sign * startX
+    game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0,
+      { ...back, direction: sign, sideTilt: sign * 0.55 }, 0, 'smash')
+    game.swing(1, back, game.perfectAt)
+    assert.deepEqual(rolls, returns ? [-sign] : [])
+    if (returns) assert.ok(game.path.smashAt)
+    else assert.deepEqual(game.score, [1, 0])
   }
 })
 
