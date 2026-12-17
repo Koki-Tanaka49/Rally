@@ -1,4 +1,4 @@
-import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.36
 const lobSlack = 0.32
@@ -172,7 +172,6 @@ export class Duel {
         this.events.miss?.(slot, shot, now)
         return this.point(this.source, now)
       }
-      closeSave = beyond > limit
       const stretched = gap > lobSlack && !cut
       const rescue = !this.canReach(slot, shot, now) || stretched
       const smash = !cut && this.canSmashInput && this.smashWindow(now) && strongDrive(shot)
@@ -190,6 +189,7 @@ export class Duel {
       )
       if (beyond > 0 || (!cut && (!smash || rescue || floats)))
         rollDirection = roll
+      closeSave = this.challenge ? !!rollDirection && isWideSave(this.receiverX, pos.x) : beyond > limit
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, inputAt, this.since, impact, receiveAt, this.path.second)
       const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined

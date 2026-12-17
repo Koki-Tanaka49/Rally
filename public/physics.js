@@ -19,6 +19,11 @@ export function edgeRoll(from, to, threshold = 8.5 / 9) {
   return Math.abs(dx) >= 2 * tableHalfWidth * threshold ? Math.sign(dx) : 0
 }
 
+// 横移動に上限のないプレイヤーは、ほぼ台幅いっぱいの横転だけを対象にする。
+export function isWideSave(from, to) {
+  return edgeRoll(from, to, 0.99) !== 0
+}
+
 export const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1) * (shot.left ? -1 : 1)
 
 // 着台から手元までの2割だけ引きつける。遅い浮き球でも待ちすぎない。
@@ -93,7 +98,8 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
   const canDive = level.diveReach !== undefined
   const recovering = rollStreak === rollLimit
   const dive = canDive && !recovering && (distance >= level.diveAt || distance > reach)
-  const reachable = distance <= reach || (dive && distance <= reach + level.diveReach)
+  const limit = dive ? reach + level.diveReach : reach
+  const reachable = distance <= limit
   const rollDirection = !reachable ? 0 : dive ? Math.sign(dx) : edgeRoll(startX, contact.x)
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
@@ -102,6 +108,7 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
     forehand: contact.x < center,
     reachable,
     rollDirection,
+    closeSave: !!rollDirection && limit - distance < 0.16,
     // 4連続後の1球も走って横転できたら、新しい連続回数に含める。
     rollStreak: canDive && rollDirection ? (recovering ? 1 : rollStreak + 1) : 0,
     stretched: distance > reach - 0.72,

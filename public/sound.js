@@ -84,8 +84,8 @@ export function rollSaveSound() {
   const now = sound.currentTime
   const tone = sound.createOscillator()
   const gain = sound.createGain()
-  tone.frequency.setValueAtTime(440, now)
-  tone.frequency.linearRampToValueAtTime(1320, now + 0.12)
+  tone.frequency.setValueAtTime(330, now)
+  tone.frequency.linearRampToValueAtTime(990, now + 0.12)
   gain.gain.setValueAtTime(0, now)
   gain.gain.linearRampToValueAtTime(0.16, now + 0.018)
   gain.gain.linearRampToValueAtTime(0, now + 0.18)

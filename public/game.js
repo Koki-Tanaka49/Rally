@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  edgeRoll, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -615,6 +615,10 @@ function cutFar() {
   return Math.min(cutLimit, T.MathUtils.lerp(startZ, handZ, 1.56))
 }
 const points = $('#points')
+const pointBoard = $('#point-board')
+pointBoard.onanimationend = event => {
+  if (event.target === pointBoard) pointBoard.hidden = true
+}
 const result = $('#result')
 const restart = $('#restart')
 for (const button of document.querySelectorAll('button')) button.addEventListener('click', buttonClick)
@@ -681,6 +685,11 @@ let cheerClip, cheerSource
 let cheerAt = -Infinity, spinCrowd = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
   .catch(error => console.warn('歓声を読み込めません', error))
+
+function celebrateSave(now) {
+  rollSaveSound()
+  celebrate(now)
+}
 
 function celebrate(now, streak, smash) {
   spinCrowd = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
@@ -788,7 +797,7 @@ function showScore() {
   points.setAttribute('aria-label', status + '・やり直し')
 }
 function readyForServe(now) {
-  points.querySelector('.scored')?.classList.remove('scored')
+  pointBoard.hidden = true
   home.body.express()
   cpuBody.express()
   if (windup) showSwing(home, windup.shot, '受付外')
@@ -844,6 +853,16 @@ function throwConfetti() {
 
 function reactToPoint(left) {
   if (duel.challenge || soloChallenge) return
+  const totals = mode === 'duel' ? duel.score : [score, losses]
+  for (const [i, side] of Array.from(pointBoard.children).entries()) {
+    const scored = i === (left ? 0 : 1)
+    side.classList.toggle('scored', scored)
+    side.querySelector('span').textContent = $(i ? '#misses-label' : '#hits-label').textContent
+    const number = side.querySelector('b')
+    number.dataset.previous = totals[i] - Number(scored)
+    number.textContent = totals[i]
+  }
+  pointBoard.hidden = false
   if (!result.hidden) {
     announceResult(mode === 'duel' ? (left ? 'p1' : 'p2') : (left ? 'win' : 'lose'))
     return
@@ -851,7 +870,6 @@ function reactToPoint(left) {
   home.body.express(left)
   const opponent = mode === 'duel' ? players[1].body : cpuBody
   opponent.express(!left)
-  $(left ? '#score' : '#losses').classList.add('scored')
   $('#score-announcement').textContent =
     `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
 }
@@ -1049,6 +1067,7 @@ function returnBall(now, shot) {
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
     if (!cut && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
+    if (home.rollDirection && isWideSave(receiverX, ball.position.x)) celebrateSave(now)
     const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
@@ -1100,6 +1119,7 @@ function outgoing(now, seconds) {
   )
   if (seconds >= path.catchAt) {
     if (!reachable) return point(now, 'player')
+    if (receive.closeSave) celebrateSave(now)
     feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random()))
   }
 }
@@ -1202,10 +1222,7 @@ const duel = new Duel({
     impact.position.copy(duel.position(0))
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
-    if (closeSave) {
-      rollSaveSound()
-      celebrate(now)
-    }
+    if (closeSave) celebrateSave(now)
     if (!room || slot === Number(guest))
       sendFeedback({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
   },
@@ -1221,7 +1238,7 @@ const duel = new Duel({
     if (winner !== null) reactToPoint(winner === 0)
   },
   reset() {
-    points.querySelector('.scored')?.classList.remove('scored')
+    pointBoard.hidden = true
     for (const rig of players) {
       rig.body.express()
       rig.hitAt = -Infinity
@@ -1277,8 +1294,8 @@ function choose(next, challenge = false) {
   $('#navigation').hidden = next === 'menu'
   points.hidden = next === 'menu'
   difficulty.hidden = next !== 'solo'
-  $('#hits-label').textContent = $('#score').dataset.label = split ? '1P' : '自分'
-  $('#misses-label').textContent = $('#losses').dataset.label = split ? '2P' : 'CPU'
+  $('#hits-label').textContent = split ? '1P' : '自分'
+  $('#misses-label').textContent = split ? '2P' : 'CPU'
   players[1].side.visible = split
   court.rotation.y = 0
   ball.material.roughness = split ? 0.26 : 0.38

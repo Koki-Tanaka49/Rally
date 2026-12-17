@@ -937,3 +937,20 @@ test('左利きは表の右振りと裏の左振りを待たずに返し、逆�
     assert.equal(contactTime({ ...left, left: false }, 1000, 1000, 1250), 1120)
   }
 })
+
+test('CPUは各難易度の守備範囲ぎりぎりで横転して返したときだけ歓声を出す', () => {
+  for (const [level, origin, power, sideTilt, stroke, start] of [
+    [cpuLevels.easy, { ...center, x: -1, y: 1.6 }, 1, 0.25, 'lob', -1.60],
+    [cpuLevels.normal, { ...center, y: 2.4, z: 3 }, 0.6, 0.55, undefined, -1.46],
+    [cpuLevels.hard, { ...center, y: 2.4 }, 0.6, 0.55, undefined, -1.58],
+    [cpuLevels.expert, { ...center, y: 2.4 }, 0.6, 0.55, 'smash', -1.98],
+  ]) {
+    const path = flight(origin, 0, { ...shot, power, sideTilt, brush: 0 }, 0, stroke, stroke === 'lob' ? 1 : 0)
+    assert.equal(path.result, 'イン')
+    assert.equal(cpuReceive(level, start, path).closeSave, true)
+    assert.equal(cpuReceive(level, start + 0.2, path).closeSave, false)
+    const miss = cpuReceive(level, start - 0.2, path)
+    assert.equal(miss.reachable, false)
+    assert.equal(miss.closeSave, false)
+  }
+})
