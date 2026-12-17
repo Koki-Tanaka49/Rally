@@ -70,7 +70,7 @@ export const cpuLevels = {
   easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65, lobRate: 0.45 },
   normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 },
   hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.30 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 0.9 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 1.35 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
