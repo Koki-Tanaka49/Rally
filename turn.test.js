@@ -37,3 +37,13 @@ test('TURN issuance checks account usage before requesting credentials', async t
   assert.ok(query.includes('date_geq: "2026-01-29"'))
   assert.ok(query.includes('date_leq: "2026-03-01"'))
 })
+
+test('Cloudflare routes only /api/turn and preserves origin checks and headers', async () => {
+  const { default: worker } = await import('./web/worker.js')
+  const origin = 'https://example.org'
+  assert.equal((await worker.fetch(new Request(origin + '/missing'))).status, 404)
+  const response = await worker.fetch(new Request(origin + '/api/turn', { method: 'POST' }))
+  assert.equal(response.status, 403)
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  assert.equal(response.headers.get('X-Frame-Options'), 'DENY')
+})

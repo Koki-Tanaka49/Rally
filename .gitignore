@@ -7,3 +7,7 @@ dist/
 .vercel/
 .env
 .env.*
+
+dist-cloudflare/
+.wrangler/
+.dev.vars*

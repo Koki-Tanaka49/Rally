@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test",
+    "build:cloudflare": "node web/build.mjs --cloudflare",
     "build": "node web/build.mjs"
   },
   "dependencies": {

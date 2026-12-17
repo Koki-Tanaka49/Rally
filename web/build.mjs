@@ -1,16 +1,28 @@
 import { build } from 'esbuild'
-import { copyFile, mkdir, rm } from 'node:fs/promises'
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
 
-await rm('dist', { recursive: true, force: true })
-await mkdir('dist')
+import config from '../vercel.json' with { type: 'json' }
+
+const cloudflare = process.argv.includes('--cloudflare')
+const out = cloudflare ? 'dist-cloudflare' : 'dist'
+await rm(out, { recursive: true, force: true })
+await mkdir(out)
 for (const file of [
   'index.html', 'safety.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'arena.js', 'athlete.js', 'duel.js', 'equipment.js', 'model.js', 'physics.js',
   'matchpoint.jpg', 'spectator.js', 'rally.mp3', 'cheer.mp3', 'contacts.wav',
-]) await copyFile('public/' + file, 'dist/' + file)
+]) await copyFile('public/' + file, out + '/' + file)
 for (const file of ['three.module.js', 'three.core.js'])
-  await copyFile('node_modules/three/build/' + file, 'dist/' + file)
+  await copyFile('node_modules/three/build/' + file, out + '/' + file)
 await build({
-  entryPoints: ['web/connection.js'], outfile: 'dist/connection.js',
+  entryPoints: ['web/connection.js'], outfile: out + '/connection.js',
   bundle: true, minify: true, format: 'esm',
 })
+
+if (cloudflare) {
+  await writeFile(out + '/_redirects', '/ /index.html 200\n')
+  const [rule] = config.headers
+  if (config.headers.length !== 1 || rule.source !== '/(.*)') throw new Error('Expected one global header rule')
+  const headers = rule.headers.map(({ key, value }) => `  ${key}: ${value}`)
+  await writeFile(out + '/_headers', ['/*', ...headers, ''].join('\n'))
+}
