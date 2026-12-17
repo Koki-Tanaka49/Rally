@@ -564,11 +564,10 @@ body {
   grid-template-columns: 1fr 1fr;
   background: var(--grid);
   text-shadow: none;
-  --ice: #115bab;
   --coral: #ba2440;
 }
-#pairing article {
-  --team: var(--ice);
+#pairing article, .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) {
+  --team: #115bab;
   display: grid;
   justify-items: center;
   align-content: center;
@@ -580,7 +579,7 @@ body {
   --team: var(--coral);
   background: radial-gradient(ellipse at 50% 100%, #fc294514, transparent 70%);
 }
-#pairing h2, #pairing strong {
+#pairing h2, #solo-card h2, #pairing strong {
   margin: 0;
   font: italic 1000 clamp(32px, 7vmin, 72px)/1 Arial, sans-serif;
   letter-spacing: -.05em;
@@ -590,7 +589,7 @@ body {
   aspect-ratio: 1;
   border-radius: 4%;
 }
-#pairing img {
+#pairing img, .solo-pairing #qr {
   padding: 1.4%;
   background: white;
   box-shadow: 0 12px 48px #14294124, 0 0 0 3px var(--team);
@@ -655,19 +654,31 @@ body {
   width: max(144px, var(--qr-size));
 }
 
-.solo-pairing {
-  --qr-size: min(70vw, 42vh, 300px);
+#solo-card { display: contents }
+#solo-card h2 { display: none }
+.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 100%, #1263e619, transparent 70%), var(--grid);
+  text-shadow: none;
 }
-.solo-pairing #qr, .solo-pairing #qr + .paired, .solo-pairing #qr + .paired + .wifi {
+.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) h2 { display: block }
+.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) :is(#qr, .wifi) {
+  position: static;
+  width: fit-content;
+}
+.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) #qr {
+  width: min(70vw, 42vh, 300px, max(110px, 100vh - 226px));
+  padding: 6px;
+  border-radius: 4%;
+}
+.solo-pairing #qr + .paired {
   top: 50%;
   right: 50%;
   transform: translate(50%, -50%);
   z-index: 1;
 }
-.solo-pairing #qr + .paired + .wifi {
-  top: calc(50% + var(--qr-size) / 2 + 8px);
-  transform: translateX(50%);
-}
+.solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #points { visibility: hidden }
 
 #server-tag {
   --center: 50vw;
