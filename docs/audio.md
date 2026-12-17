@@ -11,3 +11,5 @@ Freesound の el_boss による[ラバー付きラケット](https://freesound.o
 末尾の0.42秒はスマッシュ音です。el_boss の[硬いラケットの録音](https://freesound.org/people/el_boss/sounds/628636/)（CC0 1.0）から3打を重ね、合成した打撃音、風切り音、反響を加えました。
 
 得点時の `public/cheer.mp3` は、Freesound の tylermyers1992 による[球場の歓声](https://freesound.org/people/tylermyers1992/sounds/649156/)と Sadiquecat による[拍手](https://freesound.org/people/Sadiquecat/sounds/777709/)の高音質プレビューを切り出し、ミックスしてフェードをかけています。どちらも [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) です。
+
+勝敗ボイス（`win.mp3`、`lose.mp3`、`p1.mp3`、`p2.mp3`）は、[Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)（モデルは Apache 2.0）の男性音声 `am_michael` で生成し、音量を調整しました。ゲームには生成した音声のみを収録しています。

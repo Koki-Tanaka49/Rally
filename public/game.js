@@ -658,6 +658,21 @@ document.addEventListener('visibilitychange', restoreAudio)
 addEventListener('pointerdown', restoreAudio)
 addEventListener('keydown', restoreAudio)
 
+const voices = {}
+let voiceSource
+for (const name of ['win', 'lose', 'p1', 'p2']) {
+  loadSound('/' + name + '.mp3').then(buffer => { voices[name] = buffer })
+    .catch(error => console.warn('勝敗ボイスを読み込めません', name, error))
+}
+
+function announceResult(name) {
+  if (!voices[name] || sound.state !== 'running') return
+  voiceSource = sound.createBufferSource()
+  voiceSource.buffer = voices[name]
+  voiceSource.connect(sound.destination)
+  voiceSource.start()
+}
+
 let cheerClip, cheerSource
 let cheerAt = -Infinity, spinCrowd = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
@@ -803,7 +818,11 @@ function throwConfetti() {
 }
 
 function reactToPoint(left) {
-  if (!result.hidden || duel.challenge || soloChallenge) return
+  if (duel.challenge || soloChallenge) return
+  if (!result.hidden) {
+    announceResult(mode === 'duel' ? (left ? 'p1' : 'p2') : (left ? 'win' : 'lose'))
+    return
+  }
   home.body.express(left)
   const opponent = mode === 'duel' ? players[1].body : cpuBody
   opponent.express(!left)
@@ -823,6 +842,8 @@ function begin() {
   spinCrowd = false
   cheerSource?.stop()
   cheerSource = undefined
+  voiceSource?.stop()
+  voiceSource = undefined
   restart.blur()
   cpuBody.reset()
   for (const rig of players) {

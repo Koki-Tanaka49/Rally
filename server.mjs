@@ -65,6 +65,7 @@ const mac = http.createServer(
   pages(screen, [
     'index.html',
     'matchpoint.jpg',
+    'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
     'spectator.js',
     'arena.js',
