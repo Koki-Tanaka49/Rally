@@ -657,7 +657,6 @@ document.addEventListener('visibilitychange', restoreAudio)
 addEventListener('pointerdown', restoreAudio)
 addEventListener('keydown', restoreAudio)
 
-// contacts.wav はラケット3打、台3打の順で各0.2秒。同じ音が続かないように鳴らす。
 let cheerClip, cheerSource
 let cheerAt = -Infinity, spinCrowd = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
