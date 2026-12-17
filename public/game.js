@@ -811,7 +811,7 @@ function reactToPoint(left) {
     `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
 }
 function begin() {
-  document.body.classList.toggle('solo-pairing', mode === 'solo' && !soloChallenge)
+  document.body.classList.toggle('solo-pairing', mode === 'solo')
   confetti.replaceChildren()
   $('#score-announcement').textContent = ''
   localSwing = undefined
