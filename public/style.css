@@ -302,13 +302,18 @@ body {
 .phone {
   height: 100dvh;
   display: grid;
-  grid-template-rows: 1fr 38%;
+  --grip-height: 38%;
+  grid-template-rows: 1fr var(--grip-height);
   justify-items: center;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  background: var(--grid);
-  color: var(--navy);
+  background:
+    radial-gradient(ellipse 54% 30% at 50% 0,
+      transparent 96%, #81121a 96.5% 98%, #e7b477 98.5% 100%, var(--navy) 100.5%) bottom / 100% var(--grip-height) no-repeat,
+    radial-gradient(#64061033 .65px, transparent .9px) 0 0 / 3px 3px,
+    linear-gradient(145deg, #e52b34, #bc121e 55%, #920d19);
+  color: white;
 }
 .controls {
   align-self: center;
