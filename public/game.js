@@ -984,10 +984,6 @@ function placePaddle(rig, shot, rotation, position) {
   head.copy(player.children[0].position).applyQuaternion(contactRotation)
   rig.strikeGripX = swingCenter.x - head.x
 }
-// 通常対戦で飛び込んだ直後の1球だけ、立て直しに時間がかかる。
-function recoveringFromDive() {
-  return !soloChallenge && receive?.dived
-}
 function returnBall(now, shot) {
   if (phase === 'toss') {
     path = serve(ball.position.y, shot, { keepIn: true })
@@ -1020,7 +1016,7 @@ function returnBall(now, shot) {
   cpuLevel = selectedLevel()
   cpuStart.copy(cpuPoint)
   startFront = cpuFront
-  receive = path.result === 'イン' ? cpuReceive(cpuLevel, cpuStart.x, path, recoveringFromDive()) : undefined
+  receive = path.result === 'イン' ? cpuReceive(cpuLevel, cpuStart.x, path, receive?.rollStreak) : undefined
 }
 function serveBounce(service, t) {
   if (!firstBounce && t >= service.first) {
@@ -1058,7 +1054,7 @@ function outgoing(now, seconds) {
   }
 }
 function positionIncoming(elapsed) {
-  if (cpuPath?.first === undefined) cpuPoint.x = cpuRecoveryX(cpuLevel, from, elapsed / 1000, recoveringFromDive())
+  if (cpuPath?.first === undefined) cpuPoint.x = cpuRecoveryX(cpuLevel, from, elapsed / 1000, receive?.rollStreak)
   if (cpuPath) {
     const t = elapsed / 1000
     if (cpuPath.first !== undefined) serveBounce(cpuPath, t)

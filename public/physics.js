@@ -70,34 +70,40 @@ export const cpuLevels = {
   easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65, lobRate: 0.45 },
   normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 },
   hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.30 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 1.35 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 2.1 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
 
+const rollLimit = 4
+
 // 振り抜きの後半から、追走よりゆっくりした足運びで中央に戻る。
-export function cpuRecoveryX(level, from, seconds, afterDive = false) {
-  const step = level.speed * (afterDive ? 0.16 : 0.55) * Math.max(0, seconds - cpuStrokeDuration / 2)
+export function cpuRecoveryX(level, from, seconds, rollStreak = 0) {
+  const step = level.speed * (rollStreak === rollLimit ? 0.16 : 0.55) * Math.max(0, seconds - cpuStrokeDuration / 2)
   return Math.sign(from) * Math.max(0, Math.abs(from) - step)
 }
 
-export function cpuReceive(level, startX, path, afterDive = false) {
+export function cpuReceive(level, startX, path, rollStreak = 0) {
   const contact = path.at(path.catchAt)
   const reaction = level.reaction + (path.isSmash ? 0.08 : 0)
   const reach = 0.52 + level.speed * Math.max(0, path.catchAt - reaction)
   const dx = contact.x - startX
   const distance = Math.abs(dx)
   // 最強は半台分の移動や、走っても届かない球に飛び込む。空振りは走れる位置まで。
-  const dive = !afterDive && level.diveReach !== undefined && (distance >= level.diveAt || distance > reach)
+  const canDive = level.diveReach !== undefined
+  const recovering = rollStreak === rollLimit
+  const dive = canDive && !recovering && (distance >= level.diveAt || distance > reach)
   const reachable = distance <= reach || (dive && distance <= reach + level.diveReach)
+  const rollDirection = !reachable ? 0 : dive ? Math.sign(dx) : edgeRoll(startX, contact.x)
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
   return {
     reaction,
     forehand: contact.x < center,
     reachable,
-    dived: reachable && dive,
-    rollDirection: !reachable ? 0 : dive ? Math.sign(dx) : edgeRoll(startX, contact.x),
+    rollDirection,
+    // 4連続後の1球も走って横転できたら、新しい連続回数に含める。
+    rollStreak: canDive && rollDirection ? (recovering ? 1 : rollStreak + 1) : 0,
     stretched: distance > reach - 0.72,
     x: reachable ? contact.x : startX + Math.sign(dx) * reach,
     contact,
