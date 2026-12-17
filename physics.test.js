@@ -81,13 +81,13 @@ test('普通の球は全段階で返せ、最強は逆を突かれた速球に�
 
 test('CPUは打った直後の位置を保ち、中央に戻って逆側の速球に追いつく', () => {
   for (const direction of [-1, 1]) {
-    for (const [level, distance] of [
-      [cpuLevels.easy, 0.5], [cpuLevels.normal, 1.35], [cpuLevels.hard, 1.85], [cpuLevels.expert, 3.5],
+    for (const [level, distance, stroke] of [
+      [cpuLevels.easy, 0.5], [cpuLevels.normal, 1.35], [cpuLevels.hard, 1.85], [cpuLevels.expert, 2.4, 'smash'],
     ]) {
       const start = -direction * distance
       const x = direction * 0.6
-      const path = flight({ ...center, x }, (x - start) / level.duration,
-        { ...shot, direction, power: 1, sideTilt: direction * 0.5 })
+      const path = flight({ ...center, x, y: stroke ? 2.4 : center.y }, (x - start) / level.duration,
+        { ...shot, direction, power: 1, sideTilt: direction * 0.5 }, 0, stroke)
       assert.equal(path.result, 'イン')
       assert.equal(cpuRecoveryX(level, start, 0.18), start)
       const ready = cpuRecoveryX(level, start, level.duration)
@@ -106,8 +106,8 @@ test('最強は中央に戻り切る前でも逆側の速球に飛び込んで�
     { ...shot, power: 1, sideTilt: 0.5, twist: 0.7 }, 1)
   assert.equal(path.result, 'イン')
   const ready = cpuRecoveryX(level, start, level.duration * bounceAt)
-  assert.equal(cpuReceive(level, ready, path).dived, true)
-  assert.equal(cpuReceive(level, ready, path, true).reachable, false)
+  assert.equal(cpuReceive(level, ready, path).rollStreak, 1)
+  assert.equal(cpuReceive(level, ready, path, 4).reachable, false)
 })
 
 test('CPUは左右の外から端を狙っても台の内側でバウンドさせる', () => {
@@ -693,7 +693,7 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
   const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
   assert.equal(smash.result, 'イン')
   const x = smash.at(smash.catchAt).x
-  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, true], [2.25, false, true], [2.8, false, true], [3.19, false, true], [3.21, false, false]]) {
+  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, true], [2.25, false, true], [2.8, false, true], [3.19, false, true], [3.21, false, true], [3.94, false, true], [3.96, false, false]]) {
     assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
@@ -843,10 +843,10 @@ test('最強は左右に半台分から横転し、速いスマッシュも飛�
   for (const d of [-1, 1]) {
     const path = flight({ ...center, y: 2.4 }, 0, { ...shot, direction: d, brush: 0, sideTilt: d * 0.5 }, 0, 'smash')
     const x = path.at(path.catchAt).x
-    for (const distance of [1.59, 1.61, 2.25, 2.8, 3.19, 3.21]) {
+    for (const distance of [1.59, 1.61, 2.25, 2.8, 3.19, 3.21, 3.94, 3.96]) {
       const receive = cpuReceive(cpuLevels.expert, x - d * distance, path)
-      assert.equal(receive.rollDirection, distance >= 1.61 && distance <= 3.19 ? d : 0)
-      assert.equal(receive.reachable, distance !== 3.21)
+      assert.equal(receive.rollDirection, distance >= 1.61 && distance <= 3.94 ? d : 0)
+      assert.equal(receive.reachable, distance !== 3.96)
       if (!receive.rollDirection) continue
       assert.equal(receive.x, x)
       const lob = cpuReturn(cpuLevels.expert, receive, path, false, 1)
@@ -859,17 +859,17 @@ test('最強は左右に半台分から横転し、速いスマッシュも飛�
   }
 })
 
-test('最強の飛び込み直後は逆角への早いカットとスマッシュが決まり、中央と同じ側は守る', () => {
+test('最強の4連続ローリング直後は逆角への早いカットとスマッシュが決まり、中央と同じ側は守る', () => {
   const level = cpuLevels.expert
   for (const d of [-1, 1]) {
     const attack = { ...shot, direction: d, power: 1, sideTilt: d * 0.6, brush: 0 }
     const first = flight({ ...center, y: 2.4 }, 0, attack, 0, 'smash')
     assert.equal(first.result, 'イン')
-    const dive = cpuReceive(level, 0, first)
-    assert.ok(dive.dived)
+    const dive = cpuReceive(level, 0, first, 3)
+    assert.equal(dive.rollStreak, 4)
     const lob = cpuReturn(level, dive, first, false, 1)
     for (const t of [lob.impact + 0.055, lob.smashAt]) {
-      const start = cpuRecoveryX(level, dive.x, t, dive.dived)
+      const start = cpuRecoveryX(level, dive.x, t, dive.rollStreak)
       const origin = lob.at(t)
       origin.z *= -1
       const timing = (lob.receiveAt - t) / (lob.receiveAt - lob.impact)
@@ -877,16 +877,54 @@ test('最強の飛び込み直後は逆角への早いカットとスマッシ�
         const cut = { ...attack, direction: -d, sideTilt: -0.7 * d, twist: -d, brush: -0.55 }
         const path = flight(origin, lob.vx, cut, timing)
         assert.equal(path.result, 'イン')
-        assert.equal(cpuReceive(level, start, path, dive.dived).reachable, false)
+        assert.equal(cpuReceive(level, start, path, dive.rollStreak).reachable, false)
       }
       for (const side of [-1, 0, 1]) {
         const hit = { ...attack, direction: side * d || d, sideTilt: side * d * 0.6 }
         const path = flight(origin, lob.vx, hit, timing, 'smash')
         assert.equal(path.result, 'イン')
-        const next = cpuReceive(level, start, path, dive.dived)
+        const next = cpuReceive(level, start, path, dive.rollStreak)
         assert.equal(next.reachable, side !== -1)
-        if (next.reachable) assert.ok(cpuReceive(level, 0, first, next.dived).dived)
+        if (next.reachable) assert.equal(cpuReceive(level, 0, first, next.rollStreak).rollStreak, 1)
       }
     }
   }
+})
+
+test('最強は左右交互のスマッシュを4連続で拾い、5球目の逆角は届かない', () => {
+  const level = cpuLevels.expert
+  for (const side of [-1, 1]) {
+    let origin = { ...center, y: 2.4 }, start = 0, vx = 0, timing = 0, streak = 0
+    for (let i = 1; i <= 5; i++) {
+      const direction = i % 2 ? side : -side
+      const hit = { ...shot, direction, power: 1, sideTilt: direction * 0.6, brush: 0 }
+      const path = flight(origin, vx, hit, timing, 'smash')
+      assert.equal(path.result, 'イン')
+      const r = cpuReceive(level, start, path, streak)
+      if (i === 5) {
+        assert.equal(cpuReceive(level, start, path, 3).reachable, true)
+        assert.equal(r.reachable, false)
+        assert.equal(r.rollStreak, 0)
+        break
+      }
+      assert.equal(r.rollDirection, direction)
+      assert.equal(r.rollStreak, i)
+      streak = r.rollStreak
+      const lob = cpuReturn(level, r, path, false, 1)
+      assert.equal(lob.result, 'イン')
+      start = cpuRecoveryX(level, r.x, lob.smashAt, streak)
+      origin = lob.at(lob.smashAt)
+      origin.z *= -1
+      vx = lob.vx
+      timing = (lob.receiveAt - lob.smashAt) / (lob.receiveAt - lob.impact)
+    }
+  }
+})
+
+test('通常返球や難易度変更で連続が切れ、制限中の横転は次の1回になる', () => {
+  const { expert, hard } = cpuLevels
+  const path = { catchAt: 1.2, at: () => ({ ...center, x: 1.6 }) }
+  assert.equal(cpuReceive(expert, 1.6, path, 3).rollStreak, 0)
+  assert.equal(cpuReceive(hard, -1.6, path, 4).rollStreak, 0)
+  assert.equal(cpuReceive(expert, -1.6, path, 4).rollStreak, 1)
 })
