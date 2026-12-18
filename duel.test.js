@@ -515,8 +515,8 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
   ]) {
     const hits = [], misses = []
     const game = new Duel({
-      hit(slot, shot, pos, now, roll, cut, closeSave) { hits.push([roll, closeSave]) },
-      miss(slot) { misses.push(slot) },
+      hit(slot, shot, pos, now, roll, cut, closeSave, stretch) { hits.push([roll, closeSave, stretch]) },
+      miss(slot, shot, now, direction, x) { misses.push([slot, direction, x]) },
     })
     game.phase = 'flight'
     game.since = 0
@@ -533,10 +533,15 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
       game.advance(t + 800)
       assert.deepEqual(game.score, [1, 0])
       assert.deepEqual(hits, [])
-      assert.deepEqual(misses, [1])
+      assert.equal(misses.length, 1)
+      const [slot, direction, x] = misses[0]
+      assert.equal(slot, 1)
+      assert.equal(direction, -sign)
+      assert.ok((x + game.path.at(t / 1000).x) * sign >= 0.379)
     } else {
       assert.deepEqual(misses, [])
-      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, tilt !== 0 && startX >= 3.20]])
+      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, tilt !== 0 && startX >= 3.20,
+        startX === 1.35 ? -sign : 0]])
       assert.equal(!!game.path.smashAt, expected !== 'normal')
       assert.equal(game.path.result, 'イン')
       if (expected === 'roll') assert.ok(game.path.impact > 1.1)
@@ -846,4 +851,14 @@ test('2人チャレンジは台の両端ぎりぎりで横転したときだけ�
     game.swing(1, { ...back, brush }, game.path.receiveAt * 1000)
     assert.deepEqual(saves, [expected])
   }
+})
+
+test('トス音はサーバーのトス成立時だけ一度鳴る', () => {
+  let count = 0
+  const game = new Duel({ toss: () => count++ })
+  game.toss(1, 0)
+  assert.equal(count, 0)
+  game.toss(0, 10)
+  game.toss(0, 20)
+  assert.equal(count, 1)
 })

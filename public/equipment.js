@@ -8,7 +8,7 @@ export const paddleHeight = 0.37
 export const rubberOffset = 0.035
 export const rubberDepth = 0.047
 
-// 柄へ絞り込むブレード。表は−Z。判定に使う幅・高さとラバー厚に面取りを含める。
+// 柄へ絞り込むブレード。表は−Z。判定寸法と厚みは保ち、描画する面だけ縦横を縮める。
 function blade(inset, thickness, red) {
   const edge = 0.004
   const w = paddleRadius - edge - inset, h = paddleHeight - edge - inset
@@ -26,7 +26,7 @@ function blade(inset, thickness, red) {
   const { position, uv } = geometry.attributes
   for (let i = 0; i < position.count; i++)
     uv.setXY(i, 0.5 + (red ? -1 : 1) * position.getX(i) / (2 * paddleRadius), 0.5 + position.getY(i) / (2 * paddleHeight))
-  return geometry
+  return geometry.scale(0.9, 0.9, 1)
 }
 const core = blade(0, rubberOffset * 2)
 const ply = blade(-0.0004, 0.012)

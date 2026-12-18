@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, contactTime, bounceAt, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -801,8 +801,10 @@ test('CPUは届く大きな横移動で確率によらず高く返し、協力�
         if (distance === 3.03) {
           assert.ok(lob.smashAt)
           assert.equal(lob.result, 'イン')
-        } else if (distance === 3.02 && !challenge) {
-          // 「中」は横転しなくても守備範囲ぎりぎりなら通常のロブを返す。
+        } else if (distance === 3.02) {
+          // 腕を伸ばす返球は協力でも浮き、横転より早く着台する。
+          assert.equal(receive.stretch, d)
+          assert.ok(lob.smashAt)
           assert.ok(Math.abs(lob.impact - 1.02) < 1e-9)
         } else assert.equal(lob, undefined)
       }
@@ -905,6 +907,7 @@ test('最強は左右交互のスマッシュを4連続で拾い、5球目の逆
         assert.equal(cpuReceive(level, start, path, 3).reachable, true)
         assert.equal(r.reachable, false)
         assert.equal(r.rollStreak, 0)
+        assert.equal(r.missRoll, direction)
         break
       }
       assert.equal(r.rollDirection, direction)
@@ -952,5 +955,39 @@ test('CPUは各難易度の守備範囲ぎりぎりで横転して返したと�
     const miss = cpuReceive(level, start - 0.2, path)
     assert.equal(miss.reachable, false)
     assert.equal(miss.closeSave, false)
+    assert.equal(miss.missRoll, 1)
+    assert.ok(miss.contact.x - miss.x >= 0.379)
+    assert.equal(cpuReturn(level, miss, path, false, 0), undefined)
+  }
+})
+
+test('最強の通常返球だけ緩急があり、直前の打点の逆角を狙っても台に収まる', () => {
+  for (const level of Object.values(cpuLevels)) for (const challenge of [true, false]) {
+    for (const d of [-1, 1]) for (const from of [-2.5, 0, 2.5]) {
+      for (const [pace, seconds] of [[0, 0.47], [0.4, 0.54], [0.7, 0.76]]) {
+        const drive = cpuDrive(level, from, d, challenge, 0.5, pace, 0.79)
+        if (level === cpuLevels.expert && !challenge) {
+          assert.equal(drive.duration, seconds)
+          assert.ok(drive.x * d < -1.2)
+          assert.ok(Math.abs(from * (1 - bounceAt) + drive.x * bounceAt) <= 1.551)
+          assert.equal(cpuDrive(level, from, d, false, 0.5, pace, 0.8).x, 0)
+        } else assert.deepEqual(drive, { duration: level.duration, x: 0 })
+      }
+    }
+  }
+})
+
+test('腕を伸ばす範囲では伏せた面でも浮き、最強CPUも横転前に腕を伸ばして返す', () => {
+  for (const d of [-1, 1]) {
+    assert.equal(reachDirection(-d, d * 1.5), 0)
+    assert.equal(reachDirection(-d * 1.1, d * 1.5), d)
+    const lob = stretchLob({ ...center, x: 1.5 * d, y: 0.7 }, 0, { ...shot, lift: -1 }, 0)
+    assert.ok(lob.smashAt)
+    const level = cpuLevels.expert
+    const x = lob.at(lob.catchAt).x
+    const receive = cpuReceive(level, x - d * 1.4, lob)
+    assert.equal(receive.stretch, d)
+    assert.equal(receive.rollDirection, 0)
+    assert.ok(cpuReturn(level, receive, lob, false, 1).smashAt)
   }
 })

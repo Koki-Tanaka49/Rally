@@ -79,19 +79,56 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
   return source
 }
 
-export function rollSaveSound() {
+const air = sound.createBuffer(1, Math.round(sound.sampleRate * 0.42), sound.sampleRate)
+const noise = air.getChannelData(0)
+for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1
+
+export const missSound = () => airSound(1600, 320, 0.055, 0.65, 0.19)
+
+function airSound(from, to, attack, peak, duration) {
   if (sound.state !== 'running') return
   const now = sound.currentTime
+  const source = sound.createBufferSource()
+  source.buffer = air
+  const filter = sound.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.setValueAtTime(from, now)
+  filter.frequency.exponentialRampToValueAtTime(to, now + duration)
+  const gain = sound.createGain()
+  gain.gain.setValueAtTime(0, now)
+  gain.gain.linearRampToValueAtTime(peak, now + attack)
+  gain.gain.linearRampToValueAtTime(0, now + duration)
+  source.connect(filter).connect(gain).connect(sound.destination)
+  source.start(now, 0, duration)
+}
+
+function chirp(start, from, to, duration, volume) {
   const tone = sound.createOscillator()
   const gain = sound.createGain()
-  tone.frequency.setValueAtTime(330, now)
-  tone.frequency.linearRampToValueAtTime(990, now + 0.12)
-  gain.gain.setValueAtTime(0, now)
-  gain.gain.linearRampToValueAtTime(0.16, now + 0.018)
-  gain.gain.linearRampToValueAtTime(0, now + 0.18)
+  tone.frequency.setValueAtTime(from, start)
+  tone.frequency.exponentialRampToValueAtTime(to, start + duration * 0.65)
+  gain.gain.setValueAtTime(0, start)
+  gain.gain.linearRampToValueAtTime(volume, start + 0.012)
+  gain.gain.exponentialRampToValueAtTime(0.001, start + duration)
   tone.connect(gain).connect(sound.destination)
-  tone.start(now)
-  tone.stop(now + 0.18)
+  tone.start(start)
+  tone.stop(start + duration)
+}
+
+export function tossSound() {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  airSound(320, 1250, 0.16, 0.16, 0.42)
+  chirp(now, 310, 820, 0.24, 0.19)
+  chirp(now + 0.105, 660, 1175, 0.29, 0.12)
+}
+
+export function rollSound() {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  chirp(now, 420, 155, 0.14, 0.22)
+  chirp(now + 0.08, 520, 196, 0.13, 0.19)
+  chirp(now + 0.155, 310, 620, 0.17, 0.15)
 }
 
 function resumeSound() {

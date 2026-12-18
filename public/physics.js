@@ -19,6 +19,8 @@ export function edgeRoll(from, to, threshold = 8.5 / 9) {
   return Math.abs(dx) >= 2 * tableHalfWidth * threshold ? Math.sign(dx) : 0
 }
 
+export const reachDirection = (from, to) => edgeRoll(from, to, 0.8)
+
 // 横移動に上限のないプレイヤーは、ほぼ台幅いっぱいの横転だけを対象にする。
 export function isWideSave(from, to) {
   return edgeRoll(from, to, 0.99) !== 0
@@ -94,32 +96,35 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
   const reach = 0.52 + level.speed * Math.max(0, path.catchAt - reaction)
   const dx = contact.x - startX
   const distance = Math.abs(dx)
-  // 最強は半台分の移動や、走っても届かない球に飛び込む。空振りは走れる位置まで。
+  // 最強は半台分の移動や、走っても届かない球に飛び込む。
   const canDive = level.diveReach !== undefined
   const recovering = rollStreak === rollLimit
   const dive = canDive && !recovering && (distance >= level.diveAt || distance > reach)
   const limit = dive ? reach + level.diveReach : reach
   const reachable = distance <= limit
   const rollDirection = !reachable ? 0 : dive ? Math.sign(dx) : edgeRoll(startX, contact.x)
+  const missRoll = !reachable && distance >= tableHalfWidth ? Math.sign(dx) : 0
+  const stretch = reachable && !rollDirection
+    ? (canDive && distance >= 1.2 ? Math.sign(dx) : reachDirection(startX, contact.x)) : 0
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
   return {
     reaction,
     forehand: contact.x < center,
     reachable,
-    rollDirection,
+    rollDirection, missRoll, stretch,
     closeSave: !!rollDirection && limit - distance < 0.16,
     // 4連続後の1球も走って横転できたら、新しい連続回数に含める。
     rollStreak: canDive && rollDirection ? (recovering ? 1 : rollStreak + 1) : 0,
     stretched: distance > reach - 0.72,
-    x: reachable ? contact.x : startX + Math.sign(dx) * reach,
+    x: reachable ? contact.x : startX + Math.sign(dx) * (missRoll ? Math.min(limit, distance - 0.38) : reach),
     contact,
   }
 }
 
 export function cpuReturn(level, receive, path, challenge, random) {
   const { contact, reachable, stretched, rollDirection } = receive
-  if (!challenge && reachable && !stretched && !rollDirection &&
+  if (!challenge && reachable && !stretched && !rollDirection && !receive.stretch &&
       smashWindow(path, path.catchAt) && contact.y >= smashHeight) {
     return flight({ ...contact, z: -contact.z }, path.vx, {
       power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
@@ -130,9 +135,9 @@ export function cpuReturn(level, receive, path, challenge, random) {
 
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
 export function cpuLob(level, receive, challenge, random) {
-  if (!receive.reachable || (challenge && !receive.rollDirection)) return
+  if (!receive.reachable || (challenge && !receive.rollDirection && !receive.stretch)) return
   const practice = level === cpuLevels.easy || level === cpuLevels.normal
-  const lob = receive.rollDirection || (practice && receive.stretched) || random < level.lobRate
+  const lob = receive.rollDirection || receive.stretch || (practice && receive.stretched) || random < level.lobRate
   if (!lob) return
   const { x, y, z } = receive.contact
   return flight({ x, y, z: -z }, 0, {
@@ -156,6 +161,20 @@ export function strongDrive(shot) {
 export function smashPreview(path, seconds, margin = 0) {
   if (path?.smashAt === undefined || seconds >= path.second) return false
   return withinReach({ face: 'front', brush: 0 }, -path.at(path.smashAt).z, null, scoopLimit, cutLimit, margin)
+}
+
+// 通常返球は打つ瞬間にコースと到達時刻を一度だけ決める。
+export function cpuDrive(level, from, receiverX, challenge, aim, pace, corner) {
+  let duration = level.duration
+  if (level === cpuLevels.expert && !challenge) {
+    if (pace < 0.4) duration = 0.47
+    else if (pace >= 0.7) duration = 0.76
+    if (receiverX !== 0 && corner < 0.8) {
+      const inset = aim * 0.14
+      aim = receiverX > 0 ? inset : 1 - inset
+    }
+  }
+  return { duration, x: cpuAim(level, from, aim) }
 }
 
 export function cpuAim(level, from, random) {
@@ -261,6 +280,11 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
   }
   const second = land + 2 * rebound / gravity
   return { result, first, impact, receiveAt, catchAt, second, vx: reboundX, at }
+}
+
+// 伸びきった腕では面を伏せても上に弾く。
+export function stretchLob(pos, incomingX, shot, timing) {
+  return flight(pos, incomingX, { ...shot, lift: Math.max(-0.5, shot.lift) }, timing, 'lob')
 }
 
 export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain = 0) {
