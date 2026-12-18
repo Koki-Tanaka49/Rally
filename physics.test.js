@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, missedDive, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -841,7 +841,7 @@ test('通常のCPU球は各難易度で手元を狙える。深いサーブと�
   assert.equal(perfectTimeMs(0.8, 1.3, 1.1), 1050)
 })
 
-test('最強は左右に半台分から横転し、速いスマッシュも飛び込みで拾って高く返す', () => {
+test('最強は左右に半台分から横転し、速いスマッシュも飛び込みで拾いロブを選んだ場合は高く返す', () => {
   for (const d of [-1, 1]) {
     const path = flight({ ...center, y: 2.4 }, 0, { ...shot, direction: d, brush: 0, sideTilt: d * 0.5 }, 0, 'smash')
     const x = path.at(path.catchAt).x
@@ -989,5 +989,36 @@ test('腕を伸ばす範囲では伏せた面でも浮き、最強CPUも横転�
     assert.equal(receive.stretch, d)
     assert.equal(receive.rollDirection, 0)
     assert.ok(cpuReturn(level, receive, lob, false, 1).smashAt)
+  }
+})
+
+test('左右の端を拾えないときは打点の手前まで横転し、中央や近い球は追い越さない', () => {
+  for (const d of [-1, 1]) {
+    const dive = missedDive(0, d * 1.6)
+    assert.equal(dive.direction, d)
+    assert.ok(Math.abs(dive.x - d * 1.22) < 1e-9)
+    assert.equal(missedDive(-d * 1.5, d), undefined)
+    assert.equal(missedDive(d * 0.2, d * 1.7), undefined)
+    assert.equal(missedDive(d * 3, d * 1.3), undefined)
+  }
+})
+
+test('最強のスマッシュ守備は通常姿勢で90%、横転で75%を通常返球にし、伸ばしは必ず浮く', () => {
+  for (const d of [-1, 1]) {
+    const attack = flight({ ...center, y: 2.4 }, 0,
+      { ...shot, power: 1, direction: d, sideTilt: d * 0.6, brush: 0 }, 0, 'smash')
+    const x = attack.at(attack.catchAt).x
+    const level = cpuLevels.expert
+    for (const [distance, rate] of [[0.4, 0.9], [1.4, 0], [1.8, 0.75]]) {
+      const receive = cpuReceive(level, x - d * distance, attack)
+      assert.equal(receive.reachable, true)
+      const reply = random => cpuReturn(level, receive, attack, false, random)
+      if (rate) assert.equal(reply(rate - 0.0001), undefined)
+      assert.ok(reply(rate).smashAt)
+      assert.ok(reply(1).smashAt)
+      assert.equal(!!cpuReturn(level, receive, attack, true, 0)?.smashAt, distance > 1)
+    }
+    const hard = cpuReceive(cpuLevels.hard, x, attack)
+    assert.ok(cpuReturn(cpuLevels.hard, hard, attack, false, 0.19).smashAt)
   }
 })

@@ -19,6 +19,13 @@ export function edgeRoll(from, to, threshold = 8.5 / 9) {
   return Math.abs(dx) >= 2 * tableHalfWidth * threshold ? Math.sign(dx) : 0
 }
 
+// 受け手から見て、半台以上離れた外側の球だけを追って飛び込む。
+export function missedDive(from, to) {
+  const direction = Math.sign(to)
+  if (Math.abs(to) < 1.2 || direction * (to - from) < tableHalfWidth) return
+  return { direction, x: to - direction * 0.38 }
+}
+
 export const reachDirection = (from, to) => edgeRoll(from, to, 0.8)
 
 // 横移動に上限のないプレイヤーは、ほぼ台幅いっぱいの横転だけを対象にする。
@@ -77,7 +84,7 @@ export const cpuLevels = {
   easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65, lobRate: 0.45 },
   normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 },
   hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.30 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 2.1 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 2.1, smashDrive: 0.90, rollSmashDrive: 0.75 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
@@ -130,14 +137,17 @@ export function cpuReturn(level, receive, path, challenge, random) {
       power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
     }, 0, 'smash')
   }
-  return cpuLob(level, receive, challenge, random)
+  return cpuLob(level, receive, challenge, random, path.isSmash)
 }
 
 // 球の左右は画面のまま、奥行きだけCPUから見た向きにする。
-export function cpuLob(level, receive, challenge, random) {
+export function cpuLob(level, receive, challenge, random, smash = false) {
   if (!receive.reachable || (challenge && !receive.rollDirection && !receive.stretch)) return
   const practice = level === cpuLevels.easy || level === cpuLevels.normal
-  const lob = receive.rollDirection || receive.stretch || (practice && receive.stretched) || random < level.lobRate
+  // 最強は横転しながらでもスマッシュを低く返せる。腕が伸びきったときは必ず浮く。
+  const lob = level === cpuLevels.expert && smash && !challenge && !receive.stretch
+    ? random >= (receive.rollDirection ? level.rollSmashDrive : level.smashDrive)
+    : receive.rollDirection || receive.stretch || (practice && receive.stretched) || random < level.lobRate
   if (!lob) return
   const { x, y, z } = receive.contact
   return flight({ x, y, z: -z }, 0, {
