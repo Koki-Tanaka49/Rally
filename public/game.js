@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  edgeRoll, missedDive, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -808,6 +808,8 @@ function readyForServe(now) {
   switchedFace = earlyReturn = undefined
   to = 0
   home.hitAt = -Infinity
+  home.missX = undefined
+  home.rollDirection = 0
   home.strikeFace = undefined
   const mine = playerServes(score, losses)
   // CPUは自分のサーブごとに表と裏を交互に使う。レットなら同じ面でやり直す。
@@ -910,9 +912,21 @@ function requestRestart() {
 }
 points.onclick = requestRestart
 restart.onclick = requestRestart
+function finishDive(rig, startX, endX, now) {
+  const dive = missedDive(startX, endX)
+  if (!dive || rig.missX !== undefined) return
+  rig.hitAt = now
+  rig.rollStart = rig.lean
+  rig.rollDirection = dive.direction
+  rig.stretch = 0
+  rig.missX = dive.x
+  rollSound()
+}
 function point(now, winner) {
-  phase = 'point'
   if (earlyReturn) missSwing(home, earlyReturn.shot, now)
+  if (phase === 'in' && winner === 'cpu')
+    finishDive(home, receiverX, cpuPath ? cpuPath.at(cpuPath.receiveAt).x : to, now)
+  phase = 'point'
   earlyReturn = undefined
   pointAt = now
   if (winner === 'player') score++
@@ -1256,6 +1270,8 @@ const duel = new Duel({
   bounce: () => tableHit(),
   count: challengeCount,
   point(winner, now) {
+    if (winner === duel.source && duel.path?.result === 'イン')
+      finishDive(players[1 - winner], duel.receiverX, -duel.path.at(duel.path.receiveAt).x, now)
     if (winner !== null) celebrate(now, duel.streak, winner === duel.source && duel.path?.isSmash)
     showScore()
     if (winner !== null) reactToPoint(winner === 0)
@@ -1627,7 +1643,7 @@ function frame(now) {
   const mine = playerServes(score, losses)
   // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
   const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
-  let targetX = path ? from : to
+  let targetX = path ? from : home.missX ?? to
   let approach, highBall
   if (phase === 'in') {
     targetX = bounced ? ball.position.x : cpuPath ? to : T.MathUtils.lerp(from, to, bounceAt)
@@ -1635,7 +1651,7 @@ function frame(now) {
     const contact = cpuPath?.at(contactAge)
     if (contact) highBall = prepareHighBall(contact.y, contactAge - (now - since) / 1000)
     const aimX = contact ? contact.x : T.MathUtils.lerp(from, to, contactAge / driveDuration)
-    approach = approachEdge(receiverX, aimX, (now - since) / 1000, earlyReturn,
+    approach = approachEdge(receiverX, aimX, targetX, (now - since) / 1000, earlyReturn,
       !soloChallenge && cpuPath?.smashAt !== undefined)
   }
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
@@ -1700,10 +1716,16 @@ function rollProgress(direction, elapsed) {
   return direction && phase > 0 && phase < 1 ? direction * phase : 0
 }
 
-// 打点が確定するまでは小さな踏み込みだけ。予約中は打点に向かって身を乗り出す。
-function approachEdge(startX, endX, seconds, pending, smashable) {
+// 入力前は通常の足運びを保ち、端の球を追い越さない。横転は失点確定後に始める。
+function approachEdge(startX, endX, targetX, seconds, pending, smashable) {
   const direction = mode === 'duel' ? duel.rollDirection(endX) : edgeRoll(startX, endX)
-  if (!direction || smashable || (pending && isCut(pending.shot, mode === 'duel' ? duel.path : cpuPath))) return
+  if (!direction || smashable) {
+    if (pending) return
+    const dive = missedDive(startX, endX)
+    if (dive && (targetX - dive.x) * dive.direction > 0) return dive
+    return
+  }
+  if (pending && isCut(pending.shot, mode === 'duel' ? duel.path : cpuPath)) return
   const step = Math.min(1, seconds * 1.8)
   return { x: T.MathUtils.lerp(startX, endX, 0.50 * step), direction, contact: pending?.contact }
 }
@@ -1912,7 +1934,7 @@ function drawDuel(now, dt) {
     const contactAge = queued ? (queued.contact - duel.since) / 1000 : path?.receiveAt
     const contact = receiving ? path.at(contactAge) : undefined
     const highBall = receiving ? prepareHighBall(contact.y, contactAge - (now - duel.since) / 1000) : 0
-    const approach = receiving ? approachEdge(duel.receiverX, -contact.x, (now - duel.since) / 1000, queued,
+    const approach = receiving ? approachEdge(duel.receiverX, -contact.x, targetX, (now - duel.since) / 1000, queued,
       !duel.challenge && path.smashAt !== undefined) : undefined
     drawHuman(rig, now, dt, {
       incomingPoint: queued && !approach && contact && predictedPoint.set(-contact.x, contact.y, -contact.z),
