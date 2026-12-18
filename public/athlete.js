@@ -379,7 +379,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const axes = new T.Vector3(sign, 1, sign)
   const grip = new T.Vector3(),
     free = new T.Vector3()
-  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0) {
+  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0, stretch = 0) {
     grip
       .set(0, near ? 0 : -gripHeight, 0)
       .applyQuaternion(racket.quaternion)
@@ -388,12 +388,13 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const lift = setup ? T.MathUtils.smoothstep(tossAge, 0, 0.22) : 0
     // 左手を球の真下に置ける位置に立つ。面を返しても軸足を動かさない。
     const x = T.MathUtils.lerp(near ? targetX + offset : grip.x + offset, -sign * 0.41, setup)
-    if (near) root.position.x = x
+    const hipsX = x - 0.42 * stretch
+    if (near) root.position.x = hipsX
     else {
-      const nextX = T.MathUtils.damp(root.position.x, x, 10, dt)
+      const nextX = T.MathUtils.damp(root.position.x, hipsX, 10, dt)
       // 飛び込みではラケットだけ先に届かせ、打球後に腰が追いつく。
       const lag = 0.51 + 0.4 * T.MathUtils.smoothstep(Math.abs(tumble), 0, 0.18)
-      root.position.x = T.MathUtils.lerp(T.MathUtils.clamp(nextX, x - lag, x + lag), x, setup)
+      root.position.x = T.MathUtils.lerp(T.MathUtils.clamp(nextX, hipsX - lag, hipsX + lag), hipsX, setup)
     }
     const clearance = near ? T.MathUtils.lerp(0.29, 0.59, cross) : 0.59
     const step = Math.max(3.12, -sign * grip.z + clearance)
@@ -451,7 +452,8 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const tuck = T.MathUtils.smoothstep(phase, 0.1, 0.35) * (1 - T.MathUtils.smoothstep(phase, 0.63, 0.78))
     const land = T.MathUtils.smoothstep(phase, 0.68, 0.82) * (1 - T.MathUtils.smoothstep(phase, 0.85, 1))
     const bank = moving < 0 ? 0 : (moving === 0 ? -1 : 1) * 0.055 * liftFoot
-    body.rotation.z = bank
+    body.rotation.z = bank - sign * stretch * 0.48
+    body.position.y -= 0.14 * Math.abs(stretch)
     if (tumble) {
       const dive = T.MathUtils.smoothstep(phase, 0, 0.26) * (1 - T.MathUtils.smoothstep(phase, 0.66, 1))
       const twist = -direction * (0.82 - 1.14 * T.MathUtils.smoothstep(phase, 0.26, 0.78))

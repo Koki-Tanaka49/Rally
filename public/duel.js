@@ -1,4 +1,4 @@
-import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.36
 const lobSlack = 0.32
@@ -47,6 +47,7 @@ export class Duel {
     if (this.phase !== 'idle' || slot !== this.server) return
     this.phase = 'toss'
     this.since = now
+    this.events.toss?.()
   }
 
   // 前の打点から相手の打球後に移動できた距離。残りは腕を伸ばして拾う。
@@ -154,7 +155,7 @@ export class Duel {
 
   hit(slot, shot, now, inputAt = this.pending?.start ?? now) {
     const pos = this.position(slot)
-    let rollDirection = 0, closeSave = false
+    let rollDirection = 0, stretch = 0, closeSave = false
     const cut = isCut(shot, this.path)
     if (this.phase === 'toss') {
       this.path = serve(pos.y, shot, { keepIn: true })
@@ -169,7 +170,9 @@ export class Duel {
       const limit = this.alignedSmashReturn(shot) ? 1.67 : 1.42
       if (beyond > limit + rollBonus) {
         this.pending = undefined
-        this.events.miss?.(slot, shot, now)
+        const direction = Math.sign(dx)
+        const shortfall = Math.max(0.38, beyond - limit - rollBonus)
+        this.events.miss?.(slot, shot, now, direction, pos.x - direction * shortfall)
         return this.point(this.source, now)
       }
       const stretched = gap > lobSlack && !cut
@@ -187,8 +190,11 @@ export class Duel {
         mistimed || (pressured && (soft || lifting)) ||
         (lifting && pos.y < 1.35)
       )
-      if (beyond > 0 || (!cut && (!smash || rescue || floats)))
+      const defensive = !cut && (!smash || rescue || floats)
+      if (beyond > 0 || defensive)
         rollDirection = roll
+      if (!rollDirection && defensive)
+        stretch = reachDirection(this.receiverX, pos.x)
       closeSave = this.challenge ? !!rollDirection && isWideSave(this.receiverX, pos.x) : beyond > limit
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, inputAt, this.since, impact, receiveAt, this.path.second)
@@ -197,7 +203,8 @@ export class Duel {
       const strain = rollDirection ? 1 : stroke === 'lob' ? Math.min(1, gap / armReach(shot))
         : Math.min(1, gap / lobSlack) * (1 - cutReach(shot.brush))
       this.receiverX = this.path.at(0).x
-      this.path = flight(pos, -vx, shot, Math.max(-1, Math.min(1, timing)), stroke, strain)
+      const offset = Math.max(-1, Math.min(1, timing))
+      this.path = stretch ? stretchLob(pos, -vx, shot, offset) : flight(pos, -vx, shot, offset, stroke, strain)
     }
     this.phase = 'flight'
     this.ball = pos
@@ -205,7 +212,7 @@ export class Duel {
     this.since = now
     this.firstBounce = this.bounced = false
     this.switched[slot] = this.pending = undefined
-    this.events.hit?.(slot, shot, pos, now, rollDirection, cut, closeSave)
+    this.events.hit?.(slot, shot, pos, now, rollDirection, cut, closeSave, stretch)
   }
 
   point(winner, now) {

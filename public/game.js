@@ -1,4 +1,4 @@
-import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, rollSaveSound } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
 import { connectScreen, remoteMatch } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, tableFrame } from './equipment.js'
@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuAim, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  edgeRoll, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -347,7 +347,7 @@ function human(slot) {
     readout: document.querySelectorAll('.readout')[slot],
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
-    hitAt: -Infinity, lean: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
+    hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
   }
 }
 const players = [human(0), human(1)]
@@ -452,7 +452,7 @@ function ballTrail() {
   const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
   let length = 0, wasSmash = false, lifetime
   function sampleTrail(now, active, smash = false) {
-    lifetime = smash ? 210 : 145
+    lifetime = smash ? 210 : 205
     if (!active || smash !== wasSmash || now - samples[0].time > lifetime) length = 0
     wasSmash = smash
     if (active) {
@@ -479,7 +479,7 @@ function ballTrail() {
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
         // 炎は球のすぐ後ろで広がり、赤い尾の先に向かって細くなる。
-        let width = 0.064 * Math.sqrt(strength)
+        let width = 0.072 * Math.sqrt(strength)
         if (smash) {
           const flicker = Math.sin(3 * angle + time / 17)
           const flare = Math.min(1, (1 - strength) * 6)
@@ -491,7 +491,7 @@ function ballTrail() {
         positions.setXYZ(i * sides + j, point.x + vertical.x * y,
           point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
         if (smash) colors.setXYZW(i * sides + j, tint.r, tint.g, tint.b, 0.9 * Math.sqrt(strength))
-        else colors.setXYZW(i * sides + j, 1, 0.41 + 0.35 * strength, 0.13, 0.68 * strength ** 2)
+        else colors.setXYZW(i * sides + j, 1, 0.41 + 0.35 * strength, 0.13, 0.78 * strength ** 1.5)
       }
     }
     geometry.setDrawRange(0, (length - 1) * sides * 6)
@@ -519,7 +519,7 @@ function drawRipple(state, t) {
     if (t < impact) contact = first
     else if (['イン', '自陣に落下', 'レット'].includes(result))
       contact = t >= second ? second : impact
-  } else if (!vs && state === 'in') contact = cpuLevel.duration * bounceAt
+  } else if (!vs && state === 'in') contact = driveDuration * bounceAt
   if (contact === undefined || t < contact) return
   const progress = (t - contact) / 0.2
   if (progress >= 1) return
@@ -552,7 +552,7 @@ function trackBall(now, dt, state, age, smash, chance) {
   spill.intensity = 0.036 + (smash ? 0.29 : 0.12) * fade * fade
   halo.material.opacity = 0.8 + 0.2 * (1 - T.MathUtils.smoothstep(now - cheerAt, 0, 750))
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
-  sampleTrail(now, flying, smash)
+  sampleTrail(now, flying || state === 'toss', smash)
   pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
@@ -686,11 +686,6 @@ let cheerAt = -Infinity, spinCrowd = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
   .catch(error => console.warn('歓声を読み込めません', error))
 
-function celebrateSave(now) {
-  rollSaveSound()
-  celebrate(now)
-}
-
 function celebrate(now, streak, smash) {
   spinCrowd = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
   cheerAt = now
@@ -714,7 +709,7 @@ let switchedFace, earlyReturn
 let startZ, startY, from, receiverX, to = 0
 // 移動や打球判定は球の中心を基準にし、ラケットの厚さや振り抜きの分は描画時にずらす。
 const cpuPoint = new T.Vector3(), cpuStart = new T.Vector3()
-let cpuLevel, receive, cpuFront, startFront
+let cpuLevel, driveDuration, receive, cpuFront, startFront
 function feed(now, origin, trajectory) {
   phase = 'in'
   earlyReturn = undefined
@@ -729,7 +724,12 @@ function feed(now, origin, trajectory) {
   startY = origin.y
   from = origin.x
   cpuPoint.copy(origin)
-  to = trajectory ? trajectory.at(trajectory.impact).x : cpuAim(cpuLevel, from, Math.random())
+  if (trajectory) to = trajectory.at(trajectory.impact).x
+  else {
+    const drive = cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random())
+    driveDuration = drive.duration
+    to = drive.x
+  }
   since = now
 }
 let soloChallenge, soloStreak
@@ -912,7 +912,7 @@ points.onclick = requestRestart
 restart.onclick = requestRestart
 function point(now, winner) {
   phase = 'point'
-  if (earlyReturn) showSwing(home, earlyReturn.shot, '受付外')
+  if (earlyReturn) missSwing(home, earlyReturn.shot, now)
   earlyReturn = undefined
   pointAt = now
   if (winner === 'player') score++
@@ -922,6 +922,7 @@ function point(now, winner) {
   if (winner !== 'let') reactToPoint(winner === 'player')
 }
 function throwBall(now) {
+  tossSound()
   document.body.classList.remove('solo-pairing')
   if (!playerServes(score, losses)) cpuLevel = selectedLevel()
   phase = 'toss'
@@ -971,7 +972,7 @@ function gripRoll(y, rotation) {
   return side * limit - Math.atan2(right.y, head.y)
 }
 function bounceTime() {
-  return cpuPath?.impact ?? cpuLevel.duration * bounceAt
+  return cpuPath?.impact ?? driveDuration * bounceAt
 }
 function cpuSmashCue(seconds) {
   return !soloChallenge && smashPreview(cpuPath, seconds) &&
@@ -984,7 +985,7 @@ function swing(shot) {
     if (!playerServes(score, losses) || !toss.canHit(shot)) return
     const age = positionToss(now)
     if (phase !== 'toss') return
-    if (age < toss.start) return animateSwing(home, shot, now)
+    if (age < toss.start) return missSwing(home, shot, now)
     if (age < toss.reach) {
       windup = { shot, rotation, start: windup?.start ?? age }
       return
@@ -994,8 +995,8 @@ function swing(shot) {
     incoming(now, now - since)
     if (phase !== 'in') return
     const bounce = since + bounceTime() * 1000
-    if (bounce - now > returnLeadMs) return animateSwing(home, shot, now)
-    const hand = since + (cpuPath?.receiveAt ?? cpuLevel.duration) * 1000
+    if (bounce - now > returnLeadMs) return missSwing(home, shot, now)
+    const hand = since + (cpuPath?.receiveAt ?? driveDuration) * 1000
     const contact = contactTime(shot, now, bounce, hand)
     if (!bounced || contact > now) {
       // 再入力で腕を引き直さない。判定には直近の入力時刻を使う。
@@ -1014,9 +1015,14 @@ function strike(now, shot, rotation) {
   switchedFace = undefined
   earlyReturn = undefined
 }
+function missSwing(rig, shot, now) {
+  showSwing(rig, shot, '受付外')
+  animateSwing(rig, shot, now)
+  missSound()
+}
 function animateSwing(rig, shot, now) {
   rig.rollStart = rig.lean
-  rig.rollDirection = 0
+  rig.rollDirection = rig.stretch = 0
   rig.swingDirection = shot.direction
   rig.strikeFace = shot.face
   rig.hitAt = now
@@ -1057,7 +1063,7 @@ function returnBall(now, shot) {
     path = serve(ball.position.y, shot, { keepIn: true })
   } else {
     // CPUのサーブと浮き球では自陣のバウンドを基準に、実際の軌道から打球タイミングを取る。
-    const hand = cpuPath?.receiveAt ?? cpuLevel.duration
+    const hand = cpuPath?.receiveAt ?? driveDuration
     const bounce = bounceTime()
     const timing = T.MathUtils.clamp((hand - (now - since) / 1000) / (hand - bounce), -1, 1)
     const incomingX = cpuPath?.vx ?? (to - from) / hand
@@ -1066,12 +1072,19 @@ function returnBall(now, shot) {
     const smash = !cut && !soloChallenge && smashInput(earlyReturn, since + bounce * 1000) &&
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
-    if (!cut && (!smash || rescue)) home.rollDirection = edgeRoll(receiverX, ball.position.x)
-    if (home.rollDirection && isWideSave(receiverX, ball.position.x)) celebrateSave(now)
+    if (!cut && (!smash || rescue)) {
+      home.rollDirection = edgeRoll(receiverX, ball.position.x)
+      if (!home.rollDirection) home.stretch = reachDirection(receiverX, ball.position.x)
+    }
+    if (home.rollDirection) {
+      rollSound()
+      if (isWideSave(receiverX, ball.position.x)) celebrate(now)
+    }
     const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
-    path = flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
+    path = home.stretch ? stretchLob(ball.position, incomingX, shot, timing)
+      : flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
   }
   impact.position.copy(ball.position)
   if (shot.slot === undefined) hitBall(shot.power, path.isSmash)
@@ -1109,7 +1122,7 @@ function outgoing(now, seconds) {
   const progress = T.MathUtils.smoothstep(t, receive.reaction, path.catchAt)
   cpuFront = T.MathUtils.lerp(startFront, Number(forehand), T.MathUtils.smoothstep(progress, 0, 0.54))
   // 遠い角へは小さく足を運び、届かない残りの距離を最後の飛び込みで詰める。
-  const approach = receive.rollDirection
+  const approach = receive.rollDirection || receive.missRoll
     ? 0.38 * progress + 0.62 * T.MathUtils.smoothstep(t, path.catchAt - diveMs / 1000, path.catchAt) ** 2
     : progress
   cpuPoint.set(
@@ -1118,8 +1131,12 @@ function outgoing(now, seconds) {
     T.MathUtils.lerp(cpuStart.z, contact.z, progress),
   )
   if (seconds >= path.catchAt) {
-    if (!reachable) return point(now, 'player')
-    if (receive.closeSave) celebrateSave(now)
+    if (receive.rollDirection || receive.missRoll) rollSound()
+    if (!reachable) {
+      missSound()
+      return point(now, 'player')
+    }
+    if (receive.closeSave) celebrate(now)
     feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random()))
   }
 }
@@ -1139,7 +1156,7 @@ function positionIncoming(elapsed) {
   }
   // 球の始点は固定し、描画時もスイング受信時も同じ位置から次の球を追う。
   // 描画より先にスイングが届いた場合も、バウンド音は一球につき一度だけ。
-  const t = elapsed / (cpuLevel.duration * 1000)
+  const t = elapsed / (driveDuration * 1000)
   if (!bounced && t >= bounceAt) {
     bounced = true
     countReturn()
@@ -1217,18 +1234,24 @@ const right = new T.Vector3()
 const head = new T.Vector3()
 const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
-  hit(slot, shot, pos, now, rollDirection, cut, closeSave) {
+  toss: tossSound,
+  hit(slot, shot, pos, now, rollDirection, cut, closeSave, stretch) {
     players[slot].cut = cut
     impact.position.copy(duel.position(0))
     contactPose(players[slot], now, shot, shot.rotation, pos)
     players[slot].rollDirection = rollDirection
-    if (closeSave) celebrateSave(now)
+    players[slot].stretch = stretch
+    if (rollDirection) rollSound()
+    if (closeSave) celebrate(now)
     if (!room || slot === Number(guest))
       sendFeedback({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
   },
-  miss(slot, shot, now) {
-    showSwing(players[slot], shot, '受付外')
-    animateSwing(players[slot], shot, now)
+  miss(slot, shot, now, direction = 0, landingX) {
+    const rig = players[slot]
+    missSwing(rig, shot, now)
+    rig.rollDirection = direction
+    rig.missX = landingX
+    if (direction) rollSound()
   },
   bounce: () => tableHit(),
   count: challengeCount,
@@ -1242,6 +1265,8 @@ const duel = new Duel({
     for (const rig of players) {
       rig.body.express()
       rig.hitAt = -Infinity
+      rig.rollDirection = rig.stretch = 0
+      rig.missX = undefined
       rig.strikeFace = undefined
     }
   },
@@ -1257,7 +1282,7 @@ function setHand(rig, left) {
   rig.side.scale.x = rig.player.scale.x = sign
   rig.stanceX *= -1
   rig.hitAt = -Infinity
-  rig.lean = rig.rollDirection = 0
+  rig.lean = rig.shownStretch = rig.rollDirection = rig.stretch = 0
 }
 hands.forEach((hand, slot) => {
   hand.onchange = e => setHand(players[guest ? 1 : slot], e.target.value === 'left')
@@ -1606,10 +1631,10 @@ function frame(now) {
   let approach, highBall
   if (phase === 'in') {
     targetX = bounced ? ball.position.x : cpuPath ? to : T.MathUtils.lerp(from, to, bounceAt)
-    const contactAge = earlyReturn ? (earlyReturn.contact - since) / 1000 : cpuPath?.receiveAt ?? cpuLevel.duration
+    const contactAge = earlyReturn ? (earlyReturn.contact - since) / 1000 : cpuPath?.receiveAt ?? driveDuration
     const contact = cpuPath?.at(contactAge)
     if (contact) highBall = prepareHighBall(contact.y, contactAge - (now - since) / 1000)
-    const aimX = contact ? contact.x : T.MathUtils.lerp(from, to, contactAge / cpuLevel.duration)
+    const aimX = contact ? contact.x : T.MathUtils.lerp(from, to, contactAge / driveDuration)
     approach = approachEdge(receiverX, aimX, (now - since) / 1000, earlyReturn,
       !soloChallenge && cpuPath?.smashAt !== undefined)
   }
@@ -1621,7 +1646,7 @@ function frame(now) {
     if (cpuPath) {
       incomingPoint = predictedPoint.copy(cpuPath.at(time))
       incomingPoint.z *= -1
-    } else incomingPoint = drivePosition(time / cpuLevel.duration, predictedPoint)
+    } else incomingPoint = drivePosition(time / driveDuration, predictedPoint)
   }
   drawHuman(home, now, dt, {
     incomingPoint, incomingRotation: (windup ?? earlyReturn)?.rotation, returning: !!path, service: path?.first !== undefined,
@@ -1652,16 +1677,22 @@ function frame(now) {
   cpu.position.y += 0.12 * setup
   // 打点を時刻0にそろえ、返球でフェーズが変わっても飛び込みを続ける。
   const relativeMs = phase === 'in' ? now - since
-    : path && phase !== 'point' ? now - since - path.catchAt * 1000 : -Infinity
-  const tumble = rollProgress(receive?.rollDirection, relativeMs + diveMs)
-  cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble)
+    : path && (phase !== 'point' || receive?.missRoll) ? now - since - path.catchAt * 1000 : -Infinity
+  const tumble = rollProgress(receive?.rollDirection || receive?.missRoll, relativeMs + diveMs)
+  cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, 0, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs))
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? cpuLevel.duration, cpuPath, soloChallenge)))
+    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine)
 }
 const rollMs = 720
 const rollContact = 0.28
 const diveMs = rollContact * rollMs
+// 打点で腕が伸びきり、逆へ少し揺り戻して構えに戻る。
+function stretchPose(direction, ms) {
+  if (!direction || ms < -160 || ms >= 520) return 0
+  if (ms < 0) return direction * T.MathUtils.smoothstep(ms, -160, 0)
+  return direction * Math.cos(ms * Math.PI / 340) * (1 - T.MathUtils.smoothstep(ms, 0, 520))
+}
 function rollProgress(direction, elapsed) {
   // 接地後は膝を伸ばす時間を取り、返球と回転の速さは維持する。
   const contact = rollMs * 0.76
@@ -1730,7 +1761,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const trackWrist = stance && returning && !service && !rig.rollDirection && !cutting
   const speedup = trackWrist ? rig.lastHit.power * (1 - Math.abs(swingBrush)) : 0
   const swingProgress = progress + 0.6 * speedup * progress * (1 - progress)
-  const stroke = swingArc(swingProgress) * followThrough
+  const stroke = !returning && rig.rollDirection ? 0 : swingArc(swingProgress) * followThrough
   // 端の浮き球はスマッシュの構えから飛び込むこともあるため、腕だけを先に伸ばさない。
   const mayRoll = incomingPoint && tossAge === undefined &&
     (mode === 'duel' ? duel.rollDirection(incomingPoint.x) : edgeRoll(receiverX, incomingPoint.x))
@@ -1822,8 +1853,14 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     const limit = dt * rollContact / (lead ? 0.16 : 0.12)
     rig.lean += T.MathUtils.clamp(lead - rig.lean, -limit, limit)
   }
+  const stretching = incomingPoint && tossAge === undefined && !preparing && !mayRoll &&
+    (mode === 'duel' ? duel.path : cpuPath)?.smashAt === undefined
+    ? reachDirection(mode === 'duel' ? duel.receiverX : receiverX, incomingPoint.x) * pull
+    : stretchPose(rig.stretch, now - hitAt)
+  rig.shownStretch = T.MathUtils.damp(rig.shownStretch, stretching, 25, dt)
   body.update(now, dt, ball, tossAge, backhand, stroke, stanceX, preparing ? player.position.x : handX,
-    preparing ? approachCut : reach, tumble || rig.lean, cutSide * load, cutSide * finish)
+    preparing ? approachCut : reach, tumble || rig.lean, cutSide * load, cutSide * finish,
+    rig.shownStretch * hand)
 }
 function updateBallMarkers(chance, smash) {
   ball.material.color.setHex(smash ? 0xffab36 : ballColor)
@@ -1869,6 +1906,7 @@ function drawDuel(now, dt) {
     let targetX = 0
     if (receiving) targetX = duel.stance(tracking ? (receiver ?? duel.position(slot)).x : -path.at(path.impact).x, now)
     if (mine && path) targetX = path.at(0).x
+    if (phase === 'point' && rig.missX !== undefined) targetX = rig.missX
     const pull = pending?.slot === slot ? T.MathUtils.smoothstep(now, pending.motionStart, pending.contact) : 0
     const queued = pending?.slot === slot ? pending : undefined
     const contactAge = queued ? (queued.contact - duel.since) / 1000 : path?.receiveAt
