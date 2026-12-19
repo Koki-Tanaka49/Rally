@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  playerRoll, rollMiss, missedDive, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -970,20 +970,20 @@ function requestRestart() {
 }
 points.onclick = requestRestart
 restart.onclick = requestRestart
-function finishDive(rig, startX, endX, now) {
-  const dive = missedDive(startX, endX)
-  if (!dive || rig.missX !== undefined) return
+function finishDive(rig, endX, now) {
+  const direction = mode === 'duel' ? duel.rollDirection(endX) : playerRoll(receiverX, endX, soloChallenge, cpuPath)
+  if (!direction || rig.missX !== undefined) return
   rig.hitAt = now
   rig.rollStart = rig.lean
-  rig.rollDirection = dive.direction
+  rig.rollDirection = direction
   rig.stretch = 0
-  rig.missX = dive.x
+  rig.missX = endX - direction * 0.38
   rollSound()
 }
 function point(now, winner) {
   if (earlyReturn) missSwing(home, earlyReturn.shot, now)
   if (phase === 'in' && winner === 'cpu')
-    finishDive(home, receiverX, cpuPath ? cpuPath.at(cpuPath.receiveAt).x : to, now)
+    finishDive(home, cpuPath ? cpuPath.at(cpuPath.receiveAt).x : to, now)
   phase = 'point'
   earlyReturn = undefined
   pointAt = now
@@ -1084,7 +1084,7 @@ function swing(shot) {
   strike(now, shot, rotation)
 }
 function strike(now, shot, rotation) {
-  if (phase === 'in' && !soloChallenge && rollMiss(receiverX, ball.position.x)) {
+  if (phase === 'in' && !soloChallenge && rollMiss(receiverX, ball.position.x, cpuPath)) {
     earlyReturn = switchedFace = undefined
     const direction = Math.sign(ball.position.x - receiverX)
     missSwing(home, shot, now)
@@ -1155,9 +1155,9 @@ function returnBall(now, shot) {
     const smash = !cut && !soloChallenge && smashInput(earlyReturn, since + bounce * 1000) &&
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
-    if (!cut && (!smash || rescue)) {
+    if (!cut && cpuPath?.smashAt === undefined) {
       home.rollDirection = playerRoll(receiverX, ball.position.x, soloChallenge)
-      if (!home.rollDirection) home.stretch = reachDirection(receiverX, ball.position.x)
+      if (soloChallenge && !home.rollDirection) home.stretch = reachDirection(receiverX, ball.position.x)
     }
     if (home.rollDirection) {
       rollSound()
@@ -1340,7 +1340,7 @@ const duel = new Duel({
   count: challengeCount,
   point(winner, now) {
     if (winner === duel.source && duel.path?.result === 'イン')
-      finishDive(players[1 - winner], duel.receiverX, -duel.path.at(duel.path.receiveAt).x, now)
+      finishDive(players[1 - winner], -duel.path.at(duel.path.receiveAt).x, now)
     if (winner !== null) celebrate(now, duel.streak, winner === duel.source && duel.path?.isSmash)
     showScore()
     if (winner !== null) reactToPoint(winner === 0)
@@ -1739,8 +1739,7 @@ function frame(now) {
     const contact = cpuPath?.at(contactAge)
     if (contact) highBall = prepareHighBall(contact.y, contactAge - (now - since) / 1000)
     const aimX = contact ? contact.x : T.MathUtils.lerp(from, to, contactAge / driveDuration)
-    approach = approachEdge(receiverX, aimX, targetX, (now - since) / 1000, earlyReturn,
-      !soloChallenge && cpuPath?.smashAt !== undefined)
+    approach = approachEdge(receiverX, aimX, (now - since) / 1000, earlyReturn)
   }
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
     : earlyReturn ? T.MathUtils.smoothstep(now, earlyReturn.motionStart, earlyReturn.contact) : 0
@@ -1805,18 +1804,13 @@ function rollProgress(direction, elapsed) {
 }
 
 // 逆端へは小さく一歩だけ踏み出し、残りは横転しながら進む。
-function approachEdge(startX, endX, targetX, seconds, pending, smashable) {
-  const direction = mode === 'duel' ? duel.rollDirection(endX) : playerRoll(startX, endX, soloChallenge)
-  if (!direction || smashable) {
-    if (pending) return
-    const dive = missedDive(startX, endX)
-    if (dive && (targetX - dive.x) * dive.direction > 0) return dive
-    return
-  }
+function approachEdge(startX, endX, seconds, pending) {
+  const direction = mode === 'duel' ? duel.rollDirection(endX) : playerRoll(startX, endX, soloChallenge, cpuPath)
+  if (!direction) return
   if (pending && isCut(pending.shot, mode === 'duel' ? duel.path : cpuPath)) return
   const step = Math.min(1, seconds * 1.8)
   const challenge = mode === 'duel' ? duel.challenge : soloChallenge
-  if (!challenge && reachDirection(startX, endX))
+  if (!challenge)
     return { x: startX + direction * 0.38 * step, endX, direction, contact: pending?.contact }
   return { x: T.MathUtils.lerp(startX, endX, 0.50 * step), direction, contact: pending?.contact }
 }
@@ -1875,9 +1869,9 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const speedup = trackWrist ? rig.lastHit.power * (1 - Math.abs(swingBrush)) : 0
   const swingProgress = progress + 0.6 * speedup * progress * (1 - progress)
   const stroke = !returning && rig.rollDirection ? 0 : swingArc(swingProgress) * followThrough
-  // 端の浮き球はスマッシュの構えから飛び込むこともあるため、腕だけを先に伸ばさない。
+  // 飛び込むときは腕だけを先に伸ばさない。
   const mayRoll = incomingPoint && tossAge === undefined &&
-    (mode === 'duel' ? duel.rollDirection(incomingPoint.x) : playerRoll(receiverX, incomingPoint.x, soloChallenge))
+    (mode === 'duel' ? duel.rollDirection(incomingPoint.x) : playerRoll(receiverX, incomingPoint.x, soloChallenge, cpuPath))
   const extend = incomingPoint && !preparing && !mayRoll ? pull : 0
   const reach = returning && !rig.rollDirection ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : extend
   player.quaternion.copy(wrist)
@@ -1980,7 +1974,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   player.position.y += aboveTable * Math.max(0, minY - player.position.y)
   rig.stanceX = stanceX
   rig.backhand = backhand
-  const stretching = incomingPoint && tossAge === undefined && !preparing && !mayRoll &&
+  const stretching = (mode === 'duel' || soloChallenge) && incomingPoint && tossAge === undefined && !preparing && !mayRoll &&
     (mode === 'duel' ? duel.path : cpuPath)?.smashAt === undefined
     ? reachDirection(mode === 'duel' ? duel.receiverX : receiverX, incomingPoint.x) * pull
     : stretchPose(rig.stretch, now - hitAt)
@@ -2045,8 +2039,7 @@ function drawDuel(now, dt) {
     const contactAge = queued ? (queued.contact - duel.since) / 1000 : path?.receiveAt
     const contact = receiving ? path.at(contactAge) : undefined
     const highBall = receiving ? prepareHighBall(contact.y, contactAge - (now - duel.since) / 1000) : 0
-    const approach = receiving ? approachEdge(duel.receiverX, -contact.x, targetX, (now - duel.since) / 1000, queued,
-      !duel.challenge && path.smashAt !== undefined) : undefined
+    const approach = receiving ? approachEdge(duel.receiverX, -contact.x, (now - duel.since) / 1000, queued) : undefined
     drawHuman(rig, now, dt, {
       incomingPoint: queued && !approach && contact && predictedPoint.set(-contact.x, contact.y, -contact.z),
       incomingRotation: queued?.shot.rotation,

@@ -52,13 +52,14 @@ export class Duel {
 
   // 前の打点から相手の打球後に移動できた距離。残りは腕を伸ばして拾う。
   stance(target, now) {
-    if (this.challenge) return target
+    if (this.challenge || this.path?.smashAt !== undefined) return target
     const step = 3.4 * Math.max(0, (now - this.since) / 1000 - 0.04)
     return this.receiverX + Math.max(-step, Math.min(step, target - this.receiverX))
   }
 
-  rollDirection(x) {
-    return playerRoll(this.receiverX, x, this.challenge)
+  rollDirection(x, at = this.pending?.contact ?? this.since + this.path?.receiveAt * 1000) {
+    if (!this.challenge && Math.abs(x - this.stance(x, at)) <= lobSlack) return 0
+    return playerRoll(this.receiverX, x, this.challenge, this.path)
   }
 
   smashPreview(now) {
@@ -165,14 +166,13 @@ export class Duel {
       const dx = pos.x - this.stance(pos.x, now)
       const gap = Math.abs(dx)
       const beyond = gap - armReach(shot)
-      const roll = this.rollDirection(pos.x)
-      const rollBonus = !this.challenge && roll ? 0.16 : 0
-      const limit = this.alignedSmashReturn(shot) ? 1.67 : 1.42
-      if (beyond > limit + rollBonus || (!this.challenge && rollMiss(this.receiverX, pos.x))) {
+      const roll = this.rollDirection(pos.x, now)
+      // 台外の打点にも届く範囲は、横転を見せる距離と分ける。
+      const limit = this.alignedSmashReturn(shot) ? 1.83 : 1.58
+      if (beyond > limit || (roll && !this.challenge && rollMiss(this.receiverX, pos.x, this.path))) {
         this.pending = undefined
-        const direction = roll || Math.sign(dx)
-        const shortfall = Math.max(0.38, beyond - limit - rollBonus)
-        this.events.miss?.(slot, shot, now, direction, pos.x - direction * shortfall)
+        const shortfall = Math.max(0.38, beyond - limit)
+        this.events.miss?.(slot, shot, now, roll, roll ? pos.x - roll * shortfall : undefined)
         return this.point(this.source, now)
       }
       const stretched = gap > lobSlack && !cut
@@ -193,9 +193,9 @@ export class Duel {
       const defensive = !cut && (!smash || rescue || floats)
       if (beyond > 0 || defensive)
         rollDirection = roll
-      if (!rollDirection && defensive)
+      if (!rollDirection && defensive && stretched && this.path.smashAt === undefined)
         stretch = reachDirection(this.receiverX, pos.x)
-      closeSave = !!rollDirection && (beyond > limit || isWideSave(this.receiverX, pos.x, this.challenge))
+      closeSave = !!rollDirection && (beyond > limit - 0.16 || isWideSave(this.receiverX, pos.x, this.challenge))
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, inputAt, this.since, impact, receiveAt, this.path.second)
       const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
