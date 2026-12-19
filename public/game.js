@@ -803,7 +803,7 @@ async function updateMatchTotal(method) {
     const { total } = await response.json()
     if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid match total')
     if (matchRequest !== signal) return
-    badge.querySelector('strong').textContent = total.toLocaleString(document.documentElement.lang)
+    badge.querySelector('strong').textContent = `${total + 1000}回`
     badge.hidden = false
   } catch (error) {
     if (matchRequest === signal) badge.hidden = true
