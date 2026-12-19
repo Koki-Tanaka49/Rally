@@ -1739,7 +1739,7 @@ function frame(now) {
     const contact = cpuPath?.at(contactAge)
     if (contact) highBall = prepareHighBall(contact.y, contactAge - (now - since) / 1000)
     const aimX = contact ? contact.x : T.MathUtils.lerp(from, to, contactAge / driveDuration)
-    approach = approachEdge(receiverX, aimX, targetX, (now - since) / 1000, earlyReturn,
+    approach = approachEdge(receiverX, aimX, targetX, earlyReturn,
       !soloChallenge && cpuPath?.smashAt !== undefined)
   }
   const pull = windup ? T.MathUtils.smoothstep(tossAge, windup.start, toss.reach)
@@ -1804,8 +1804,8 @@ function rollProgress(direction, elapsed) {
   return direction && phase > 0 && phase < 1 ? direction * phase : 0
 }
 
-// 入力前は通常の足運びを保ち、端の球を追い越さない。横転は失点確定後に始める。
-function approachEdge(startX, endX, targetX, seconds, pending, smashable) {
+// 横転する球は予約か失点が確定するまでその場で構える。
+function approachEdge(startX, endX, targetX, pending, smashable) {
   const direction = mode === 'duel' ? duel.rollDirection(endX) : playerRoll(startX, endX, soloChallenge)
   if (!direction || smashable) {
     if (pending) return
@@ -1814,8 +1814,7 @@ function approachEdge(startX, endX, targetX, seconds, pending, smashable) {
     return
   }
   if (pending && isCut(pending.shot, mode === 'duel' ? duel.path : cpuPath)) return
-  const step = Math.min(1, seconds * 1.8)
-  return { x: T.MathUtils.lerp(startX, endX, 0.50 * step), direction, contact: pending?.contact }
+  return { endX, direction, contact: pending?.contact }
 }
 
 // 高い球は打点に届く前に肘を上げる。横振りと面の向きは入力に従う。
@@ -1902,14 +1901,31 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   // 予約中に進んだ分から回転を続ける。直前入力のときはその場から入る。
   const start = rig.rollDirection ? Math.max(0, rig.rollStart * rig.rollDirection * hand) : 0
   const tumble = rollProgress(rig.rollDirection * hand, now - hitAt + start * rollMs)
-  const dive = approach === undefined ? 0 : pull
-  const footX = approach === undefined ? targetX : T.MathUtils.lerp(approach.x, targetX, 0.32 * dive ** 2)
-  const nextX = T.MathUtils.damp(stanceX, footX * hand, tumble ? 8 : tracking ? 38 : 10, dt)
-  // 対人戦では追う先が急に変わっても、足は打点まで一歩ずつ運ぶ。
-  const stepX = 4.8 * dt
-  stanceX = mode === 'duel' && !duel.challenge
-    ? T.MathUtils.clamp(nextX, stanceX - stepX, stanceX + stepX)
-    : nextX
+  const previousLean = rig.lean
+  // 球が端に向かうだけでは回らない。予約取消時は約120msで踏み込みを戻す。
+  if (tumble || returning) rig.lean = 0
+  else {
+    const lead = approach?.contact === undefined ? 0 :
+      approach.direction * hand * T.MathUtils.clamp((now - approach.contact + diveMs) / rollMs, 0, rollContact)
+    const limit = dt * rollContact / (lead ? 0.16 : 0.12)
+    rig.lean += T.MathUtils.clamp(lead - rig.lean, -limit, limit)
+  }
+  if (tumble || approach?.endX !== undefined || (rig.rollDirection && now <= hitAt)) {
+    // 回転と同じ時間軸で進む。予約から打球に切り替わっても、残りの移動分だけを補間する。
+    const phase = Math.abs(tumble || rig.lean)
+    const previous = tumble ? Math.max(start, phase - dt * 1000 / rollMs) : Math.abs(previousLean)
+    const moved = T.MathUtils.smoothstep(previous, 0.04, 0.52)
+    if (phase > previous && moved < 1) {
+      const travel = T.MathUtils.smoothstep(phase, 0.04, 0.52)
+      stanceX = T.MathUtils.lerp(stanceX, (tumble ? targetX : approach.endX) * hand, (travel - moved) / (1 - moved))
+    }
+  } else {
+    const nextX = T.MathUtils.damp(stanceX, (approach?.x ?? targetX) * hand, tracking ? 38 : 10, dt)
+    const stepX = 4.8 * dt
+    stanceX = mode === 'duel' && !duel.challenge
+      ? T.MathUtils.clamp(nextX, stanceX - stepX, stanceX + stepX)
+      : nextX
+  }
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(1.06 - head.x, 1.02 - 0.06 * backhand), setup)
   const handX = T.MathUtils.lerp(restX + pull * (0.12 - 0.24 * backhand), strikeGripX, reach)
@@ -1955,14 +1971,6 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   player.position.y += aboveTable * Math.max(0, minY - player.position.y)
   rig.stanceX = stanceX
   rig.backhand = backhand
-  // 球が端に向かうだけでは回らない。予約取消時は約120msで踏み込みを戻す。
-  if (tumble || returning) rig.lean = 0
-  else {
-    const lead = approach?.contact === undefined ? 0 :
-      approach.direction * hand * T.MathUtils.clamp((now - approach.contact + diveMs) / rollMs, 0, rollContact)
-    const limit = dt * rollContact / (lead ? 0.16 : 0.12)
-    rig.lean += T.MathUtils.clamp(lead - rig.lean, -limit, limit)
-  }
   const stretching = incomingPoint && tossAge === undefined && !preparing && !mayRoll &&
     (mode === 'duel' ? duel.path : cpuPath)?.smashAt === undefined
     ? reachDirection(mode === 'duel' ? duel.receiverX : receiverX, incomingPoint.x) * pull
@@ -2028,7 +2036,7 @@ function drawDuel(now, dt) {
     const contactAge = queued ? (queued.contact - duel.since) / 1000 : path?.receiveAt
     const contact = receiving ? path.at(contactAge) : undefined
     const highBall = receiving ? prepareHighBall(contact.y, contactAge - (now - duel.since) / 1000) : 0
-    const approach = receiving ? approachEdge(duel.receiverX, -contact.x, targetX, (now - duel.since) / 1000, queued,
+    const approach = receiving ? approachEdge(duel.receiverX, -contact.x, targetX, queued,
       !duel.challenge && path.smashAt !== undefined) : undefined
     drawHuman(rig, now, dt, {
       incomingPoint: queued && !approach && contact && predictedPoint.set(-contact.x, contact.y, -contact.z),
