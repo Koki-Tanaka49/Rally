@@ -495,6 +495,42 @@ body {
   width: min(100vw, 178dvh);
   pointer-events: none;
 }
+#match-total {
+  position: absolute;
+  right: max(80px, 16%);
+  bottom: 7%;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  padding: .7em 1.6em;
+  background: var(--navy);
+  color: white;
+  border-left: .48em solid #ff8132;
+  box-shadow: .35em .35em 0 #14294126;
+  transform: skew(-10deg);
+  font: bold clamp(12px, 1.95vmin, 20px)/1 Arial, sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+#match-total span { transform: skew(10deg) }
+#match-total strong {
+  font-size: 2.25em;
+  font-variant-numeric: tabular-nums;
+  color: #ffab51;
+}
+body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #match-total { display: none }
+@media (aspect-ratio < 1) {
+  #match-total {
+    left: 5%;
+    right: auto;
+    top: var(--edge);
+    bottom: auto;
+    flex-direction: column;
+    gap: .35em;
+    font-size: 11px;
+  }
+}
 #menu {
   position: absolute;
   top: 49%;

@@ -38,12 +38,31 @@ test('TURN issuance checks account usage before requesting credentials', async t
   assert.ok(query.includes('date_leq: "2026-03-01"'))
 })
 
-test('Cloudflare routes only /api/turn and preserves origin checks and headers', async () => {
+test('Cloudflare routes /api/turn and preserves origin checks and headers', async () => {
   const { default: worker } = await import('./web/worker.js')
   const origin = 'https://example.org'
   assert.equal((await worker.fetch(new Request(origin + '/missing'))).status, 404)
   const response = await worker.fetch(new Request(origin + '/api/turn', { method: 'POST' }))
   assert.equal(response.status, 403)
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  assert.equal(response.headers.get('X-Frame-Options'), 'DENY')
+})
+
+test('Cloudflare match counter accepts only reads and same-origin increments', async () => {
+  const { default: worker, MatchCounter } = await import('./web/worker.js')
+  const values = new Map()
+  const kv = { get: key => values.get(key), put: (key, value) => values.set(key, value) }
+  const env = { MATCHES: { getByName: () => new MatchCounter({ storage: { kv } }) } }
+  const origin = 'https://example.org'
+  const send = (method, source = origin) => worker.fetch(new Request(origin + '/api/matches', {
+    method, headers: { Origin: source },
+  }), env)
+  assert.equal((await send('PUT')).status, 405)
+  assert.equal((await send('POST', 'https://other.example')).status, 403)
+  assert.deepEqual(await (await send('GET')).json(), { total: 0 })
+  assert.deepEqual(await (await send('POST')).json(), { total: 1 })
+  const response = await send('GET')
+  assert.deepEqual(await response.json(), { total: 1 })
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
   assert.equal(response.headers.get('X-Frame-Options'), 'DENY')
 })

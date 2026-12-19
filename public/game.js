@@ -1,5 +1,5 @@
 import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
-import { connectScreen, remoteMatch } from './connection.js'
+import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, tableFrame } from './equipment.js'
 import { Duel } from './duel.js'
@@ -776,12 +776,35 @@ function countReturn() {
   soloStreak++
   if (soloChallenge) challengeCount(soloStreak)
 }
+let matchRequest
+async function updateMatchTotal(method) {
+  if (method === 'GET' && matchRequest) return
+  const signal = AbortSignal.timeout(6000)
+  matchRequest = signal
+  const badge = $('#match-total')
+  try {
+    const response = await fetch('/api/matches', { method, keepalive: method === 'POST', signal })
+    if (!response.ok) throw new Error('HTTP ' + response.status)
+    const { total } = await response.json()
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid match total')
+    if (matchRequest !== signal) return
+    badge.querySelector('strong').textContent = total.toLocaleString(document.documentElement.lang)
+    badge.hidden = false
+  } catch (error) {
+    if (matchRequest === signal) badge.hidden = true
+    console.warn('Match counter', error)
+  } finally {
+    if (matchRequest === signal) matchRequest = undefined
+  }
+}
+
 function showScore() {
   const vs = mode === 'duel'
   const [a, b] = vs ? duel.score : [score, losses]
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
   if (over && result.hidden) {
+    if (countMatches && !guest && !soloChallenge && !duel.challenge) updateMatchTotal('POST')
     for (const rig of players) rig.appeal = undefined
     if (!reducedMotion.matches) throwConfetti()
   }
@@ -1461,6 +1484,7 @@ invite.onclick = async () => {
 }
 
 function menu() {
+  if (countMatches) updateMatchTotal('GET')
   if (room) {
     queuedPose = localSwing = hostReceived = undefined
     room.close()
