@@ -29,15 +29,47 @@ test('QRの認証は相手・役割・接続ごとに異なり、別の席や過
   const { pairingProof } = await import('./web/proof.js')
   const phone = await pairingProof('seat1', 'phone1', 'nonce1')
   const pc = await pairingProof('seat1', 'phone1', 'nonce1')
-  const response = await phone.sign('phone')
-  assert.ok(await pc.verify('phone', response))
+  const response = await phone.sign('phone:browser1')
+  assert.equal(await pc.verify('phone:browser2', response), false)
+  assert.ok(await pc.verify('phone:browser1', response))
   assert.ok(await phone.verify('pc', await pc.sign('pc')))
   assert.equal(await phone.sign('resume'), await pc.sign('resume'))
   assert.equal(await phone.verify('pc', response), false)
-  assert.equal(await phone.verify('phone', await pc.sign('resume')), false)
+  assert.equal(await phone.verify('phone:browser1', await pc.sign('resume')), false)
   for (const [key, id, nonce] of [['seat2', 'phone1', 'nonce1'], ['seat1', 'phone2', 'nonce1'], ['seat1', 'phone1', 'nonce2']]) {
     const other = await pairingProof(key, id, nonce)
-    assert.equal(await other.verify('phone', response), false)
+    assert.equal(await other.verify('phone:browser1', response), false)
+  }
+})
+
+test('使用済みQRは同一ブラウザに引き継ぎ、別ブラウザは接続中かつ発行期限内だけ確認する', async () => {
+  const { phoneAccess } = await import('./web/proof.js')
+  const session = { key: 'qr', browser: 'A', resume: 'current', expires: Infinity, until: Infinity }
+  const seat = { link: {}, session }
+  assert.equal(phoneAccess(seat, 'qr', 'A'), 'transfer')
+  assert.equal(phoneAccess(seat, 'qr', 'B'), 'confirm')
+  assert.equal(phoneAccess(seat, 'other', 'A'), undefined)
+  session.expires = 0
+  assert.equal(phoneAccess(seat, 'qr', 'B'), undefined)
+  assert.equal(phoneAccess(seat, 'qr', 'A'), 'transfer')
+  assert.equal(phoneAccess(seat, 'current', 'A'), 'resume')
+  seat.disabled = true
+  assert.equal(phoneAccess(seat, 'current', 'A'), undefined)
+  assert.equal(phoneAccess(seat, 'qr', 'A'), undefined)
+})
+
+test('通信断からの復帰は有効な席だけ。解除や期限切れ後は新しいQRが必要', async () => {
+  const { phoneAccess } = await import('./web/proof.js')
+  const session = { key: 'qr', browser: 'A', resume: 'current', expires: Infinity, until: Infinity }
+  const seat = { session, key: 'fresh', expires: Infinity }
+  assert.equal(phoneAccess(seat, 'qr', 'B'), undefined)
+  assert.equal(phoneAccess(seat, 'qr', 'A'), 'transfer')
+  assert.equal(phoneAccess(seat, 'current', 'A'), 'resume')
+  session.until = 0
+  for (const state of [seat, { ...seat, session: undefined }]) {
+    assert.equal(phoneAccess(state, 'qr', 'A'), undefined)
+    assert.equal(phoneAccess(state, 'current', 'A'), undefined)
+    assert.equal(phoneAccess(state, 'fresh', 'B'), 'new')
   }
 })
 

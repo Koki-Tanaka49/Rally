@@ -1281,7 +1281,7 @@ let shiftHeld = false
 addEventListener('keyup', (e) => { shiftHeld = e.shiftKey })
 addEventListener('blur', () => { shiftHeld = false })
 addEventListener('keydown', (e) => {
-  if (settings.open) return
+  if (settings.open || $('#transfer').open) return
   if (e.code === 'Escape') return menu()
   if (mode === 'menu') return
   if (mode === 'duel') {
