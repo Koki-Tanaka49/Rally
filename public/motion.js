@@ -125,7 +125,8 @@ export function detector(onToss) {
       return shot(time, hitFace, direction, lateral, push, pose, twist, brush)
     }
     // 斜め下でも切りやすくし、真横と真下の強さは保つ。
-    const down = ratio * ratio
+    // 45度で平方根の丸めによってカット境界の0.6を下回らないようにする。
+    const down = vertical ** 2 / (lateral ** 2 + vertical ** 2)
     const slice = down + 0.4 * down * (1 - down)
     if (hitFace === face && turns.length && !turning && !settling) {
       const yaw = turns.at(-1).yaw
@@ -275,7 +276,11 @@ export function detector(onToss) {
     const downSamples = falling && y <= -quiet && previousY <= -quiet && fall > 0 && Math.abs(acceleration.z) <= fall * 1.2
     // 右角の表・左角の裏では外へ伸ばす横成分を引きと誤認しやすい。
     // 振り下ろしが十分強ければ、横が先に加速していてもカットを優先する。
-    const outwardCut = toward < -quiet && fall >= 6 && fall >= 0.75 * Math.max(speed, peak)
+    // 軽い外向きのカットは横と下が一緒に強まる。一定の速さで引く準備とは区別する。
+    const diagonalSpeed = Math.hypot(speed, fall)
+    const diagonal = previousToward <= -quiet && toward < previousToward && y < previousY &&
+      fall >= 4 && diagonalSpeed >= 6 && diagonalSpeed - Math.hypot(previousToward, previousY) >= quiet
+    const outwardCut = toward < -quiet && (fall >= 6 || diagonal) && fall >= 0.75 * Math.max(speed, peak)
     const confirmedDown = downSamples && (descending || outwardCut)
     const pullingBack = Math.min(toward, previousToward) < -quiet
     const lateralPeak = Math.max(0, toward, previousToward)
@@ -316,7 +321,7 @@ export function detector(onToss) {
       }
     }
     // 横に軽く引いた直後の振り下ろしは、未送信の引きより優先する。
-    if (pull && peak > 0 && (peak < fullPower / 2 || outwardCut) && confirmedDown && fall >= 6) {
+    if (pull && peak > 0 && confirmedDown && (outwardCut || (peak < fullPower / 2 && fall >= 6))) {
       peak = 0
       pull = undefined
     }
@@ -385,7 +390,7 @@ export function detector(onToss) {
     }
     if (descending || confirmedDown) {
       if (!confirmedDown) return
-      if (!lightCut && fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
+      if (!lightCut && !outwardCut && fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
       last = time
       return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, relative, twist)
     }

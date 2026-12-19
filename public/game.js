@@ -1059,7 +1059,7 @@ function swing(shot) {
     if (!playerServes(score, losses) || !toss.canHit(shot)) return
     const age = positionToss(now)
     if (phase !== 'toss') return
-    if (age < toss.start) return missSwing(home, shot, now)
+    if (age < toss.start) return missSwing(home, shot, now, false)
     if (age < toss.reach) {
       windup = { shot, rotation, start: windup?.start ?? age }
       return
@@ -1089,10 +1089,10 @@ function strike(now, shot, rotation) {
   switchedFace = undefined
   earlyReturn = undefined
 }
-function missSwing(rig, shot, now) {
+function missSwing(rig, shot, now, audible = true) {
   showSwing(rig, shot, '受付外')
   animateSwing(rig, shot, now)
-  missSound()
+  if (audible) missSound()
 }
 function animateSwing(rig, shot, now) {
   rig.rollStart = rig.lean
@@ -1322,7 +1322,7 @@ const duel = new Duel({
   },
   miss(slot, shot, now, direction = 0, landingX) {
     const rig = players[slot]
-    missSwing(rig, shot, now)
+    missSwing(rig, shot, now, duel.phase !== 'toss')
     rig.rollDirection = direction
     rig.missX = landingX
     if (direction) rollSound()
