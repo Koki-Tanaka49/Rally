@@ -336,7 +336,7 @@ cpuSide.add(cpu)
 const cpuBody = athlete(cpuSide, false, cpu, gripHeight)
 const pitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), racketPitch)
 const inversePitch = pitch.clone().invert()
-const appealDuration = { flip: 900, dance: 2000 }
+const appealDuration = { flip: 900, dance: 2000, sleep: 2800 }
 function human(slot) {
   const side = new T.Group()
   side.rotation.y = slot * Math.PI
@@ -631,7 +631,17 @@ difficulty.onclick = e => {
 }
 const music = $('#music')
 const audio = $('audio')
-audio.volume = 0.42
+const volume = $('#volume')
+const level = $('#music-level output')
+function setVolume() {
+  audio.volume = volume.valueAsNumber / 100
+  level.value = volume.value + '%'
+}
+setVolume()
+volume.oninput = setVolume
+volume.onclick = e => {
+  if (e.detail) volume.blur()
+}
 // ブラウザによる中断と、音符を押して止めた場合を区別する。
 let musicOn = false
 function selectMusic(match) {
@@ -771,7 +781,10 @@ function showScore() {
   const [a, b] = vs ? duel.score : [score, losses]
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
-  if (over && result.hidden && !reducedMotion.matches) throwConfetti()
+  if (over && result.hidden) {
+    for (const rig of players) rig.appeal = undefined
+    if (!reducedMotion.matches) throwConfetti()
+  }
   if (over) selectMusic(false)
   result.hidden = !over
   finalists.visible = over && !duel.challenge && !soloChallenge
@@ -1245,7 +1258,7 @@ addEventListener('keydown', (e) => {
   }
   shiftHeld = e.shiftKey
   if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) begin()
-  if (e.target.type === 'radio' || e.target === restart) return
+  if (e.target.type === 'radio' || e.target === volume || e.target === restart) return
   if (e.code === 'ArrowUp' && !e.repeat) {
     e.preventDefault()
     requestToss()
@@ -1559,8 +1572,8 @@ function receiveInput(msg, now = performance.now(), lag) {
   if (msg.appeal) {
     const playing = mode === 'solo' ? rig === home && rig.stance : mode === 'duel' && bothReady()
     const current = rig.appeal
-    if (playing && result.hidden && now >= (goAt ?? 0) && (!current || now >= current.start + current.duration))
-      rig.appeal = { kind: msg.appeal, start: now, duration: appealDuration[msg.appeal], weight: 0 }
+    if (playing && (result.hidden || finalists.visible) && now >= (goAt ?? 0) && (!current || now >= current.start + current.duration))
+      rig.appeal = { kind: msg.appeal, start: now, duration: appealDuration[msg.appeal], weight: finalists.visible ? 1 : 0 }
     return
   }
   if (msg.toss || 'power' in msg) {
@@ -1646,7 +1659,7 @@ function drawResult(now, leftWon) {
   const breath = reducedMotion.matches ? 0 : Math.sin(now * 0.003)
   resultModels.forEach(({ side, body }, i) => {
     side.position.x = (i ? 1 : -1) * height * view.aspect * (stacked ? 0.225 : 0.28)
-    body.finishPose(leftWon === (i === 0), breath)
+    body.finishPose(leftWon === (i === 0), breath, now, players[i].appeal)
   })
   renderer.setViewport(0, 0, innerWidth, innerHeight)
   renderer.setScissor(0, 0, innerWidth, innerHeight)
@@ -1922,9 +1935,9 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     ? reachDirection(mode === 'duel' ? duel.receiverX : receiverX, incomingPoint.x) * pull
     : stretchPose(rig.stretch, now - hitAt)
   rig.shownStretch = T.MathUtils.damp(rig.shownStretch, stretching, 25, dt)
-  // ダンス中もトス・打球・飛び込みの姿勢を優先する。
+  // アピール中もトス・打球・飛び込みの姿勢を優先する。
   const { appeal } = rig
-  if (appeal?.kind === 'dance' && now < appeal.start + appeal.duration) {
+  if (appeal && appeal.kind !== 'flip' && now < appeal.start + appeal.duration) {
     const playingShot = tossAge > 0 || pendingShot || incomingPoint || progress < 1 || tumble || rig.lean || (local && localSwing)
     appeal.weight = T.MathUtils.damp(appeal.weight, playingShot ? 0 : 1, 28, dt)
   }

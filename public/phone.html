@@ -11,8 +11,26 @@
     <div class="controls">
       <p id="grip-guide" hidden>画面を自分に向けて、スマホを立てます</p>
       <div id="appeal" role="group" aria-label="アピール" hidden>
-        <button value="flip">バク転</button>
-        <button value="dance">ダンス</button>
+        <button value="flip" aria-label="バク転" title="バク転">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M7 24A13 13 0 1 1 29 25M7 17v7h7"/>
+            <circle cx="22" cy="25" r="3"/>
+            <path d="m19 21-4-5 5-4 4 4m-5 5 7-2m-8 2-4 9"/>
+          </svg>
+        </button>
+        <button value="dance" aria-label="ダンス" title="ダンス">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="14" cy="8" r="3"/>
+            <path d="m3 9 5 6 9-1 4-5m-8 6 3 7-5 9m5-9 7 2 3 7M31 12V4l-5 1"/>
+            <ellipse cx="28.5" cy="13" rx="3" ry="2.4"/>
+          </svg>
+        </button>
+        <button value="sleep" aria-label="居眠り" title="居眠り">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="8" cy="23" r="4"/>
+            <path d="M3 29h30M15 25v-6h10a6 6 0 0 1 6 6M10 10h5l-5 5h5M21 4h8l-8 9h8"/>
+          </svg>
+        </button>
       </div>
       <button id="calibrate" disabled aria-live="polite">接続中…</button>
       <button id="try-sound" hidden>打球音を選ぶ</button>

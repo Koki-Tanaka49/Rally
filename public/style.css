@@ -316,6 +316,30 @@ body {
 #music[aria-pressed=true] { color: var(--accent-warm) }
 #music[aria-pressed=true] .mute { display: none }
 #music:hover { background: #1e3852 }
+#music-level { display: none }
+#music[aria-pressed=true] + #music-level {
+  position: absolute;
+  z-index: 3;
+  right: var(--edge);
+  bottom: var(--after-back);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 22px;
+  background: var(--panel);
+  box-shadow: var(--line);
+  color: white;
+  font: bold 14px system-ui;
+}
+#volume {
+  width: 112px;
+  height: 30px;
+  margin: 0;
+  accent-color: var(--accent-warm);
+  cursor: pointer;
+}
+#music-level output { width: 5ch; text-align: right }
 .court button:active { transform: scale(.96) }
 
 .phone {
@@ -371,10 +395,21 @@ body {
 }
 #appeal:not([hidden]) {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 20px;
 }
-#appeal button { min-height: 56px; font-size: 18px; padding-inline: 6px }
+#appeal button { min-height: 56px; padding: 6px }
+#appeal svg {
+  display: block;
+  margin: auto;
+  width: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#appeal circle, #appeal ellipse { fill: currentColor; stroke: none }
 #appeal:not([hidden]) + #calibrate, #try-sound, #disconnect {
   color: white;
   background: var(--navy);
