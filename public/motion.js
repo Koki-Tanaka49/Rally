@@ -235,12 +235,20 @@ export function detector(onToss) {
 
     // 回転中から続く奥行きの加速に小さな横揺れが乗っても、振り始めにしない。
     depthOnly = (turning || depthOnly) && settling && Math.abs(a.z) >= threshold && plane < threshold
-    // 面を素早く向けた瞬間だけの横揺れを除く。逆向きの強い制動は振り抜きとして残す。
-    if (confirmSwing === 'rotation') {
-      if (time - last <= 40 && speed < lightThreshold &&
-          Math.abs(normal.x - tilt.set(0, 0, 1).applyQuaternion(peakPose).x) > 2 * twistDeadzone)
+    // 持ち替え終盤は奥行きの加速も強い横振りに見える。面が開き続けたら今の標本から測り直す。
+    if (confirmSwing && time - last <= 40) {
+      const startX = tilt.set(0, 0, 1).applyQuaternion(peakPose).x
+      // ピーク後も横振りが続いていれば、開ききる前でも拾う。
+      const sustained = lateral && toward >= (peak < threshold ? lightThreshold : quiet) && toward <= peak
+      if (settling && !sustained && Math.abs(startX) - Math.abs(normal.x) > 2 * twistDeadzone) {
         peak = 0
-    } else if (confirmSwing === 'tail') {
+        confirmSwing = undefined
+      }
+      // 面を素早く向けた瞬間だけの横揺れを除く。逆向きの強い制動は振り抜きとして残す。
+      if (confirmSwing === 'rotation' && speed < lightThreshold && Math.abs(normal.x - startX) > 2 * twistDeadzone)
+        peak = 0
+    }
+    if (confirmSwing === 'tail') {
       if (face !== strikeFace || turning || settling || time - last > 40 ||
           toward < Math.max(quiet, peak * 2 / 3) || plane < quiet)
         peak = 0
@@ -405,7 +413,7 @@ export function detector(onToss) {
     // 引きを止めた反動を除き、正方向の軽い横振りも次の測定まで続いたら拾う。
     if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
       if (turning || (speed < threshold && !buildingDrive)) confirmSwing = 'drive'
-      else if (toward > 0 && speed < fullPower / 2 && !vertical) confirmSwing = 'rotation'
+      else if (toward > 0 && ((settling && !lateral) || speed < fullPower / 2) && !vertical) confirmSwing = 'rotation'
       peakTwist = twist
       peakPose.copy(relative)
       strikeFace = face
