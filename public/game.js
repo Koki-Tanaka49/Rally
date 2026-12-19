@@ -1924,10 +1924,12 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     const footX = approach && !rig.crossCourt ? T.MathUtils.lerp(approach.x, targetX, 0.32 * pull ** 2)
       : approach?.x ?? targetX
     const nextX = T.MathUtils.damp(stanceX, footX * hand, tumble ? 8 : tracking ? 38 : 10, dt)
-    const stepX = 4.8 * dt
-    stanceX = mode === 'duel' && !duel.challenge
-      ? T.MathUtils.clamp(nextX, stanceX - stepX, stanceX + stepX)
-      : nextX
+    // 通常の対人戦は従来の歩速を維持。ほかは台幅3.2を約1/3秒で走る速さを上限にする。
+    const duelWalk = mode === 'duel' && !duel.challenge
+    const stepX = (duelWalk ? 4.8 : 9.6) * dt
+    stanceX = !duelWalk && (tumble || rig.lean)
+      ? nextX
+      : T.MathUtils.clamp(nextX, stanceX - stepX, stanceX + stepX)
   }
   const restX = T.MathUtils.lerp(stanceX + T.MathUtils.lerp(0.47, -0.5, backhand),
     Math.max(1.06 - head.x, 1.02 - 0.06 * backhand), setup)
