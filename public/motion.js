@@ -29,6 +29,7 @@ export function detector(onToss) {
   let quietSince, still = 0, braking = 0, impulse = 0
   let peakTwist = 0, peakVertical = 0
   let lastUp = -Infinity, previousToward = 0, previousY = 0, previousTime = -Infinity
+  let downStart = 0, driveStart = 0
   function measureTurn(time) {
     if (turning || settling || Math.abs(normal.z) < 0.2) return 0
     const x = rubberSign(face) * normal.x
@@ -84,7 +85,7 @@ export function detector(onToss) {
     if (turning || next !== face) {
       turns.length = 0
       lastPullAt = -Infinity
-      previousY = 0
+      driveStart = previousY = downStart = 0
       settling ||= turning || facing < 0.95
       braking = impulse = 0
       if (still < 2) still = 0
@@ -239,7 +240,8 @@ export function detector(onToss) {
           Math.abs(normal.x - tilt.set(0, 0, 1).applyQuaternion(peakPose).x) > 2 * twistDeadzone)
         peak = 0
     } else if (confirmSwing === 'tail') {
-      if (face !== strikeFace || turning || settling || time - last > 40 || toward < quiet || plane < quiet)
+      if (face !== strikeFace || turning || settling || time - last > 40 ||
+          toward < Math.max(quiet, peak * 2 / 3) || plane < quiet)
         peak = 0
     } else if (confirmSwing === 'drive') {
       // 軽い振りはすぐに勢いが落ちる細かな揺れと区別する。
@@ -260,12 +262,13 @@ export function detector(onToss) {
     const twist = measureTurn(time)
     // 構え直しの一瞬の揺れを除き、画面座標の上向き加速を測る。
     const interval = Math.min(time - previousTime, 32)
-    const rising = time > previousTime && time - previousTime <= 40 && previousY >= 5 && y >= 5
+    const continuous = time > previousTime && time - previousTime <= 40
+    const rising = continuous && previousY >= 5 && y >= 5
     const rise = rising ? Math.max(previousY, y) : 0
     // 持ち上げを止める反動は除き、前に押しながらでも鉛直が主ならカットを優先。
     if (y >= 5) lastUp = time
     const falling = !turning && time - lastUp >= pullWindow && time - lastLift >= pullWindow && y < -0.25
-    const fall = falling && previousY < 0 && time > previousTime && time - previousTime <= 40
+    const fall = falling && previousY < 0 && continuous
       ? -Math.min(previousY, y) : 0
     const vertical = rise - fall
     const descending = falling && y <= -quiet && -y > speed
@@ -276,6 +279,14 @@ export function detector(onToss) {
     const confirmedDown = downSamples && (descending || outwardCut)
     const pullingBack = Math.min(toward, previousToward) < -quiet
     const lateralPeak = Math.max(0, toward, previousToward)
+    // 軽いカットは、すくいの準備と区別できる強まりが3標本にわたる場合だけ拾う。
+    const buildingDown = downSamples && descending && y < previousY
+    const lightCut = buildingDown && !pullingBack && fall >= 5 && downStart <= -quiet && downStart - y >= quiet
+    downStart = buildingDown ? previousY : 0
+    // ピークの前に同じ面で加速していれば、短く止めた軽打にも横振りの根拠がある。
+    const sideways = !turning && !settling && lateral && toward > Math.abs(y)
+    const buildingDrive = continuous && sideways && driveStart >= Math.max(base * 0.65, noiseFloor) && toward > driveStart
+    driveStart = sideways ? toward : 0
     previousToward = toward
     previousY = y < 0 && !falling ? 0 : y
     previousTime = time
@@ -374,7 +385,7 @@ export function detector(onToss) {
     }
     if (descending || confirmedDown) {
       if (!confirmedDown) return
-      if (fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
+      if (!lightCut && fall < (pullingBack ? 6 : 5.3) && lateralPeak < lightThreshold) return
       last = time
       return stroke(time, face, cross, lateralPeak, -fall, -acceleration.z, relative, twist)
     }
@@ -388,7 +399,7 @@ export function detector(onToss) {
     // 画面に沿った動きがあれば、前へ押しながらの横振りもその場で拾う。
     // 引きを止めた反動を除き、正方向の軽い横振りも次の測定まで続いたら拾う。
     if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
-      if (turning || speed < threshold) confirmSwing = 'drive'
+      if (turning || (speed < threshold && !buildingDrive)) confirmSwing = 'drive'
       else if (toward > 0 && speed < fullPower / 2 && !vertical) confirmSwing = 'rotation'
       peakTwist = twist
       peakPose.copy(relative)

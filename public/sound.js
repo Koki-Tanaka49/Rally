@@ -126,9 +126,13 @@ export function tossSound() {
 export function rollSound() {
   if (sound.state !== 'running') return
   const now = sound.currentTime
-  chirp(now, 420, 155, 0.14, 0.22)
-  chirp(now + 0.08, 520, 196, 0.13, 0.19)
-  chirp(now + 0.155, 310, 620, 0.17, 0.15)
+  airSound(1450, 280, 0.055, 0.48, 0.4)
+  // 床に触れるたびに音を低くし、回転がほどけるように間隔を広げる。
+  chirp(now, 360, 115, 0.13, 0.22)
+  chirp(now + 0.06, 300, 105, 0.13, 0.19)
+  chirp(now + 0.135, 255, 95, 0.14, 0.17)
+  chirp(now + 0.23, 220, 85, 0.15, 0.15)
+  chirp(now + 0.35, 175, 70, 0.14, 0.12)
 }
 
 function resumeSound() {
