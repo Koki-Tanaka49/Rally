@@ -6,7 +6,7 @@ const pose = { stance: 'back', pose: [0, 0, 0, 1] }
 const swing = { power: 0.6, face: 'back', direction: 1, aim: 0, twist: 0, brush: 0, sideTilt: 0, lift: 0 }
 
 test('構えの前は操作できず、端末から送った席番号や追加項目は無視する', () => {
-  for (const msg of [pose, swing, { restart: true }, { toss: true }]) {
+  for (const msg of [pose, swing, { restart: true }, { appeal: 'flip' }, { appeal: 'dance' }, { toss: true }]) {
     assert.equal(controllerInput(JSON.stringify(msg), false), undefined)
     assert.deepEqual(controllerInput(JSON.stringify({ ...msg, slot: 1 }), true),
       msg === pose ? { ...pose, ready: true } : msg)
@@ -17,7 +17,7 @@ test('構えの前は操作できず、端末から送った席番号や追加�
 })
 
 test('不正な姿勢・振り・バイナリ・壊れたJSON・UTF-8で512バイト超の入力を拒否する', () => {
-  for (const msg of [null, { ...pose, pose: [1, 1, 1, 1] }, { ...swing, power: -1 },
+  for (const msg of [null, { appeal: true }, { appeal: 'unknown' }, { ...pose, pose: [1, 1, 1, 1] }, { ...swing, power: -1 },
     { ...swing, direction: 0 }, { ...swing, sideTilt: 1, lift: 1 }, { ...swing, twist: '1' }])
     assert.equal(controllerInput(JSON.stringify(msg), true), undefined)
   for (const data of ['{', new ArrayBuffer(1), JSON.stringify({ toss: true, x: 'あ'.repeat(168) })])

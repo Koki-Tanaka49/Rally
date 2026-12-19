@@ -2,10 +2,12 @@ import { buttonClick, enableSound, hitBall, previewHit } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
-const restart = document.querySelector('#restart-match')
-restart.onclick = () => {
-  if (!restart.hidden && socket.open)
-    socket.send(JSON.stringify({ restart: true }))
+const guide = document.querySelector('#grip-guide')
+const appeal = document.querySelector('#appeal')
+for (const action of appeal.querySelectorAll('button')) {
+  action.onclick = () => {
+    if (!appeal.hidden && socket.open) socket.send(JSON.stringify({ appeal: action.value }))
+  }
 }
 const trySound = document.querySelector('#try-sound')
 const tuning = document.querySelector('#tuning')
@@ -63,7 +65,8 @@ async function keepScreenOn(session) {
   }
 }
 function stop(message) {
-  restart.hidden = true
+  guide.hidden = !['構える', '向きを合わせ直す', 'そのまま動かさずに…', '立てて再試行'].includes(message)
+  appeal.hidden = true
   hitIndicator.hidden = true
   trySound.hidden = !socket?.open
   clearTimeout(timer)
@@ -78,7 +81,7 @@ function stop(message) {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden || !detect) return
   if (socket.open) socket.send(JSON.stringify({ ready: false }))
-  stop('構え直す')
+  stop('向きを合わせ直す')
 })
 let leftHanded
 function onFeedback({ power, smash, left }) {
@@ -88,9 +91,10 @@ function onFeedback({ power, smash, left }) {
     leftHanded = left
     if (!first) return
     clearTimeout(timer)
-    button.textContent = '構え直す'
+    button.textContent = '向きを合わせ直す'
     button.disabled = false
-    restart.hidden = false
+    guide.hidden = true
+    appeal.hidden = false
     if (useSwitch) {
       received = sounds = switchFailures = 0
       showHitCounts()
@@ -99,7 +103,7 @@ function onFeedback({ power, smash, left }) {
     keepScreenOn(detect)
     return
   }
-  if (restart.hidden || document.hidden) return
+  if (appeal.hidden || document.hidden) return
   if (useSwitch) {
     // 毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
     hitSwitch.checked = false
@@ -146,7 +150,7 @@ async function start() {
   const current = socket
   if (!current.open || document.hidden) return
   enableSound()
-  stop('静止…')
+  stop('そのまま動かさずに…')
   stance = leftHanded = undefined
   button.disabled = true
   current.send(JSON.stringify({ ready: false }))

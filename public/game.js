@@ -336,6 +336,7 @@ cpuSide.add(cpu)
 const cpuBody = athlete(cpuSide, false, cpu, gripHeight)
 const pitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), racketPitch)
 const inversePitch = pitch.clone().invert()
+const appealDuration = { flip: 900, dance: 2000 }
 function human(slot) {
   const side = new T.Group()
   side.rotation.y = slot * Math.PI
@@ -915,6 +916,7 @@ function begin(now = performance.now()) {
   restart.blur()
   cpuBody.reset()
   for (const rig of players) {
+    rig.appeal = undefined
     rig.body.reset()
     rig.readout.lastElementChild.textContent = 'スイング待ち'
   }
@@ -1554,6 +1556,13 @@ function receiveInput(msg, now = performance.now(), lag) {
     if (mode === 'duel' || (mode === 'solo' && rig === home)) begin(now)
     return
   }
+  if (msg.appeal) {
+    const playing = mode === 'solo' ? rig === home && rig.stance : mode === 'duel' && bothReady()
+    const current = rig.appeal
+    if (playing && result.hidden && now >= (goAt ?? 0) && (!current || now >= current.start + current.duration))
+      rig.appeal = { kind: msg.appeal, start: now, duration: appealDuration[msg.appeal], weight: 0 }
+    return
+  }
   if (msg.toss || 'power' in msg) {
     const solo = mode === 'solo' && rig === home
     if (!solo && !(mode === 'duel' && bothReady())) return
@@ -1587,6 +1596,7 @@ function receiveInput(msg, now = performance.now(), lag) {
     if (!msg.ready) earlyReturn = undefined
   }
   if (!msg.ready) rig.readout.lastElementChild.textContent = 'スイング待ち'
+  if (!msg.ready) rig.appeal = undefined
   rig.stance = msg.stance
   pairing(now)
 }
@@ -1912,9 +1922,15 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     ? reachDirection(mode === 'duel' ? duel.receiverX : receiverX, incomingPoint.x) * pull
     : stretchPose(rig.stretch, now - hitAt)
   rig.shownStretch = T.MathUtils.damp(rig.shownStretch, stretching, 25, dt)
+  // ダンス中もトス・打球・飛び込みの姿勢を優先する。
+  const { appeal } = rig
+  if (appeal?.kind === 'dance' && now < appeal.start + appeal.duration) {
+    const playingShot = tossAge > 0 || pendingShot || incomingPoint || progress < 1 || tumble || rig.lean || (local && localSwing)
+    appeal.weight = T.MathUtils.damp(appeal.weight, playingShot ? 0 : 1, 28, dt)
+  }
   body.update(now, dt, ball, tossAge, backhand, stroke, stanceX, preparing ? player.position.x : handX,
     preparing ? approachCut : reach, tumble || rig.lean, cutSide * load, cutSide * finish,
-    rig.shownStretch * hand)
+    rig.shownStretch * hand, appeal)
 }
 function updateBallMarkers(chance, smash) {
   ball.material.color.setHex(smash ? 0xffab36 : ballColor)

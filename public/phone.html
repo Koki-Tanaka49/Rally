@@ -9,20 +9,21 @@
   ><link rel="stylesheet" href="/style.css" />
   <body class="phone">
     <div class="controls">
+      <p id="grip-guide" hidden>画面を自分に向けて、スマホを立てます</p>
+      <div id="appeal" role="group" aria-label="アピール" hidden>
+        <button value="flip">バク転</button>
+        <button value="dance">ダンス</button>
+      </div>
       <button id="calibrate" disabled aria-live="polite">接続中…</button>
-      <button id="restart-match" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 .4 5.2"/></svg>
-        リスタート
-      </button>
-      <button id="try-sound" hidden>打感を試す</button>
-      <button id="disconnect" hidden>接続解除</button>
+      <button id="try-sound" hidden>打球音を選ぶ</button>
+      <button id="disconnect" hidden>接続を切る</button>
       <label id="hit-indicator" hidden aria-hidden="true">
         <span id="hit-counts"></span>
         <input id="hit-switch" type="checkbox" switch checked tabindex="-1" />
       </label>
     </div>
     <dialog id="tuning" aria-labelledby="tuning-title">
-      <h2 id="tuning-title">打感を試す</h2>
+      <h2 id="tuning-title">打球音を選ぶ</h2>
       <p>イヤホンを外し、小さめの音量から。スマホを握って各ボタンを押し、手に響く音を選んでください。</p>
       <div class="tones" role="group" aria-label="打球に重ねる音">
         <button value="0" aria-pressed="true">標準</button>
