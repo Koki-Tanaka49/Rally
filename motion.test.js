@@ -824,6 +824,24 @@ test('構えたまま細かく面を返して振り続けても、持ち替え�
   }
 })
 
+test('持ち替え中の連続した揺れでは打たず、直後の横振りだけを拾う', () => {
+  for (const start of [170, 350]) for (const rotation of [-1, 1]) {
+    for (const [x, z] of [[3, -10 * rotation], [6, 0]]) {
+      const d = ready()
+      d.orient(upright(start))
+      for (const [i, angle] of [60, 90, 120, 140, 155, 170, 180].entries()) {
+        d.orient(upright(start + rotation * angle))
+        const a = angle === 140 || angle === 155 ? { x, y: 0, z } : idle
+        assert.equal(d.sample(a, 100 + i * 16), undefined)
+      }
+      const hits = [10, 0, 0].map((x, i) => d.sample({ ...idle, x }, 212 + i * 16)).filter(Boolean)
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].face, start === 170 ? 'back' : 'front')
+      assert.equal(hits[0].power, 10 / 16)
+    }
+  }
+})
+
 test('持ち替え終盤の奥行き方向の加速で先に発火せず、続く軽い本振りだけを拾う', () => {
   for (const start of [350, 170]) for (const sign of [1, -1]) {
     const d = ready()
@@ -960,18 +978,37 @@ test('面を返した直後、正方向に続く軽い振りだけを拾う', ()
 })
 
 test('面が開ききる手前に始めた軽い横振りも、一度だけ新しい面で打つ', () => {
-  for (const [start, face, x] of [[350, 'front', 7], [170, 'back', 5.6]]) {
+  for (const angle of [170, 180]) for (const [start, face, x] of [[350, 'front', 7], [170, 'back', 5.6]]) {
     const d = ready()
     d.orient(upright(start))
     d.orient(upright(start + 90))
     d.orient(upright(start + 125))
     assert.equal(d.sample({ ...idle, x }, 100), undefined)
-    d.orient(upright(start + 180))
+    d.orient(upright(start + angle))
     const hits = [x * 0.57, 0, 0].map((v, i) => d.sample({ ...idle, x: v }, 116 + i * 16)).filter(Boolean)
     assert.equal(hits.length, 1)
     assert.equal(hits[0].face, face)
     assert.equal(hits[0].direction, face === 'front' ? -1 : 1)
   }
+})
+
+test('面を開きながら始めた強打は次の横加速が弱くても拾う', () => {
+  const d = ready()
+  d.orient(upright(440))
+  d.orient(upright(475))
+  d.sample({ ...idle, x: 14 }, 100)
+  d.orient(upright(520))
+  assert.equal(d.sample({ ...idle, x: 3.05 }, 116)?.face, 'front')
+})
+
+test('持ち替え直後の強い横振りは面がさらに開いても拾う', () => {
+  const d = ready()
+  d.orient(upright(170))
+  d.orient(upright(260))
+  d.orient(upright(310))
+  d.sample({ ...idle, x: 14 }, 100)
+  d.orient(upright(325))
+  assert.equal(d.sample(idle, 116)?.face, 'back')
 })
 
 test('小さな振りでも両面で加速が続けば拾い、一瞬の揺れは除く', () => {

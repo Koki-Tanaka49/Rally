@@ -861,9 +861,11 @@ test('CPUは余裕を持って打てる高い浮き球を、ロブの抽選よ�
       assert.deepEqual(smash.at(0), { ...receive.contact, z: -receive.contact.z })
       assert.equal(cpuReturn(level, receive, path, true, random), undefined)
     }
-    for (const conditions of [{ reachable: false }, { stretched: true }, { rollDirection: 1 },
-      { contact: { ...receive.contact, y: 1.6 } }]) {
-      assert.ok(!cpuReturn(level, { ...receive, ...conditions }, path, false, 0)?.isSmash)
+    for (const conditions of [{ reachable: false }, { stretched: true }, { contact: { ...receive.contact, y: 1.6 } }]) {
+      assert.equal(cpuReturn(level, { ...receive, ...conditions }, path, false, 0), undefined)
+    }
+    for (const conditions of [{ rollDirection: 1 }, { stretch: 1 }]) {
+      assert.ok(cpuReturn(level, { ...receive, ...conditions }, path, false, 1).smashAt)
     }
     const drive = flight(center, 0, shot)
     assert.ok(!cpuReturn(level, cpuReceive(level, 0, drive), drive, false, 0)?.isSmash)

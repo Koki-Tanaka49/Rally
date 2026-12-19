@@ -152,6 +152,7 @@ export function cpuReturn(level, receive, path, challenge, random) {
     }, 0, 'smash')
     if (!attack || smash.result === 'イン') return smash
   }
+  if (path.smashAt !== undefined && !rollDirection && !receive.stretch) return
   return cpuLob(level, receive, challenge, random, path.isSmash)
 }
 
