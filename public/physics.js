@@ -28,9 +28,20 @@ export function missedDive(from, to) {
 
 export const reachDirection = (from, to) => edgeRoll(from, to, 0.8)
 
-// 横移動に上限のないプレイヤーは、ほぼ台幅いっぱいの横転だけを対象にする。
-export function isWideSave(from, to) {
-  return edgeRoll(from, to, 0.99) !== 0
+// 通常対戦は中央から角の打点（約1.48）へ飛び込み、逆端まではわずかに届かない。
+const rollLimitX = 2 * tableHalfWidth - 0.1
+export function playerRoll(from, to, challenge) {
+  if (challenge) return edgeRoll(from, to)
+  const dx = onTableX(to) - onTableX(from)
+  return Math.abs(dx) >= 1.44 ? Math.sign(dx) : 0
+}
+
+export function rollMiss(from, to) {
+  return Math.abs(onTableX(to) - onTableX(from)) > rollLimitX
+}
+
+export function isWideSave(from, to, challenge) {
+  return challenge ? edgeRoll(from, to, 0.99) !== 0 : Math.abs(onTableX(to) - onTableX(from)) >= rollLimitX - 0.16
 }
 
 export const reverseSwing = shot => shot.direction !== (shot.face === 'front' ? -1 : 1) * (shot.left ? -1 : 1)
@@ -133,11 +144,13 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
 
 export function cpuReturn(level, receive, path, challenge, random) {
   const { contact, reachable, stretched, rollDirection } = receive
+  const attack = random >= 0.9 && path.first === undefined && !path.isSmash && path.smashAt === undefined
   if (!challenge && reachable && !stretched && !rollDirection && !receive.stretch &&
-      smashWindow(path, path.catchAt) && contact.y >= smashHeight) {
-    return flight({ ...contact, z: -contact.z }, path.vx, {
+      (attack || (smashWindow(path, path.catchAt) && contact.y >= smashHeight))) {
+    const smash = flight({ ...contact, z: -contact.z }, path.vx, {
       power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
     }, 0, 'smash')
+    if (!attack || smash.result === 'イン') return smash
   }
   return cpuLob(level, receive, challenge, random, path.isSmash)
 }

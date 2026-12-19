@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, missedDive, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, playerRoll, rollMiss, missedDive, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -819,6 +819,33 @@ test('CPUは届く大きな横移動で確率によらず高く返し、協力�
         } else assert.equal(lob, undefined)
       }
     }
+  }
+})
+
+test('人は中央から左右の台端に飛び込み、台外の打点も台端からの距離で判定する', () => {
+  for (const sign of [-1, 1]) {
+    assert.equal(playerRoll(0, sign * 1.43, false), 0)
+    assert.equal(playerRoll(0, sign * 1.44, false), sign)
+    assert.equal(playerRoll(0, sign * 1.6, true), 0)
+    assert.equal(rollMiss(0, sign * 3.2), false)
+    assert.equal(rollMiss(-sign * 1.5, sign * 2), false)
+    assert.equal(rollMiss(-sign * 1.51, sign * 2), true)
+  }
+})
+
+test('CPUは通常ラリーで余裕があるときだけ10%でスマッシュを打つ', () => {
+  const path = flight(center, 0, shot)
+  for (const level of Object.values(cpuLevels)) {
+    const receive = cpuReceive(level, 0, path)
+    assert.equal(cpuReturn(level, receive, path, false, 0.8999), undefined)
+    const smash = cpuReturn(level, receive, path, false, 0.9)
+    assert.equal(smash.isSmash, true)
+    assert.equal(smash.result, 'イン')
+    assert.equal(cpuReturn(level, receive, path, true, 0.95), undefined)
+    for (const ball of [serve(1.6, shot), smash])
+      assert.ok(!cpuReturn(level, cpuReceive(level, 0, ball), ball, false, 0.95)?.isSmash)
+    for (const condition of [{ stretched: true }, { stretch: 1 }, { rollDirection: -1 }, { reachable: false }])
+      assert.ok(!cpuReturn(level, { ...receive, ...condition }, path, false, 0.95)?.isSmash)
   }
 })
 

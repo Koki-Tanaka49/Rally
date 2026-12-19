@@ -6,7 +6,7 @@ import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  edgeRoll, missedDive, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  playerRoll, rollMiss, missedDive, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -1084,6 +1084,15 @@ function swing(shot) {
   strike(now, shot, rotation)
 }
 function strike(now, shot, rotation) {
+  if (phase === 'in' && !soloChallenge && rollMiss(receiverX, ball.position.x)) {
+    earlyReturn = switchedFace = undefined
+    const direction = Math.sign(ball.position.x - receiverX)
+    missSwing(home, shot, now)
+    home.rollDirection = direction
+    home.missX = ball.position.x - direction * 0.38
+    rollSound()
+    return point(now, 'cpu')
+  }
   contactPose(home, now, shot, rotation, ball.position)
   returnBall(now, shot)
   switchedFace = undefined
@@ -1147,12 +1156,12 @@ function returnBall(now, shot) {
       smashWindow(cpuPath, (now - since) / 1000) && strongDrive(shot)
     const rescue = !canReturn(shot) && !(smash && cpuSmashCue((now - since) / 1000))
     if (!cut && (!smash || rescue)) {
-      home.rollDirection = edgeRoll(receiverX, ball.position.x)
+      home.rollDirection = playerRoll(receiverX, ball.position.x, soloChallenge)
       if (!home.rollDirection) home.stretch = reachDirection(receiverX, ball.position.x)
     }
     if (home.rollDirection) {
       rollSound()
-      if (isWideSave(receiverX, ball.position.x)) celebrate(now)
+      if (isWideSave(receiverX, ball.position.x, soloChallenge)) celebrate(now)
     }
     const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
@@ -1797,7 +1806,7 @@ function rollProgress(direction, elapsed) {
 
 // 入力前は通常の足運びを保ち、端の球を追い越さない。横転は失点確定後に始める。
 function approachEdge(startX, endX, targetX, seconds, pending, smashable) {
-  const direction = mode === 'duel' ? duel.rollDirection(endX) : edgeRoll(startX, endX)
+  const direction = mode === 'duel' ? duel.rollDirection(endX) : playerRoll(startX, endX, soloChallenge)
   if (!direction || smashable) {
     if (pending) return
     const dive = missedDive(startX, endX)
@@ -1865,7 +1874,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const stroke = !returning && rig.rollDirection ? 0 : swingArc(swingProgress) * followThrough
   // 端の浮き球はスマッシュの構えから飛び込むこともあるため、腕だけを先に伸ばさない。
   const mayRoll = incomingPoint && tossAge === undefined &&
-    (mode === 'duel' ? duel.rollDirection(incomingPoint.x) : edgeRoll(receiverX, incomingPoint.x))
+    (mode === 'duel' ? duel.rollDirection(incomingPoint.x) : playerRoll(receiverX, incomingPoint.x, soloChallenge))
   const extend = incomingPoint && !preparing && !mayRoll ? pull : 0
   const reach = returning && !rig.rollDirection ? (1 - T.MathUtils.smoothstep(progress, 0.3, 1)) * followThrough : extend
   player.quaternion.copy(wrist)

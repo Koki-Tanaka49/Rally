@@ -1,4 +1,4 @@
-import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, edgeRoll, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.36
 const lobSlack = 0.32
@@ -58,7 +58,7 @@ export class Duel {
   }
 
   rollDirection(x) {
-    return edgeRoll(this.receiverX, x, this.challenge ? undefined : 8 / 9)
+    return playerRoll(this.receiverX, x, this.challenge)
   }
 
   smashPreview(now) {
@@ -168,9 +168,9 @@ export class Duel {
       const roll = this.rollDirection(pos.x)
       const rollBonus = !this.challenge && roll ? 0.16 : 0
       const limit = this.alignedSmashReturn(shot) ? 1.67 : 1.42
-      if (beyond > limit + rollBonus) {
+      if (beyond > limit + rollBonus || (!this.challenge && rollMiss(this.receiverX, pos.x))) {
         this.pending = undefined
-        const direction = Math.sign(dx)
+        const direction = roll || Math.sign(dx)
         const shortfall = Math.max(0.38, beyond - limit - rollBonus)
         this.events.miss?.(slot, shot, now, direction, pos.x - direction * shortfall)
         return this.point(this.source, now)
@@ -195,7 +195,7 @@ export class Duel {
         rollDirection = roll
       if (!rollDirection && defensive)
         stretch = reachDirection(this.receiverX, pos.x)
-      closeSave = this.challenge ? !!rollDirection && isWideSave(this.receiverX, pos.x) : beyond > limit
+      closeSave = !!rollDirection && (beyond > limit || isWideSave(this.receiverX, pos.x, this.challenge))
       const perfect = !this.challenge && this.path.smashAt === undefined &&
         perfectReturn(shot, inputAt, this.since, impact, receiveAt, this.path.second)
       const stroke = rescue || floats || rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
