@@ -1371,3 +1371,22 @@ test('軽い振り下ろしと短い横振りを拾い、すくいの準備や�
     assert.deepEqual(hits('x', [3.6, 2.7, 2.05, 0].map(v => v * scale)), [])
   }
 })
+
+test('外向きに斜め下へ加速する軽いカットは引きや逆振りにせず一度だけ打つ', () => {
+  for (const alpha of [350, 170]) for (const hand of [1, -1]) for (const x of [4, 5, 6]) {
+    const d = ready()
+    d.orient(upright(alpha))
+    const hits = [0.65, 1, 0.9, 0, 0, 0, 0, 0, 0, 0].map((s, i) =>
+      d.sample({ x: -hand * x * s, y: -5 * s, z: 0 }, 100 + i * 16, undefined, hand < 0)).filter(Boolean)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].face, alpha === 350 ? 'back' : 'front')
+    assert.equal(hits[0].direction, (alpha === 350 ? 1 : -1) * hand)
+    assert.equal(hits[0].brush, -1)
+  }
+})
+
+test('横と下が同じ強さの45度の振りは通常のカットの境界に届く', () => {
+  const d = ready()
+  const hits = [4, 5, 4, 0].map((v, i) => d.sample({ x: v, y: -v, z: 0 }, 100 + i * 16)).filter(Boolean)
+  assert.deepEqual(hits.map(h => h.brush), [-0.6])
+})
