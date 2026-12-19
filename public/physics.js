@@ -81,10 +81,12 @@ export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, 
 
 // CPUが反応するまでの秒数、横移動速度、返球が手元に届く秒数、狙う幅、サーブの最低出力。
 export const cpuLevels = {
-  easy:   { reaction: 0.08, speed: 1.85, duration: 0.92, width: 1.30, power: 0.65, lobRate: 0.45 },
-  normal: { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 },
-  hard:   { reaction: 0.025, speed: 3.34, duration: 0.60, width: 1.60, power: 0.93, lobRate: 0.30 },
-  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.97, corners: true, lobRate: 0.25, diveAt: 1.6, diveReach: 2.1, smashDrive: 0.90, rollSmashDrive: 0.75 },
+  easy:   { reaction: 0.075, speed: 1.93, duration: 0.89, width: 1.34, power: 0.68, lobRate: 0.45 },
+  normal: { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35 },
+  hard:   { reaction: 0.021, speed: 3.72, duration: 0.56, width: 1.86, power: 0.95, lobRate: 0.30,
+    cornerRate: 0.68, fast: 0.50, slow: 0.79, diveAt: 1.7, diveReach: 1.85 },
+  expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.99, lobRate: 0.25,
+    cornerRate: 0.85, fast: 0.46, slow: 0.76, diveAt: 1.6, diveReach: 2.1, smashDrive: 0.90, rollSmashDrive: 0.75 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
@@ -103,7 +105,7 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
   const reach = 0.52 + level.speed * Math.max(0, path.catchAt - reaction)
   const dx = contact.x - startX
   const distance = Math.abs(dx)
-  // 最強は半台分の移動や、走っても届かない球に飛び込む。
+  // 強・最強は約半台分の移動や、走っても届かない球に飛び込む。
   const canDive = level.diveReach !== undefined
   const recovering = rollStreak === rollLimit
   const dive = canDive && !recovering && (distance >= level.diveAt || distance > reach)
@@ -176,10 +178,10 @@ export function smashPreview(path, seconds, margin = 0) {
 // 通常返球は打つ瞬間にコースと到達時刻を一度だけ決める。
 export function cpuDrive(level, from, receiverX, challenge, aim, pace, corner) {
   let duration = level.duration
-  if (level === cpuLevels.expert && !challenge) {
-    if (pace < 0.4) duration = 0.47
-    else if (pace >= 0.7) duration = 0.76
-    if (receiverX !== 0 && corner < 0.8) {
+  if (level.cornerRate && !challenge) {
+    if (pace < 0.4) duration = level.fast
+    else if (pace >= 0.7) duration = level.slow
+    if (receiverX !== 0 && corner < level.cornerRate) {
       const inset = aim * 0.14
       aim = receiverX > 0 ? inset : 1 - inset
     }
@@ -188,9 +190,9 @@ export function cpuDrive(level, from, receiverX, challenge, aim, pace, corner) {
 }
 
 export function cpuAim(level, from, random) {
-  // 最強は中央も狙いつつ、左右の端へ打ち分ける頻度を上げる。
+  // 強・最強は中央も狙いつつ、左右の端へ打ち分ける頻度を上げる。
   const u = 2 * random - 1
-  const target = (level.corners ? u * (1.5 - 0.5 * u * u) : u) * level.width
+  const target = (level.cornerRate ? u * (1.5 - 0.5 * u * u) : u) * level.width
   // 台の外で拾ったときも、手元までの75%の位置で台に弾むコースに収める。
   const offset = from * (1 - bounceAt)
   return Math.max((-1.55 - offset) / bounceAt, Math.min((1.55 - offset) / bounceAt, target))

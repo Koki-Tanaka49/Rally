@@ -1339,3 +1339,19 @@ test('左右の利き手で表裏の基本スイングを同じ強さで拾い�
     assert.equal(powers[0], powers[1])
   }
 })
+
+test('面を保った軽打は弱い加速が続けば拾い、急な向き変更の残り揺れは除く', () => {
+  for (const dt of [8, 16, 20]) for (const left of [false, true]) {
+    function hits(wave, turn = 0) {
+      const d = ready()
+      return wave.map((x, i) => {
+        if (i === 1) d.orient(upright(350 + turn))
+        return d.sample({ ...idle, x: left ? -x : x }, 100 + i * dt, undefined, left)
+      }).filter(Boolean).length
+    }
+    assert.equal(hits([3.6, 2.7, 2.5, 0]), 1)
+    assert.equal(hits([3.6, 2.7, 0, 0]), 0)
+    assert.equal(hits([6, 2.5, 0, 0], 25), 0)
+    assert.equal(hits([6, 5, 0, 0], 25), 1)
+  }
+})

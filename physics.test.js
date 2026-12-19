@@ -18,11 +18,11 @@ test('奥の右利きCPUは画面左を表、右を裏で拾い、中央だけ�
   assert.equal(cpuReceive(normal, 0.8, middle).forehand, true)
 })
 
-test('中は従来の強と同じで、強はさらに速く広く攻める', () => {
+test('弱・中・強の順に速く広く攻める', () => {
   const { easy, normal, hard } = cpuLevels
-  assert.deepEqual(normal, { reaction: 0.04, speed: 2.85, duration: 0.69, width: 1.48, power: 0.85, lobRate: 0.35 })
-  assert.equal(easy.duration, 0.92)
-  assert.equal(hard.duration, 0.60)
+  assert.deepEqual(normal, { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35 })
+  assert.equal(easy.duration, 0.89)
+  assert.equal(hard.duration, 0.56)
   assert.ok(hard.reaction < normal.reaction && hard.speed > normal.speed)
   assert.ok(hard.power > normal.power && hard.power <= 1)
   assert.ok(cpuAim(hard, 0, 1) > cpuAim(normal, 0, 1))
@@ -38,7 +38,7 @@ test('最強は両端へ速く振り、同じ打ち方でも返球がより外�
   }
   const wide = level => Array.from({ length: 100 }, (_, i) => cpuAim(level, 0, (i + 0.5) / 100))
     .filter(x => Math.abs(x * bounceAt) > 1).length
-  assert.ok(wide(expert) >= 48 && wide(expert) > 2 * wide(hard))
+  assert.ok(wide(hard) >= 45 && wide(expert) >= 48 && wide(expert) > wide(hard))
   for (const direction of [-1, 1]) {
     const returned = level => {
       const x = cpuAim(level, 0, direction < 0 ? 0 : 1)
@@ -72,17 +72,17 @@ test('普通の球は全段階で返せ、最強は逆を突かれた速球に�
     assert.deepEqual(crossCourt(0.5), [false, true, true, true])
     assert.deepEqual(crossCourt(0.9), [false, true, true, true])
     assert.deepEqual(crossCourt(1.35), [false, false, true, true])
-    assert.deepEqual(crossCourt(1.65), [false, false, false, true])
-    assert.deepEqual(crossCourt(1.85), [false, false, false, true])
-    assert.deepEqual(crossCourt(2.1), [false, false, false, true])
-    assert.deepEqual(crossCourt(3.0), [false, false, false, true])
+    assert.deepEqual(crossCourt(1.65), [false, false, true, true])
+    assert.deepEqual(crossCourt(1.85), [false, false, true, true])
+    assert.deepEqual(crossCourt(2.1), [false, false, true, true])
+    assert.deepEqual(crossCourt(3.0), [false, false, true, true])
   }
 })
 
 test('CPUは打った直後の位置を保ち、中央に戻って逆側の速球に追いつく', () => {
   for (const direction of [-1, 1]) {
     for (const [level, distance, stroke] of [
-      [cpuLevels.easy, 0.5], [cpuLevels.normal, 1.35], [cpuLevels.hard, 1.85], [cpuLevels.expert, 2.4, 'smash'],
+      [cpuLevels.easy, 0.5], [cpuLevels.normal, 1.35], [cpuLevels.hard, 2.2, 'smash'], [cpuLevels.expert, 2.4, 'smash'],
     ]) {
       const start = -direction * distance
       const x = direction * 0.6
@@ -693,7 +693,7 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
   const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
   assert.equal(smash.result, 'イン')
   const x = smash.at(smash.catchAt).x
-  for (const [offset, hard, expert] of [[0, true, true], [1.7, false, true], [1.95, false, true], [2.25, false, true], [2.8, false, true], [3.19, false, true], [3.21, false, true], [3.94, false, true], [3.96, false, false]]) {
+  for (const [offset, hard, expert] of [[0, true, true], [1.7, true, true], [3.5, true, true], [3.7, false, true], [3.94, false, true], [3.96, false, false]]) {
     assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
@@ -924,11 +924,12 @@ test('最強は左右交互のスマッシュを4連続で拾い、5球目の逆
   }
 })
 
-test('通常返球や難易度変更で連続が切れ、制限中の横転は次の1回になる', () => {
+test('通常返球や中への難易度変更で連続が切れ、制限中の横転は次の1回になる', () => {
   const { expert, hard } = cpuLevels
   const path = { catchAt: 1.2, at: () => ({ ...center, x: 1.6 }) }
   assert.equal(cpuReceive(expert, 1.6, path, 3).rollStreak, 0)
-  assert.equal(cpuReceive(hard, -1.6, path, 4).rollStreak, 0)
+  assert.equal(cpuReceive(cpuLevels.normal, -1.6, path, 4).rollStreak, 0)
+  assert.equal(cpuReceive(hard, -1.6, path, 4).rollStreak, 1)
   assert.equal(cpuReceive(expert, -1.6, path, 4).rollStreak, 1)
 })
 
@@ -943,9 +944,9 @@ test('左利きは表の右振りと裏の左振りを待たずに返し、逆�
 
 test('CPUは各難易度の守備範囲ぎりぎりで横転して返したときだけ歓声を出す', () => {
   for (const [level, origin, power, sideTilt, stroke, start] of [
-    [cpuLevels.easy, { ...center, x: -1, y: 1.6 }, 1, 0.25, 'lob', -1.60],
-    [cpuLevels.normal, { ...center, y: 2.4, z: 3 }, 0.6, 0.55, undefined, -1.46],
-    [cpuLevels.hard, { ...center, y: 2.4 }, 0.6, 0.55, undefined, -1.58],
+    [cpuLevels.easy, { ...center, x: -1, y: 1.6 }, 1, 0.25, 'lob', -1.68],
+    [cpuLevels.normal, { ...center, y: 2.4, z: 3 }, 0.6, 0.55, undefined, -1.55],
+    [cpuLevels.hard, { ...center, y: 2.4 }, 0.6, 0.55, 'smash', -1.65],
     [cpuLevels.expert, { ...center, y: 2.4 }, 0.6, 0.55, 'smash', -1.98],
   ]) {
     const path = flight(origin, 0, { ...shot, power, sideTilt, brush: 0 }, 0, stroke, stroke === 'lob' ? 1 : 0)
@@ -961,17 +962,20 @@ test('CPUは各難易度の守備範囲ぎりぎりで横転して返したと�
   }
 })
 
-test('最強の通常返球だけ緩急があり、直前の打点の逆角を狙っても台に収まる', () => {
-  for (const level of Object.values(cpuLevels)) for (const challenge of [true, false]) {
-    for (const d of [-1, 1]) for (const from of [-2.5, 0, 2.5]) {
-      for (const [pace, seconds] of [[0, 0.47], [0.4, 0.54], [0.7, 0.76]]) {
-        const drive = cpuDrive(level, from, d, challenge, 0.5, pace, 0.79)
-        if (level === cpuLevels.expert && !challenge) {
-          assert.equal(drive.duration, seconds)
-          assert.ok(drive.x * d < -1.2)
-          assert.ok(Math.abs(from * (1 - bounceAt) + drive.x * bounceAt) <= 1.551)
-          assert.equal(cpuDrive(level, from, d, false, 0.5, pace, 0.8).x, 0)
-        } else assert.deepEqual(drive, { duration: level.duration, x: 0 })
+test('強・最強の通常返球だけ緩急があり、直前の打点の逆角を狙っても台に収まる', () => {
+  for (const [level, rate, durations] of [
+    [cpuLevels.easy, 0], [cpuLevels.normal, 0],
+    [cpuLevels.hard, 0.68, [0.50, 0.56, 0.79]], [cpuLevels.expert, 0.85, [0.46, 0.54, 0.76]],
+  ]) for (const d of [-1, 1]) for (const from of [-2.5, 0, 2.5]) {
+    for (const [i, pace] of [0, 0.4, 0.7].entries()) {
+      const drive = cpuDrive(level, from, d, false, 0.5, pace, Math.max(0, rate - 0.01))
+      assert.deepEqual(cpuDrive(level, from, d, true, 0.5, pace, 0), { duration: level.duration, x: 0 })
+      if (!rate) assert.deepEqual(drive, { duration: level.duration, x: 0 })
+      else {
+        assert.equal(drive.duration, durations[i])
+        assert.ok(drive.x * d < -1.2)
+        assert.ok(Math.abs(from * (1 - bounceAt) + drive.x * bounceAt) <= 1.551)
+        assert.equal(cpuDrive(level, from, d, false, 0.5, pace, rate).x, 0)
       }
     }
   }
