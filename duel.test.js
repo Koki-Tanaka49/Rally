@@ -337,7 +337,7 @@ test('角で横振りだと浮く球も斜めカットで拾え、浮き球に�
 
 test('逆を突かれると遠い球も浮き球で返せる。協力では制限しない', () => {
   assert.equal(corner(0).source, 1)
-  assert.equal(corner(0).path.smashAt, undefined)
+  assert.equal(corner(-0.2).path.smashAt, undefined)
   const coop = corner(2.2, true)
   assert.equal(coop.source, 1)
   assert.ok(coop.path.smashAt)
@@ -442,9 +442,9 @@ test('浮き球は再着台の1ms前までスマッシュでき、台上で2度�
   }
 })
 
-test('以前は通常球だった横移動の遅れでも浮く。先行入力は描画が遅れても通常返球', () => {
+test('中央から角へ飛び込むと浮く。先行入力は描画が遅れても返球', () => {
   assert.ok(corner(1.1).path.smashAt)
-  assert.equal(corner(0.9).path.smashAt, undefined)
+  assert.ok(corner(0).path.smashAt)
   const game = corner(1.5)
   const bounce = game.since + 1000 * game.path.impact
   game.swing(0, front, bounce - 81)
@@ -507,11 +507,11 @@ test('ラリーチャレンジは台幅の8.5/9から横転する', () => {
   assert.equal(game.rollDirection(-1.48), -1)
 })
 
-test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの限界が1.42から1.58に伸びる', () => {
+test('中央から両端へ横転し、台外からの移動は台端基準でも時間が足りなければ空振り', () => {
   for (const sign of [-1, 1]) for (const [startX, expected, tilt = 0.55] of [
-    [0.91, 'normal'], [1.35, 'reach'], [1.37, 'roll'], [1.55, 'roll'], [1.76, 'roll'], [1.78, 'roll'], [3.18, 'roll'], [3.20, 'roll'],
-    [3.26, 'roll'], [3.28, 'roll'], [3.34, 'roll'], [3.36, 'miss'],
-    [4.14, 'reach', 0], [4.16, 'miss', 0],
+    [-0.1, 'normal'], [0, 'roll'], [1.35, 'roll'], [1.46, 'roll'], [1.55, 'roll'],
+    [1.76, 'roll'], [3.18, 'roll'], [3.20, 'roll'], [3.34, 'roll'], [3.36, 'miss'],
+    [4.30, 'roll', 0], [4.32, 'miss', 0],
   ]) {
     const hits = [], misses = []
     const game = new Duel({
@@ -540,8 +540,7 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
       assert.ok((x + game.path.at(t / 1000).x) * sign >= 0.379)
     } else {
       assert.deepEqual(misses, [])
-      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, tilt !== 0 && startX >= 3.20,
-        startX === 1.35 ? -sign : 0]])
+      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, tilt ? startX >= 1.46 : startX === 4.30, 0]])
       assert.equal(!!game.path.smashAt, expected !== 'normal')
       assert.equal(game.path.result, 'イン')
       if (expected === 'roll') assert.ok(game.path.impact > 1.1)
@@ -549,12 +548,15 @@ test('対人戦は台幅の8/9以上で左右に横転し、腕の先からの�
   }
 })
 
-test('逆角への低いスマッシュを正方向に振って拾うときも、横転で届く距離が伸びる', () => {
+test('逆角へのスマッシュは台幅3.2のうち3.1まで横転して拾い、超えると空振り', () => {
   for (const sign of [-1, 1]) for (const [startX, returns, closeSave] of [
-    [2.19, true, false], [2.21, true, true], [2.35, true, true], [2.37, false],
+    [0, true, false], [1.33, true, false], [1.35, true, true], [1.5, true, true], [1.51, false], [2.37, false],
   ]) {
-    const rolls = []
-    const game = new Duel({ hit(slot, shot, pos, now, roll, cut, saved) { rolls.push([roll, saved]) } })
+    const rolls = [], misses = []
+    const game = new Duel({
+      hit(slot, shot, pos, now, roll, cut, saved) { rolls.push([roll, saved]) },
+      miss(slot, shot, now, direction) { misses.push(direction) },
+    })
     game.phase = 'flight'
     game.since = 0
     game.receiverX = sign * startX
@@ -562,6 +564,7 @@ test('逆角への低いスマッシュを正方向に振って拾うときも�
       { ...back, direction: sign, sideTilt: sign * 0.55 }, 0, 'smash')
     game.swing(1, back, game.perfectAt)
     assert.deepEqual(rolls, returns ? [[-sign, closeSave]] : [])
+    assert.deepEqual(misses, returns ? [] : [-sign])
     if (returns) assert.ok(game.path.smashAt)
     else assert.deepEqual(game.score, [1, 0])
   }
@@ -600,7 +603,7 @@ test('スマッシュの受付の輪と先行入力は着台80ms前から。打�
   }
 })
 
-test('足と腕が届かないスマッシュも端から端でなければ横転せず浮き球で拾う', () => {
+test('足と腕が届かないスマッシュも横転で拾って浮き球にする', () => {
   const hits = [], misses = []
   const game = new Duel({
     hit(slot, shot, pos, now, roll) { hits.push(roll) },
@@ -614,7 +617,7 @@ test('足と腕が届かないスマッシュも端から端でなければ横�
   game.advance(now)
   assert.equal(game.canReach(1, back, now), false)
   game.swing(1, back, now)
-  assert.deepEqual(hits, [0])
+  assert.deepEqual(hits, [-1])
   assert.deepEqual(misses, [])
   assert.ok(game.path.smashAt)
 })
@@ -781,8 +784,8 @@ test('低いスマッシュは表裏とも正方向だけ早めの入力と遠�
   for (const face of [front, back]) for (const reverse of [false, true]) {
     const shot = reverse ? { ...face, direction: -face.direction } : face
     for (const [offset, distance, returns] of [
-      [-220, 0, !reverse], [0, 2.49, true], [0, 2.51, !reverse],
-      [0, 2.74, !reverse], [0, 2.76, false],
+      [-220, 0, !reverse], [0, 2.65, true], [0, 2.67, !reverse],
+      [0, 2.90, !reverse], [0, 2.92, false],
     ]) {
       const game = new Duel()
       game.phase = 'flight'
