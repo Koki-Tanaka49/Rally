@@ -253,6 +253,16 @@ test('両面とも振り抜いた角度で台を狙え、面を真横近くま�
   }
 })
 
+test('中央では少し広く狙え、端から同じ側への強い傾きは逆角より外れやすい', () => {
+  for (const side of [-1, 1]) {
+    const play = (x, tilt) => flight({ ...center, x: x * side }, x * side / 0.54,
+      { ...shot, direction: side, sideTilt: tilt * side }).result
+    assert.equal(play(0, 0.87), 'イン')
+    assert.equal(play(1.4, 0.905), 'アウト')
+    assert.equal(play(-1.4, 0.905), 'イン')
+  }
+})
+
 test('端から同じ側を狙うと面の向きでインからアウトへ移り、中央や逆側には返せる', () => {
   for (const side of [-1, 1]) {
     const x = 1.4 * side

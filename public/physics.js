@@ -358,12 +358,15 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   // 高く浮いたカットでも、横にこすった分は曲げる。
   const spin = twist * (low * (0.25 + 0.75 * fast) * (1 - vertical) + 0.56 * power * slice)
   const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1
-  // 左右どちらを狙っても、端の打点ほど外れにくくする。極端な傾きは残す。
+  // 端の打点ほど狙いを台の内側に寄せる。
   const edge = Math.max(0, Math.min(2.1, Math.abs(x)) - 0.9)
   const width = 1.54 - 0.05 * edge
   // 逆の角へ面を向け、さらにその方向へひねるほどサイドアウトの補正を弱める。
   const crossTwist = x * sideTilt < 0 ? Math.max(0, twist * Math.sign(sideTilt)) : 0
-  const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + (0.07 - 0.03 * crossTwist) * edge))
+  // 中央からは少し余裕を持たせ、端から同じ側に向けたときは補正を弱める。
+  const center = Math.max(0, 1 - Math.abs(x) / 0.9)
+  const edgeAssist = x * sideTilt > 0 ? 0.055 : 0.07 - 0.03 * crossTwist
+  const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + 0.012 * center + edgeAssist * edge))
   const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
   // カットは弱い振りでも手首で横にこすれる。着地点を保ち、空中の弧と着台時の進行方向に反映する。
   // 小さなひねりには敏感に、強くひねるほど増加を緩やかにする。
