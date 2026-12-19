@@ -337,7 +337,8 @@ body {
 .controls {
   align-self: center;
   display: grid;
-  gap: 14px;
+  gap: 20px;
+  width: min(86vw, 260px);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 .phone button {
@@ -357,25 +358,37 @@ body {
 }
 .phone button:active { transform: scale(.97) }
 .phone button:disabled { opacity: .85 }
-#restart-match:not([hidden]) {
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .55em;
+#grip-guide {
+  margin: 0;
+  text-align: center;
+  font: 700 14px/1.5 system-ui;
 }
-#restart-match svg {
-  width: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.controls button {
+  min-height: 48px;
+  min-width: 0;
+  padding: 9px 14px;
+  font-size: 16px;
 }
-.controls:has(#restart-match:not([hidden])) #calibrate, #try-sound, #disconnect {
+#appeal:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+#appeal button { min-height: 56px; font-size: 18px; padding-inline: 6px }
+#appeal:not([hidden]) + #calibrate, #try-sound, #disconnect {
   color: white;
   background: var(--navy);
   box-shadow: none;
+}
+#disconnect {
+  margin-top: 12px;
+  background: #64061055;
+  box-shadow: inset 0 0 0 1px #ffffff80;
+  font-size: 15px;
+}
+@media (max-height: 540px) {
+  .phone { --grip-height: 18%; overflow-y: auto }
+  .controls button, #appeal button { min-height: 44px; padding-block: 7px }
 }
 #tuning {
   width: min(360px, 92vw);

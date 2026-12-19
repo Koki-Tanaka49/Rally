@@ -379,7 +379,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const axes = new T.Vector3(sign, 1, sign)
   const grip = new T.Vector3(),
     free = new T.Vector3()
-  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0, stretch = 0) {
+  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0, stretch = 0, appeal) {
     grip
       .set(0, near ? 0 : -gripHeight, 0)
       .applyQuaternion(racket.quaternion)
@@ -405,8 +405,11 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
         T.MathUtils.damp(Math.max(3.12, Math.abs(root.position.z)), step, 15, dt),
       )
     root.position.z = T.MathUtils.lerp(root.position.z, -sign * (toss.z + 0.81), setup)
-    const phase = Math.abs(tumble)
-    const direction = Math.sign(tumble)
+    const progress = appeal ? (time - appeal.start) / appeal.duration : 1
+    const active = progress > 0 && progress < 1
+    const flipping = active && appeal.kind === 'flip'
+    const phase = flipping ? progress : Math.abs(tumble)
+    const direction = flipping ? 0 : Math.sign(tumble)
     const liftFoot = footwork(dt, phase, direction)
     grip.sub(root.position).multiply(axes)
     const lean = T.MathUtils.clamp(grip.z - 0.7, 0, 1)
@@ -454,7 +457,31 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const bank = moving < 0 ? 0 : (moving === 0 ? -1 : 1) * 0.055 * liftFoot
     body.rotation.z = bank - sign * stretch * 0.48
     body.position.y -= 0.14 * Math.abs(stretch)
-    if (tumble) {
+    const dance = active && !tumble && appeal.kind === 'dance'
+      ? appeal.weight * T.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, 0.1) : 0
+    const sway = dance ? Math.sin(4 * Math.PI * progress) : 0
+    if (dance) {
+      // 4拍で左右に体重を移し、沈み込みから片腕ずつ突き上げる。
+      body.position.x += 0.22 * sway * dance
+      body.position.y -= 0.2 * (1 - sway * sway) * dance
+      body.rotation.x *= 1 - dance
+      body.rotation.y += 0.36 * sway * dance
+      body.rotation.z -= 0.23 * sway * dance
+      grip.lerp(delta.set(-0.69, 0.16 + 0.48 * sway, 0.24)
+        .applyQuaternion(body.quaternion).add(body.position), dance)
+      racket.position.copy(grip).multiply(axes).add(root.position)
+      racket.quaternion.premultiply(carry.setFromAxisAngle(depthAxis, -0.55 * sway * dance))
+    } else if (flipping) {
+      // 踏み切って背中側に一回転。膝と空いた手は横転と同じように畳む。
+      const air = T.MathUtils.clamp((phase - 0.1) / 0.72, 0, 1)
+      const angle = -2 * Math.PI * T.MathUtils.smoothstep(air, 0.12, 0.88)
+      spin.setFromAxisAngle(lateralAxis, angle)
+      body.position.y += 4 * air * (1 - air) - 0.42 * (1 - Math.cos(angle)) - 0.15 * land
+      body.quaternion.premultiply(spin)
+      grip.lerp(delta.set(-0.46, -0.19, 0.36).applyQuaternion(body.quaternion).add(body.position), tuck)
+      racket.position.copy(grip).multiply(axes).add(root.position)
+      racket.quaternion.premultiply(carry.setFromAxisAngle(lateralAxis, sign * angle))
+    } else if (tumble) {
       const dive = T.MathUtils.smoothstep(phase, 0, 0.26) * (1 - T.MathUtils.smoothstep(phase, 0.66, 1))
       const twist = -direction * (0.82 - 1.14 * T.MathUtils.smoothstep(phase, 0.26, 0.78))
       const angle = 2 * Math.PI * T.MathUtils.smoothstep(phase, 0.065, 0.81)
@@ -499,7 +526,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const lookX = T.MathUtils.clamp(-Math.atan2(delta.y, Math.hypot(forward, delta.x)), -0.69, 0.51)
     pitch = T.MathUtils.damp(pitch, lookX, 14, dt)
     yaw = T.MathUtils.damp(yaw, lookY, 16, dt)
-    head.rotation.set(pitch, yaw, bank)
+    head.rotation.set(pitch, yaw, bank - 0.28 * sway * dance)
     if (tuck) head.quaternion.slerp(body.quaternion, tuck)
     arms[0](grip, cross, 0, tuck)
     // 空いている手は胸の前に保ち、振り抜きに合わせて引く。
@@ -516,6 +543,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     if (tuck) {
       delta.set(0.26, -0.24, 0.32).applyQuaternion(body.quaternion).add(body.position)
       free.lerp(delta, tuck)
+    }
+    if (dance) {
+      free.lerp(delta.set(0.69, 0.16 - 0.48 * sway, 0.24)
+        .applyQuaternion(body.quaternion).add(body.position), dance)
     }
     // 空いた手とラケットを反対に開いて着地の勢いを受け止める。
     if (land) free.lerp(delta.set(0.32, -0.58, 0.32).add(body.position), land)
