@@ -368,7 +368,8 @@ test('浮き球は頂点の前後でも普通の横振りでスマッシュで�
       // 新たに強打できる早い打点では、逆側の受け手が追いつくまで少し引きつける。
       game.swing(1, back, game.since + game.path.receiveAt * 1000 + delay)
       assert.equal(game.source, 1)
-      assert.equal(game.path.isSmash, false)
+      // 逆側も走って間に合えばジャスト入力で打ち返せる。
+      assert.equal(game.path.isSmash, offset <= 0 && !delay)
     }
   }
 })
@@ -442,9 +443,9 @@ test('浮き球は再着台の1ms前までスマッシュでき、台上で2度�
   }
 })
 
-test('中央から角へ飛び込むと浮く。先行入力は描画が遅れても返球', () => {
+test('中央から角へは通常返球、逆側からなら浮く。先行入力は描画が遅れても返球', () => {
   assert.ok(corner(1.1).path.smashAt)
-  assert.ok(corner(0).path.smashAt)
+  assert.equal(corner(0).path.smashAt, undefined)
   const game = corner(1.5)
   const bounce = game.since + 1000 * game.path.impact
   game.swing(0, front, bounce - 81)
@@ -507,11 +508,11 @@ test('ラリーチャレンジは台幅の8.5/9から横転する', () => {
   assert.equal(game.rollDirection(-1.48), -1)
 })
 
-test('中央から両端へ横転し、台外からの移動は台端基準でも時間が足りなければ空振り', () => {
+test('中央から両端へは走り、逆端へ横転し、台外からの移動は台端基準でも時間が足りなければ空振り', () => {
   for (const sign of [-1, 1]) for (const [startX, expected, tilt = 0.55] of [
-    [-0.1, 'normal'], [0, 'roll'], [1.35, 'roll'], [1.46, 'roll'], [1.55, 'roll'],
+    [-0.1, 'normal'], [0, 'normal'], [1.35, 'stretch'], [1.46, 'roll'], [1.55, 'roll'],
     [1.76, 'roll'], [3.18, 'roll'], [3.20, 'roll'], [3.34, 'roll'], [3.36, 'miss'],
-    [4.30, 'roll', 0], [4.32, 'miss', 0],
+    [4.30, 'rescue', 0], [4.32, 'miss', 0],
   ]) {
     const hits = [], misses = []
     const game = new Duel({
@@ -536,11 +537,12 @@ test('中央から両端へ横転し、台外からの移動は台端基準で�
       assert.equal(misses.length, 1)
       const [slot, direction, x] = misses[0]
       assert.equal(slot, 1)
-      assert.equal(direction, -sign)
-      assert.ok((x + game.path.at(t / 1000).x) * sign >= 0.379)
+      assert.equal(direction, tilt ? -sign : 0)
+      if (!tilt) assert.equal(x, undefined)
+      else assert.ok((x + game.path.at(t / 1000).x) * sign >= 0.379)
     } else {
       assert.deepEqual(misses, [])
-      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, tilt ? startX >= 1.46 : startX === 4.30, 0]])
+      assert.deepEqual(hits, [[expected === 'roll' ? -sign : 0, !!tilt && startX >= 1.46, expected === 'stretch' ? -sign : 0]])
       assert.equal(!!game.path.smashAt, expected !== 'normal')
       assert.equal(game.path.result, 'イン')
       if (expected === 'roll') assert.ok(game.path.impact > 1.1)
@@ -563,10 +565,25 @@ test('逆角へのスマッシュは台幅3.2のうち3.1まで横転して拾�
     game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0,
       { ...back, direction: sign, sideTilt: sign * 0.55 }, 0, 'smash')
     game.swing(1, back, game.perfectAt)
-    assert.deepEqual(rolls, returns ? [[-sign, closeSave]] : [])
+    assert.deepEqual(rolls, returns ? [[startX ? -sign : 0, closeSave]] : [])
     assert.deepEqual(misses, returns ? [] : [-sign])
     if (returns) assert.ok(game.path.smashAt)
     else assert.deepEqual(game.score, [1, 0])
+  }
+})
+
+test('逆端の浮き球には横転せず、足を運んでスマッシュできる', () => {
+  for (const d of [-1, 1]) {
+    const hits = []
+    const game = new Duel({ hit: (slot, shot, pos, now, roll, cut, save, stretch) => hits.push([roll, stretch]) })
+    game.phase = 'flight'
+    game.since = 0
+    game.receiverX = d * 1.6
+    game.path = flight({ x: 0, y: 1.56, z: 2.4 }, 0, { ...back, direction: d, sideTilt: d * 0.55 }, 0, 'lob')
+    assert.ok(d * game.path.at(game.path.smashAt).x > 1.6)
+    game.swing(1, back, game.path.smashAt * 1000)
+    assert.deepEqual(hits, [[0, 0]])
+    assert.ok(game.path.isSmash)
   }
 })
 
@@ -611,7 +628,7 @@ test('足と腕が届かないスマッシュも横転で拾って浮き球に�
   })
   game.phase = 'flight'
   game.since = 0
-  game.receiverX = 0.9
+  game.receiverX = 1.25
   game.path = flight({ x: 0, y: 2.4, z: 2.4 }, 0, { ...back, sideTilt: 0.55 }, 0, 'smash')
   const now = game.path.receiveAt * 1000
   game.advance(now)

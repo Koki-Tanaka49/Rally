@@ -968,7 +968,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font-size: 15px; font-weight: 700; font-family: inherit;
 }
 #open-settings svg { width: 20px; height: 20px }
-#settings {
+#settings, #transfer {
   width: min(480px, 94vw);
   padding: clamp(16px, 4vw, 30px);
   border: 1px solid #a1d2ff40;
@@ -978,8 +978,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   text-shadow: none;
   box-shadow: 0 20px 64px #0008;
 }
-#settings::backdrop { background: #14294144; backdrop-filter: blur(8px) }
-#settings h2 { margin: 0 0 22px; font-size: 24px }
+#settings::backdrop, #transfer::backdrop { background: #14294144; backdrop-filter: blur(8px) }
+#settings h2, #transfer h2 { margin: 0 0 22px; font-size: 24px }
 #settings fieldset {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1032,7 +1032,10 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   border: 2px solid #ebf8ff;
   box-shadow: 0 6px #101d34;
 }
-#settings button {
+#transfer p { line-height: 1.65; margin: 0 }
+#transfer form { display: flex; gap: 12px }
+#transfer button[value="cancel"] { background: #edf3fa }
+#settings button, #transfer button {
   position: static;
   margin-top: 24px;
   padding: 12px;

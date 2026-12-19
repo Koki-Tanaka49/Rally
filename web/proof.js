@@ -17,3 +17,16 @@ export async function pairingProof(secret, phoneId, challenge) {
     },
   }
 }
+
+// 署名を確認した鍵で、現在の席に入れるかを判定する。
+export function phoneAccess(seat, key, browser) {
+  if (seat.disabled || !key) return
+  const now = Date.now()
+  if (!seat.link && key === seat.key && now < seat.expires) return 'new'
+  const session = seat.session
+  if (!session || now >= session.until) return
+  if (key === session.resume) return 'resume'
+  if (key !== session.key) return
+  if (browser === session.browser) return 'transfer'
+  if (seat.link && now < session.expires) return 'confirm'
+}

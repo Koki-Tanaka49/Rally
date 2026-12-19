@@ -19,25 +19,17 @@ export function edgeRoll(from, to, threshold = 8.5 / 9) {
   return Math.abs(dx) >= 2 * tableHalfWidth * threshold ? Math.sign(dx) : 0
 }
 
-// 受け手から見て、半台以上離れた外側の球だけを追って飛び込む。
-export function missedDive(from, to) {
-  const direction = Math.sign(to)
-  if (Math.abs(to) < 1.2 || direction * (to - from) < tableHalfWidth) return
-  return { direction, x: to - direction * 0.38 }
-}
-
 export const reachDirection = (from, to) => edgeRoll(from, to, 0.8)
 
-// 通常対戦は中央から角の打点（約1.48）へ飛び込み、逆端まではわずかに届かない。
-const rollLimitX = 2 * tableHalfWidth - 0.1
-export function playerRoll(from, to, challenge) {
-  if (challenge) return edgeRoll(from, to)
-  const dx = onTableX(to) - onTableX(from)
-  return Math.abs(dx) >= 1.44 ? Math.sign(dx) : 0
+// 通常対戦は台の2から10、協力は1.5から10に相当する距離で飛び込む。
+export function playerRoll(from, to, challenge, path) {
+  if (path?.smashAt !== undefined) return 0
+  return edgeRoll(from, to, (challenge ? 8.5 : 8) / 9)
 }
 
-export function rollMiss(from, to) {
-  return Math.abs(onTableX(to) - onTableX(from)) > rollLimitX
+const rollLimitX = 2 * tableHalfWidth - 0.1
+export function rollMiss(from, to, path) {
+  return path?.smashAt === undefined && Math.abs(onTableX(to) - onTableX(from)) > rollLimitX
 }
 
 export function isWideSave(from, to, challenge) {
@@ -95,9 +87,9 @@ export const cpuLevels = {
   easy:   { reaction: 0.075, speed: 1.93, duration: 0.89, width: 1.34, power: 0.68, lobRate: 0.45 },
   normal: { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35 },
   hard:   { reaction: 0.021, speed: 3.72, duration: 0.56, width: 1.86, power: 0.95, lobRate: 0.30,
-    cornerRate: 0.68, fast: 0.50, slow: 0.79, diveAt: 1.7, diveReach: 1.85 },
+    cornerRate: 0.68, fast: 0.50, slow: 0.79, diveReach: 1.85 },
   expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.99, lobRate: 0.25,
-    cornerRate: 0.85, fast: 0.46, slow: 0.76, diveAt: 1.6, diveReach: 2.1, smashDrive: 0.90, rollSmashDrive: 0.75 },
+    cornerRate: 0.85, fast: 0.46, slow: 0.76, diveReach: 2.1, smashDrive: 0.90, rollSmashDrive: 0.75 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
@@ -116,16 +108,17 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
   const reach = 0.52 + level.speed * Math.max(0, path.catchAt - reaction)
   const dx = contact.x - startX
   const distance = Math.abs(dx)
-  // 強・最強は約半台分の移動や、走っても届かない球に飛び込む。
+  // 守備範囲は維持し、遠い球に走っても間に合わないときだけ飛び込む。
   const canDive = level.diveReach !== undefined
   const recovering = rollStreak === rollLimit
-  const dive = canDive && !recovering && (distance >= level.diveAt || distance > reach)
-  const limit = dive ? reach + level.diveReach : reach
+  const limit = reach + (canDive && !recovering ? level.diveReach : 0)
   const reachable = distance <= limit
-  const rollDirection = !reachable ? 0 : dive ? Math.sign(dx) : edgeRoll(startX, contact.x)
-  const missRoll = !reachable && distance >= tableHalfWidth ? Math.sign(dx) : 0
-  const stretch = reachable && !rollDirection
-    ? (canDive && distance >= 1.2 ? Math.sign(dx) : reachDirection(startX, contact.x)) : 0
+  const high = path.smashAt !== undefined
+  const stretched = distance > reach - 0.72
+  const far = high ? 0 : edgeRoll(startX, contact.x, (canDive ? 8 : 8.5) / 9)
+  const rollDirection = reachable && (canDive ? distance > reach : stretched) ? far : 0
+  const missRoll = reachable ? 0 : far
+  const stretch = reachable && !high && !rollDirection && stretched ? reachDirection(startX, contact.x) : 0
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
   return {
@@ -134,9 +127,8 @@ export function cpuReceive(level, startX, path, rollStreak = 0) {
     reachable,
     rollDirection, missRoll, stretch,
     closeSave: !!rollDirection && limit - distance < 0.16,
-    // 4連続後の1球も走って横転できたら、新しい連続回数に含める。
-    rollStreak: canDive && rollDirection ? (recovering ? 1 : rollStreak + 1) : 0,
-    stretched: distance > reach - 0.72,
+    rollStreak: canDive && rollDirection ? rollStreak + 1 : 0,
+    stretched,
     x: reachable ? contact.x : startX + Math.sign(dx) * (missRoll ? Math.min(limit, distance - 0.38) : reach),
     contact,
   }
@@ -152,7 +144,7 @@ export function cpuReturn(level, receive, path, challenge, random) {
     }, 0, 'smash')
     if (!attack || smash.result === 'イン') return smash
   }
-  if (path.smashAt !== undefined && !rollDirection && !receive.stretch) return
+  if (path.smashAt !== undefined) return
   return cpuLob(level, receive, challenge, random, path.isSmash)
 }
 

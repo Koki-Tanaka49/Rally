@@ -53,6 +53,10 @@ function showHitCounts() {
     (switchFailures ? `・切替失敗 ${switchFailures}` : '')
 }
 const key = location.hash.slice(1)
+// カメラが同じタブを再利用した場合も、新しいQRで接続を開始する。
+window.addEventListener('hashchange', () => {
+  if (location.hash) location.reload()
+})
 let socket, detect, timer, stance, sentAt, screenLock
 async function keepScreenOn(session) {
   if (!navigator.wakeLock || document.hidden) return
@@ -130,20 +134,29 @@ disconnect.onclick = () => {
   trySound.hidden = true
   socket.disconnect()
 }
+let canResume = false
+function resume() {
+  if (canResume && !document.hidden && navigator.onLine) connect()
+}
+window.addEventListener('online', resume)
+document.addEventListener('visibilitychange', resume)
 function connect() {
+  canResume = false
   button.disabled = true
   button.textContent = '接続中…'
   socket = connectPhone(key, () => {
     disconnect.hidden = false
     stop('構える')
     button.onclick = start
-  }, (message, released) => {
+  }, (message, released, retry) => {
     disconnect.hidden = true
     tuning.close()
     stop(message)
     button.disabled = !!released
     button.onclick = connect
-  }, onFeedback)
+    canResume = !!retry
+    if (retry) resume()
+  }, onFeedback, () => { button.textContent = 'PCで切り替えを許可してください' })
   if (!socket) button.textContent = 'QRを読み直す'
 }
 async function start() {

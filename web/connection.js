@@ -1,4 +1,4 @@
-import { pairingProof } from './proof.js'
+import { pairingProof, phoneAccess } from './proof.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import { controllerInput, screenFeedback } from '../public/input.js'
@@ -48,23 +48,45 @@ export function connectScreen(receive, offline) {
     slot, images: slot ? [image] : [image, document.querySelector('#qr')],
   }))
   const buttons = document.querySelectorAll('#connections button')
+  const transfer = document.querySelector('#transfer')
+  function approve(seat, link) {
+    if (transfer.onclose) return false
+    transfer.querySelector('span').textContent = String(seat.slot + 1) + 'P'
+    transfer.returnValue = ''
+    transfer.showModal()
+    return new Promise(resolve => {
+      const cancel = () => transfer.close('cancel')
+      seat.cancelTransfer = cancel
+      link.on('close', cancel)
+      transfer.onclose = () => {
+        link.off('close', cancel)
+        seat.cancelTransfer = transfer.onclose = undefined
+        resolve(transfer.returnValue === 'allow')
+      }
+    })
+  }
   function release(seat) {
+    seat.cancelTransfer?.()
     buttons[seat.slot].hidden = true
     seat.link = undefined
     seat.ready = false
-    seat.resumeUntil = Date.now() + lifetime
+    if (seat.session) seat.session.until = Date.now() + lifetime
     invite(seat)
     receive({ slot: seat.slot, ready: false })
   }
-  function disconnect(seat) {
-    const link = seat.link
-    if (!link) return
-    seat.resume = undefined
-    release(seat)
-    link.send('disconnect')
-    // スマホが通知を受けて閉じる。応答しない端末も席を占有させない。
+  function retire(link, reason) {
+    if (!link.open) return
+    link.send(reason)
+    // 通知を受け取ったスマホから閉じる。応答しない旧接続も残さない。
     const timer = setTimeout(() => link.close(), timeout)
     link.on('close', () => clearTimeout(timer))
+  }
+  function disconnect(seat) {
+    const link = seat.link
+    seat.session = undefined
+    if (!link) return
+    release(seat)
+    retire(link, 'disconnect')
   }
   seats.forEach(seat => {
     buttons[seat.slot].onclick = () => disconnect(seat)
@@ -123,37 +145,51 @@ export function connectScreen(receive, offline) {
       release(seat)
     })
     async function authenticate(data) {
+      const { browser, signature } = JSON.parse(data)
+      if (typeof browser !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(browser)) return link.close()
       for (const candidate of seats) {
-        if (candidate.disabled || candidate.link) continue
-        for (const [field, expiry] of [['key', 'expires'], ['resume', 'resumeUntil']]) {
-          const key = candidate[field]
-          if (!key || Date.now() >= candidate[expiry]) continue
+        if (candidate.disabled) continue
+        const session = candidate.session
+        for (const key of [candidate.key, session?.resume, session?.key]) {
+          if (!key) continue
           const proof = await pairingProof(key, link.peer, challenge)
-          if (!await proof.verify('phone', data)) continue
+          if (!await proof.verify('phone:' + browser, signature)) continue
           const reply = await proof.sign('pc')
           const resume = await proof.sign('resume')
-          // 検証中の別端末の接続、QR更新、通信断を反映してから席を確定。
-          if (!link.open || candidate.link || candidate[field] !== key ||
-              Date.now() >= candidate[expiry]) break
+          // 認証とPCの確認を待つ間にも、解除・交代・期限切れが起きる。
+          if (!link.open) return
+          const access = phoneAccess(candidate, key, browser)
+          if (!access) return link.send('expired')
+          if (access === 'confirm') {
+            link.send('confirm')
+            if (!await approve(candidate, link) || !link.open || candidate.session !== session ||
+                phoneAccess(candidate, key, browser) !== 'confirm') return link.close()
+          }
           seat = candidate
+          const previous = seat.link
+          seat.cancelTransfer?.()
           clearTimeout(timer)
           clearTimeout(seat.timer)
+          const current = access === 'new' ? seat : seat.session
+          seat.session = { key: current.key, expires: current.expires, browser, resume, until: Infinity }
           seat.key = undefined
-          seat.resume = resume
           seat.link = link
           buttons[seat.slot].hidden = false
           seat.ready = false
           for (const img of seat.images) img.removeAttribute('src')
           receive({ slot: seat.slot, ready: false })
           link.send(reply)
+          if (previous) retire(previous, 'replaced')
           return
         }
       }
-      link.close()
+      // 通信断と区別できるよう、使えない鍵は明示的に通知する。
+      // 相手が閉じない場合は未認証接続のタイマーで閉じる。
+      link.send('expired')
     }
     link.on('data', data => {
       if (!seat) {
-        if (checking || !challenge || typeof data !== 'string' || data.length !== 44) return link.close()
+        if (checking || !challenge || typeof data !== 'string' || data.length > 160) return link.close()
         checking = true
         authenticate(data).catch(() => link.close())
         return
@@ -176,15 +212,31 @@ export function connectScreen(receive, offline) {
     if (!enabled) return invite(seat)
     disconnect(seat)
     clearTimeout(seat.timer)
-    seat.key = seat.resume = undefined
+    seat.key = undefined
     seat.images[0].removeAttribute('src')
   }
   return sendFeedback
 }
 
+// タブ間で共有するのは端末側の乱数だけ。PCへ送る識別値はQRごとに変える。
+async function browserTag(id, key) {
+  let seed
+  try {
+    seed = localStorage.getItem('rally.browser')
+    if (!seed) {
+      seed = secret()
+      localStorage.setItem('rally.browser', seed)
+    }
+  } catch {
+    // 保存不可のブラウザは読み直し時にPCで確認する。
+    seed = secret()
+  }
+  return (await pairingProof(seed, id, key)).sign('browser')
+}
+
 // 再接続用の鍵はこのページを閉じるまでメモリにだけ保持する。
 let resumeKey
-export function connectPhone(fragment, connected, closed, receive) {
+export function connectPhone(fragment, connected, closed, receive, waiting) {
   const params = new URLSearchParams(fragment)
   const id = params.get('id'), key = params.get('key')
   if (!/^[a-f0-9-]{36}$/.test(id) || !/^[a-f0-9]{48}$/.test(key)) return
@@ -193,14 +245,15 @@ export function connectPhone(fragment, connected, closed, receive) {
   const peer = new Peer(phoneId, options)
   let link, open = false, ended = false
   let timer = setTimeout(() => finish('通信を確認・再接続'), timeout)
-  function finish(message) {
+  function finish(message, terminal = false) {
     if (ended) return
     const released = open && !resumeKey
+    const retry = open && !released && !terminal
     ended = true
     open = false
     clearTimeout(timer)
     peer.destroy()
-    closed(released ? 'QRを読み直す' : message, released)
+    closed(terminal ? message : released ? 'QRを読み直す' : message, terminal || released, retry)
   }
   peer.on('error', () => {
     if (!open) finish('QRと通信を確認・再接続')
@@ -210,14 +263,24 @@ export function connectPhone(fragment, connected, closed, receive) {
   peer.on('open', () => {
     link = peer.connect(id, { reliable: true, serialization: 'raw' })
     watchLink(link)
-    link.on('close', () => finish(open ? '再接続' : '最新のQRを確認・再接続'))
-    let proof, checking = false
+    let proof, checking = false, confirming = false
+    link.on('close', () => finish(open ? '再接続' : confirming ? '切り替えできませんでした' : '最新のQRを確認・再接続'))
     async function authenticate(message) {
       if (!proof) {
         if (typeof message !== 'string' || !/^[a-f0-9]{48}$/.test(message)) return finish('QRを読み直す')
         proof = await pairingProof(resumeKey ?? key, phoneId, message)
-        const reply = await proof.sign('phone')
-        if (!ended) link.send(reply)
+        const browser = await browserTag(id, key)
+        const signature = await proof.sign('phone:' + browser)
+        if (!ended) link.send(JSON.stringify({ browser, signature }))
+        return
+      }
+      if (message === 'expired') {
+        resumeKey = undefined
+        return finish('最新のQRを読み直してください', true)
+      }
+      if (message === 'confirm' && !confirming) {
+        confirming = true
+        waiting()
         return
       }
       if (!await proof.verify('pc', message)) return finish('QRを読み直す')
@@ -231,6 +294,10 @@ export function connectPhone(fragment, connected, closed, receive) {
     link.on('data', async message => {
       if (ended) return
       if (open) {
+        if (message === 'replaced') {
+          resumeKey = undefined
+          return finish('別のタブ・端末で接続中', true)
+        }
         if (message === 'disconnect') {
           resumeKey = undefined
           return finish()
