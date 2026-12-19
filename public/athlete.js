@@ -461,9 +461,9 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const offset = near ? T.MathUtils.lerp(-0.36, 0.2, cross) : T.MathUtils.lerp(0.46, 0.14, cross)
     const lift = setup ? T.MathUtils.smoothstep(tossAge, 0, 0.22) : 0
     // 左手を球の真下に置ける位置に立つ。面を返しても軸足を動かさない。
-    const x = T.MathUtils.lerp(near ? targetX + offset : grip.x + offset, -sign * 0.41, setup)
+    const x = T.MathUtils.lerp((targetX ?? grip.x) + offset, -sign * 0.41, setup)
     const hipsX = x - 0.42 * stretch
-    if (near) root.position.x = hipsX
+    if (targetX !== undefined) root.position.x = hipsX
     else {
       const nextX = T.MathUtils.damp(root.position.x, hipsX, 10, dt)
       // 飛び込みではラケットだけ先に届かせ、打球後に腰が追いつく。

@@ -102,34 +102,65 @@ export function cpuRecoveryX(level, from, seconds, rollStreak = 0) {
   return Math.sign(from) * Math.max(0, Math.abs(from) - step)
 }
 
-export function cpuReceive(level, startX, path, rollStreak = 0) {
+// 最強戦の追走は従来の人間（9.6）とCPU（3.9）の中間。復帰は両者ともcpuRecoveryXを使う。
+const matchSpeed = 6.75
+const matchLimit = 3.5 // 人間の3.1と最強の代表的なスマッシュ守備3.9の中間
+
+export function matchStep(from, to, dt) {
+  const step = matchSpeed * dt
+  return from + Math.max(-step, Math.min(step, to - from))
+}
+
+export function matchReceive(from, to, seconds, path, streak = 0) {
+  const distance = Math.abs(to - from)
+  const tired = streak === rollLimit
+  // 従来の人間が拾えた台内距離は常に保証。4連続の直後だけ台外への追加分を使わない。
+  const reachable = !rollMiss(from, to, path) || (!tired && distance <= matchLimit)
+  const run = matchSpeed * Math.max(0, seconds - cpuLevels.expert.reaction)
+  const far = playerRoll(from, to, false, path)
+  const rollDirection = reachable && distance > run ? far : 0
+  return {
+    reachable, rollDirection, missRoll: reachable ? 0 : far,
+    rollStreak: rollDirection ? (tired ? 1 : streak + 1) : 0,
+    closeSave: !!rollDirection && (tired ? isWideSave(from, to, false) : distance > matchLimit - 0.16),
+  }
+}
+
+export function cpuReceive(level, startX, path, rollStreak = 0, challenge = false) {
   const contact = path.at(path.catchAt)
   const reaction = level.reaction + (path.isSmash ? 0.08 : 0)
   const reach = 0.52 + level.speed * Math.max(0, path.catchAt - reaction)
   const dx = contact.x - startX
   const distance = Math.abs(dx)
-  // 守備範囲は維持し、遠い球に走っても間に合わないときだけ飛び込む。
-  const canDive = level.diveReach !== undefined
-  const recovering = rollStreak === rollLimit
-  const limit = reach + (canDive && !recovering ? level.diveReach : 0)
-  const reachable = distance <= limit
-  const high = path.smashAt !== undefined
+  // 攻撃に移る余裕は従来の難易度ごとに判断する。
   const stretched = distance > reach - 0.72
-  const far = high ? 0 : edgeRoll(startX, contact.x, (canDive ? 8 : 8.5) / 9)
-  const rollDirection = reachable && (canDive ? distance > reach : stretched) ? far : 0
-  const missRoll = reachable ? 0 : far
+  const high = path.smashAt !== undefined
+  let missDistance = distance - 0.38
+  let defense
+  if (level === cpuLevels.expert && !challenge) {
+    defense = matchReceive(startX, contact.x, path.catchAt, path, rollStreak)
+  } else {
+    const canDive = level.diveReach !== undefined
+    const limit = reach + (canDive && rollStreak !== rollLimit ? level.diveReach : 0)
+    missDistance = Math.min(limit, missDistance)
+    const reachable = distance <= limit
+    const far = high ? 0 : edgeRoll(startX, contact.x, (canDive ? 8 : 8.5) / 9)
+    const rollDirection = reachable && (canDive ? distance > reach : stretched) ? far : 0
+    defense = {
+      reachable, rollDirection, missRoll: reachable ? 0 : far,
+      closeSave: !!rollDirection && limit - distance < 0.16,
+      rollStreak: canDive && rollDirection ? rollStreak + 1 : 0,
+    }
+  }
+  const { reachable, rollDirection, missRoll } = defense
   const stretch = reachable && !high && !rollDirection && stretched ? reachDirection(startX, contact.x) : 0
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
   return {
     reaction,
     forehand: contact.x < center,
-    reachable,
-    rollDirection, missRoll, stretch,
-    closeSave: !!rollDirection && limit - distance < 0.16,
-    rollStreak: canDive && rollDirection ? rollStreak + 1 : 0,
-    stretched,
-    x: reachable ? contact.x : startX + Math.sign(dx) * (missRoll ? Math.min(limit, distance - 0.38) : reach),
+    ...defense, stretch, stretched,
+    x: reachable ? contact.x : startX + Math.sign(dx) * (missRoll ? missDistance : reach),
     contact,
   }
 }
