@@ -3,6 +3,8 @@ import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import { controllerInput, screenFeedback } from '../public/input.js'
 
+export const countMatches = CLOUDFLARE
+
 let relayExpiring = false
 async function connectionOptions() {
   try {

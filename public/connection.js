@@ -1,5 +1,7 @@
 import { screenFeedback } from './input.js'
 
+export const countMatches = false
+
 export function connectScreen(receive, offline) {
   const socket = new WebSocket('ws://' + location.host + '/ws')
   const buttons = document.querySelectorAll('#connections button')

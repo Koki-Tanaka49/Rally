@@ -16,6 +16,7 @@ for (const file of [
 for (const file of ['three.module.js', 'three.core.js'])
   await copyFile('node_modules/three/build/' + file, out + '/' + file)
 await build({
+  define: { CLOUDFLARE: JSON.stringify(cloudflare) },
   entryPoints: ['web/connection.js'], outfile: out + '/connection.js',
   bundle: true, minify: true, format: 'esm',
 })
