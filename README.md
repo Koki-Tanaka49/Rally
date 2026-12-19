@@ -99,6 +99,6 @@ npm run build
 
 Node.js 24 で `npm ci` を実行し、`npx wrangler@4.175.0 dev --local` で確認します。Wrangler が `npm run build:cloudflare` を実行し、静的ファイルを `dist-cloudflare/` に生成します。既存の Vercel 用ビルドは `dist/` のままです。
 
-トップの「全世界累計試合数」は、集計開始後に決着したCPU戦と対人戦をSQLite-backed Durable Objectに保存します。遠隔対戦はホストのみが送信します。ラリーチャレンジと途中退出は含みません。公開後は `GET /api/matches` の `total` とトップの表示を照合します。
+トップの「全世界累計試合数」は、集計開始後に決着したCPU戦と対人戦をSQLite-backed Durable Objectに保存します。遠隔対戦はホストのみが送信します。ラリーチャレンジと途中退出は含みません。公開後は `GET /api/matches` の `total` に1000を加えた値がトップに「回」付きで表示されることを確認します。
 
 Workers Free のアカウントで、Rally 用の Worker に `CF_ACCOUNT_ID`、`CF_ANALYTICS_TOKEN`、`TURN_KEY_ID`、`TURN_KEY_API_TOKEN` を暗号化されたシークレットとして設定します。初回はリポジトリ外の非公開 JSON を `wrangler deploy --secrets-file` で同時に登録できます。更新時は `npx wrangler@4.175.0 deploy` を使います。公開後にトップと `/phone.html` の表示、同一オリジンからの `POST /api/turn` で中継用の鍵が発行されることを確認してください。設定不足や利用量取得エラー時には直接接続のみになります。TURN の無料枠と上記の発行停止条件は同じアカウントの Vercel 版と共有します。
