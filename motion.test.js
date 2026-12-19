@@ -1355,3 +1355,19 @@ test('面を保った軽打は弱い加速が続けば拾い、急な向き変�
     assert.equal(hits([6, 5, 0, 0], 25), 1)
   }
 })
+
+test('軽い振り下ろしと短い横振りを拾い、すくいの準備や減衰する横揺れは除く', () => {
+  for (const dt of [8, 16, 20]) for (const alpha of [350, 170]) for (const left of [false, true]) {
+    const direction = (alpha === 350 ? 1 : -1) * (left ? -1 : 1)
+    function hits(axis, wave) {
+      const d = ready()
+      d.orient(upright(alpha))
+      return wave.map((v, i) => d.sample({ ...idle, [axis]: v }, 100 + i * dt, undefined, left)).filter(Boolean)
+    }
+    assert.deepEqual(hits('y', [-2.5, -4, -5, 0, 7, 8]).map(h => h.brush), [-1])
+    assert.deepEqual(hits('y', [-4.7, -4.9, -5.1, 5, 10, 12]).map(h => h.brush), [1])
+    const scale = (left ? -1 : 1) * (alpha === 350 ? 1 : 1.25)
+    assert.deepEqual(hits('x', [2.8, 3.6, 0].map(v => v * scale)).map(h => h.direction), [direction])
+    assert.deepEqual(hits('x', [3.6, 2.7, 2.05, 0].map(v => v * scale)), [])
+  }
+})
