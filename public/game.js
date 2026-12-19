@@ -633,6 +633,13 @@ const audio = $('audio')
 audio.volume = 0.42
 // ブラウザによる中断と、音符を押して止めた場合を区別する。
 let musicOn = false
+function selectMusic(match) {
+  const src = match ? './rally.mp3' : './menu.mp3'
+  if (audio.getAttribute('src') === src) return
+  audio.src = src
+  music.setAttribute('aria-pressed', 'false')
+  if (musicOn && !document.hidden) playMusic()
+}
 async function playMusic() {
   if (audio.error) audio.load()
   try {
@@ -764,6 +771,7 @@ function showScore() {
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
   if (over && result.hidden && !reducedMotion.matches) throwConfetti()
+  if (over) selectMusic(false)
   result.hidden = !over
   finalists.visible = over && !duel.challenge && !soloChallenge
   court.visible = !finalists.visible
@@ -875,7 +883,20 @@ function reactToPoint(left) {
   $('#score-announcement').textContent =
     `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
 }
-function begin() {
+const intro = $('#intro')
+// 遠隔対戦では両画面ともホストが入力に付けた時刻で開始を判定する。
+let goAt
+function drawIntro(now) {
+  const show = Number.isFinite(goAt) && now < goAt + 450
+  intro.hidden = !show
+  if (!show) return
+  const go = now >= goAt
+  const text = go ? 'GO!' : 'READY'
+  if (intro.textContent !== text) intro.textContent = text
+  intro.classList.toggle('go', go)
+}
+function begin(now = performance.now()) {
+  goAt = undefined
   lastEffect = undefined
   showEffect()
   document.body.classList.toggle('solo-pairing', mode === 'solo')
@@ -903,8 +924,7 @@ function begin() {
     readyForServe(performance.now())
   }
   showScore()
-  pairing()
-
+  pairing(now)
 }
 function requestRestart() {
   if (!room) return begin()
@@ -944,7 +964,9 @@ function throwBall(now) {
   home.hitAt = -Infinity
 }
 function requestToss() {
-  if (phase === 'idle' && playerServes(score, losses)) throwBall(performance.now())
+  if (phase !== 'idle' || !playerServes(score, losses) || performance.now() < goAt) return
+  if (!home.stance) selectMusic(true)
+  throwBall(performance.now())
 }
 function positionToss(now) {
   const mine = playerServes(score, losses)
@@ -1303,7 +1325,15 @@ function setHand(rig, left) {
 hands.forEach((hand, slot) => {
   hand.onchange = e => setHand(players[guest ? 1 : slot], e.target.value === 'left')
 })
-function pairing() {
+function pairing(now = performance.now()) {
+  const phoneReady = mode === 'solo' ? home.stance : mode === 'duel' && bothReady()
+  if (!phoneReady && now < goAt) goAt = undefined
+  const preparing = mode === 'duel' || document.body.classList.contains('solo-pairing')
+  if (phoneReady && goAt === undefined && preparing && result.hidden) goAt = now + 1000
+  if (phoneReady) drawIntro(now)
+  else intro.hidden = true
+  selectMusic(result.hidden && (phoneReady || (mode === 'solo' && !preparing)))
+
   for (const rig of players)
     rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
   $('#qr').hidden = mode !== 'solo' || !!home.stance
@@ -1521,12 +1551,13 @@ function receiveInput(msg, now = performance.now(), lag) {
   if (guest && (msg.ready === false || (msg.slot === 1 && 'power' in msg))) localSwing = undefined
   const rig = players[msg.slot]
   if (msg.restart) {
-    if (mode === 'duel' || (mode === 'solo' && rig === home)) begin()
+    if (mode === 'duel' || (mode === 'solo' && rig === home)) begin(now)
     return
   }
   if (msg.toss || 'power' in msg) {
     const solo = mode === 'solo' && rig === home
     if (!solo && !(mode === 'duel' && bothReady())) return
+    if (now < goAt) return
     if (msg.toss) return solo ? requestToss() : duel.toss(msg.slot, now)
     const rotation = msg.strikePose ? racketRotation(msg.strikePose, rig) : rig.pose.clone()
     const shot = { ...msg, left: rig.side.scale.x < 0, rotation }
@@ -1557,7 +1588,7 @@ function receiveInput(msg, now = performance.now(), lag) {
   }
   if (!msg.ready) rig.readout.lastElementChild.textContent = 'スイング待ち'
   rig.stance = msg.stance
-  pairing()
+  pairing(now)
 }
 function offline() {
   localPose = undefined
@@ -1616,6 +1647,7 @@ function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
   if (mode === 'menu') return
+  if (!intro.hidden) drawIntro(guest ? hostTime : now)
   if (mode === 'duel') {
     flushPose()
     return drawDuel(now, dt)

@@ -235,12 +235,21 @@ export function detector(onToss) {
     depthOnly = (turning || depthOnly) && settling && Math.abs(a.z) >= threshold && plane < threshold
     // 面を素早く向けた瞬間だけの横揺れを除く。逆向きの強い制動は振り抜きとして残す。
     if (confirmSwing === 'rotation') {
-      if (time - last <= 40 && speed < quiet &&
+      if (time - last <= 40 && speed < lightThreshold &&
           Math.abs(normal.x - tilt.set(0, 0, 1).applyQuaternion(peakPose).x) > 2 * twistDeadzone)
+        peak = 0
+    } else if (confirmSwing === 'tail') {
+      if (face !== strikeFace || turning || settling || time - last > 40 || toward < quiet || plane < quiet)
         peak = 0
     } else if (confirmSwing === 'drive') {
       // 軽い振りはすぐに勢いが落ちる細かな揺れと区別する。
       const minimum = peak < threshold ? base * (lateral ? 0.72 : 0.75) : quiet
+      // 軽打の減衰と一瞬の揺れが紛らわしい場合だけ、もう1標本で確かめる。
+      if (peak < threshold && toward >= quiet && toward < minimum && plane >= quiet &&
+          !turning && !settling && face === strikeFace && time - last < 40) {
+        confirmSwing = 'tail'
+        return
+      }
       if (face !== strikeFace || (turning && !opening) || time - last > 40 ||
           toward < minimum || plane < quiet || depthOnly)
         peak = 0

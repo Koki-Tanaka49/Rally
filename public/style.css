@@ -1062,3 +1062,41 @@ body {
   font: 600 13px/1.4 monospace;
   pointer-events: none;
 }
+
+.hand label:has(:checked)::after {
+  content: "✓";
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  width: 20px;
+  border-radius: 50%;
+  background: white;
+  color: var(--team, #115bab);
+  font: bold 15px/20px sans-serif;
+  box-shadow: 0 0 0 2px currentColor;
+}
+#intro {
+  position: fixed;
+  z-index: 12;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%) skew(-9deg);
+  padding: .08em .42em;
+  font: 1000 clamp(36px, 10vmin, 112px)/1.1 system-ui;
+  letter-spacing: .04em;
+  color: white;
+  background: #103969ed;
+  box-shadow: 0 .08em 0 #ff9833;
+  pointer-events: none;
+}
+#intro.go { background: #ff9833; color: #102f54; box-shadow: 0 .08em 0 white }
+@media (prefers-reduced-motion: no-preference) {
+  #intro:not([hidden]) { animation: ready-in .22s ease-out }
+  #intro.go:not([hidden]) { animation: go-in .45s ease-out forwards }
+}
+@keyframes ready-in { from { scale: .85; opacity: 0 } }
+@keyframes go-in {
+  from { scale: 1.15 }
+  65% { opacity: 1 }
+  to { scale: .94; opacity: 0 }
+}

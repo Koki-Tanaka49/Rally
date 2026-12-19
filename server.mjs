@@ -74,7 +74,7 @@ const mac = http.createServer(
     'sound.js',
     'input.js',
     'duel.js',
-    'rally.mp3',
+    'menu.mp3', 'rally.mp3',
     'contacts.wav',
     'equipment.js',
     'model.js',

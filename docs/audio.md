@@ -2,7 +2,7 @@
 
 [READMEに戻る](../README.md)
 
-BGMの `public/rally.mp3` はこのゲーム用に合成したオリジナル曲です。
+メニュー・準備用の `public/menu.mp3` と試合用の `public/rally.mp3` はこのゲーム用に合成したオリジナル曲です。
 
 Freesound の el_boss による[ラバー付きラケット](https://freesound.org/people/el_boss/sounds/628635/)と[台で跳ねる球](https://freesound.org/people/el_boss/sounds/628637/)の録音を使用しています。両方とも [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) です。
 
