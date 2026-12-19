@@ -89,7 +89,7 @@ export const cpuLevels = {
   hard:   { reaction: 0.021, speed: 3.72, duration: 0.56, width: 1.86, power: 0.95, lobRate: 0.30,
     cornerRate: 0.68, fast: 0.50, slow: 0.79, diveReach: 1.85 },
   expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.99, lobRate: 0.25,
-    cornerRate: 0.85, fast: 0.46, slow: 0.76, diveReach: 2.1, smashDrive: 0.90, rollSmashDrive: 0.75 },
+    cornerRate: 0.85, fast: 0.46, slow: 0.76, diveReach: 2.05, smashDrive: 0.90, rollSmashDrive: 0.75 },
 }
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39

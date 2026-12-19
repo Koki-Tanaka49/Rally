@@ -703,7 +703,7 @@ test('正面で届くスマッシュも逆を突かれると強、最強の順�
   const smash = flight({ ...center, y: 2.4 }, 0, { ...shot, brush: 0, sideTilt: 0.5 }, 0, 'smash')
   assert.equal(smash.result, 'イン')
   const x = smash.at(smash.catchAt).x
-  for (const [offset, hard, expert] of [[0, true, true], [1.7, true, true], [3.5, true, true], [3.7, false, true], [3.94, false, true], [3.96, false, false]]) {
+  for (const [offset, hard, expert] of [[0, true, true], [1.7, true, true], [3.5, true, true], [3.7, false, true], [3.89, false, true], [3.90, false, false], [3.94, false, false], [3.96, false, false]]) {
     assert.equal(cpuReceive(cpuLevels.hard, x - offset, smash).reachable, hard)
     assert.equal(cpuReceive(cpuLevels.expert, x - offset, smash).reachable, expert)
   }
@@ -906,10 +906,10 @@ test('最強は中央から走り、逆端にだけ横転し、速いスマッ�
   for (const d of [-1, 1]) {
     const path = flight({ ...center, y: 2.4 }, 0, { ...shot, direction: d, brush: 0, sideTilt: d * 0.5 }, 0, 'smash')
     const x = path.at(path.catchAt).x
-    for (const distance of [1.59, 1.61, 2.25, 2.8, 3.19, 3.21, 3.94, 3.96]) {
+    for (const distance of [1.59, 1.61, 2.25, 2.8, 3.19, 3.21, 3.89, 3.90, 3.94, 3.96]) {
       const receive = cpuReceive(cpuLevels.expert, x - d * distance, path)
-      assert.equal(receive.rollDirection, distance >= 3.19 && distance <= 3.94 ? d : 0)
-      assert.equal(receive.reachable, distance !== 3.96)
+      assert.equal(receive.rollDirection, distance >= 3.19 && distance <= 3.89 ? d : 0)
+      assert.equal(receive.reachable, distance <= 3.89)
       if (!receive.rollDirection) continue
       assert.equal(receive.x, x)
       const lob = cpuReturn(cpuLevels.expert, receive, path, false, 1)
