@@ -404,13 +404,14 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const phase = flipping ? progress : Math.abs(tumble)
     const fade = Math.min(progress, 1 - progress)
     const dance = !tumble && kind === 'dance' ? appeal.weight * T.MathUtils.smoothstep(fade, 0, 0.1) : 0
+    const shrug = !tumble && kind === 'shrug' ? appeal.weight * T.MathUtils.smoothstep(fade, 0, 0.22) : 0
     const sleep = !tumble && kind === 'sleep' ? appeal.weight * T.MathUtils.smoothstep(fade, 0, 0.2) : 0
     const sway = dance ? Math.sin(4 * Math.PI * progress) : 0
     const tuck = sleep || T.MathUtils.smoothstep(phase, 0.1, 0.35) * (1 - T.MathUtils.smoothstep(phase, 0.63, 0.78))
     const land = T.MathUtils.smoothstep(phase, 0.68, 0.82) * (1 - T.MathUtils.smoothstep(phase, 0.85, 1))
-    return { flipping, phase, dance, sleep, sway, tuck, land }
+    return { flipping, phase, dance, shrug, sleep, sway, tuck, land }
   }
-  function moveBody({ dance, sleep, sway, flipping, phase, land }, time) {
+  function moveBody({ dance, shrug, sleep, sway, flipping, phase, land }, time) {
     if (sleep) {
       const roll = sleepSide
       body.position.lerp(delta.set(-0.36 * roll, 0.28 + 0.012 * Math.sin(time * 0.006), 0), sleep)
@@ -418,6 +419,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       body.rotation.y = T.MathUtils.lerp(body.rotation.y, 0.48 * roll, sleep)
       body.rotation.z = T.MathUtils.lerp(body.rotation.z, roll * Math.PI / 2, sleep)
       if (racket) racket.quaternion.premultiply(carry.setFromAxisAngle(depthAxis, -roll * sleep * Math.PI / 2))
+    } else if (shrug) {
+      body.position.y += 0.065 * shrug
+      body.rotation.x = T.MathUtils.lerp(body.rotation.x, 0.21, shrug)
+      body.rotation.y *= 1 - shrug
     } else if (dance) {
       body.position.x += 0.22 * sway * dance
       body.position.y -= 0.2 * (1 - sway * sway) * dance
@@ -433,18 +438,19 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       if (racket) racket.quaternion.premultiply(carry.setFromAxisAngle(lateralAxis, sign * angle))
     }
   }
-  function moveHand(point, side, { dance, sleep, sway, tuck }) {
+  function moveHand(point, side, { dance, shrug, sleep, sway, tuck }) {
     // 床側の手を頬に添え、上側の腕はお腹の前へ下ろす。
     if (sleep && side !== sleepSide) delta.set(side * 0.18, 0.32, 0.16)
     else if (sleep) delta.set(side * 0.08, -0.47, 0.38)
+    else if (shrug) delta.set(side * 0.63, 0.36, 0.41)
     else if (dance) delta.set(side * 0.69, 0.16 - side * 0.48 * sway, 0.24)
     else if (tuck && side < 0) delta.set(-0.46, -0.19, 0.36)
     else if (tuck) delta.set(0.26, -0.24, 0.32)
     else return
-    point.lerp(delta.applyQuaternion(body.quaternion).add(body.position), dance || tuck)
+    point.lerp(delta.applyQuaternion(body.quaternion).add(body.position), dance || shrug || tuck)
   }
-  function moveHead({ dance, sway, tuck, sleep }, time) {
-    head.rotation.z -= 0.28 * sway * dance
+  function moveHead({ dance, shrug, sway, tuck, sleep }, time) {
+    head.rotation.z -= 0.28 * sway * dance + 0.29 * shrug
     if (tuck) head.quaternion.slerp(body.quaternion, tuck)
     snooze.visible = sleep > 0.6
     if (snooze.visible) {
@@ -480,7 +486,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       )
     root.position.z = T.MathUtils.lerp(root.position.z, -sign * (toss.z + 0.81), setup)
     const pose = poseAt(time, appeal, tumble)
-    const { flipping, phase, dance, sleep, tuck, land } = pose
+    const { flipping, phase, dance, shrug, sleep, tuck, land } = pose
     const direction = flipping ? 0 : Math.sign(tumble)
     const liftFoot = footwork(dt, phase, direction)
     grip.sub(root.position).multiply(axes)
@@ -527,7 +533,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const bank = moving < 0 ? 0 : (moving === 0 ? -1 : 1) * 0.055 * liftFoot
     body.rotation.z = bank - sign * stretch * 0.48
     body.position.y -= 0.14 * Math.abs(stretch)
-    if (dance || sleep || flipping) {
+    if (dance || shrug || sleep || flipping) {
       moveBody(pose, time)
       moveHand(grip, -1, pose)
       racket.position.copy(grip).multiply(axes).add(root.position)
@@ -593,7 +599,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     moveHand(free, 1, pose)
     // 空いた手とラケットを反対に開いて着地の勢いを受け止める。
     if (land) free.lerp(delta.set(0.32, -0.58, 0.32).add(body.position), land)
-    arms[1](free, 0, Math.max(open, land), tuck, sleep)
+    arms[1](free, 0, Math.max(open, land, shrug), tuck, sleep)
     for (let i = 0; i < legs.length; i++) {
       const trailing = 2 * i - 1 === direction
       const foldLeg = trailing && phase > 0.63 ? 1 - T.MathUtils.smoothstep(phase, 0.66, 0.82) : tuck
@@ -619,7 +625,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       else if (won) grip.set(dir * 0.33, 1.17, 0.18)
       else grip.set(dir * 0.42, 0.65, 0.34)
       moveHand(grip, dir, pose)
-      arm(grip, 0, 0, pose.tuck, pose.sleep)
+      arm(grip, 0, pose.shrug, pose.tuck, pose.sleep)
     }
   }
   return { update, reset, focus, servePose, express, finishPose }

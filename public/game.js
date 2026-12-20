@@ -336,7 +336,7 @@ cpuSide.add(cpu)
 const cpuBody = athlete(cpuSide, false, cpu, gripHeight)
 const pitch = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), racketPitch)
 const inversePitch = pitch.clone().invert()
-const appealDuration = { flip: 900, dance: 2000, sleep: 2800 }
+const appealDuration = { flip: 900, dance: 2000, sleep: 2800, shrug: 1600 }
 function human(slot) {
   const side = new T.Group()
   side.rotation.y = slot * Math.PI
@@ -536,6 +536,10 @@ function drawRipple(state, t) {
 const serverTag = $('#server-tag')
 let pan = 0, closeUp = 1
 function trackBall(now, dt, state, age, smash, chance) {
+  // 構え中はサーバーの手が離れる間だけ球を隠し、光源の数は保つ。
+  const server = mode === 'duel' ? players[duel.server] : playerServes(score, losses) ? home : undefined
+  const appeal = server?.appeal
+  ball.material.visible = state !== 'idle' || !appeal || now >= appeal.start + appeal.duration
   updateBallMarkers(chance, smash)
   const hideServer = state !== 'idle' || (mode === 'duel' && !bothReady())
   if (serverTag.hidden !== hideServer) serverTag.hidden = hideServer
@@ -550,7 +554,7 @@ function trackBall(now, dt, state, age, smash, chance) {
   impact.visible = fade > 0
   impact.scale.setScalar((smash ? 1.85 : 1.05) * (1 - 0.62 * fade))
   impact.material.opacity = fade
-  spill.intensity = 0.036 + (smash ? 0.29 : 0.12) * fade * fade
+  spill.intensity = ball.material.visible ? 0.036 + (smash ? 0.29 : 0.12) * fade * fade : 0
   halo.material.opacity = 0.8 + 0.2 * (1 - T.MathUtils.smoothstep(now - cheerAt, 0, 750))
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
   sampleTrail(now, flying || state === 'toss', smash)
@@ -2044,7 +2048,7 @@ function updateBallMarkers(chance, smash) {
   cue.geometry = normalRing
   cue.material.opacity = 0.9
   cue.scale.setScalar(chance ? 1.25 : 1)
-  shadow.visible = Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
+  shadow.visible = ball.material.visible && Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
   shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }

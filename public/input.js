@@ -34,7 +34,7 @@ export function controllerInput(data, ready) {
     return { ready: true, stance, pose, ...(left && { left }) }
   if (!ready) return
   if (msg?.restart === true) return { restart: true }
-  if (msg?.appeal === 'flip' || msg?.appeal === 'dance' || msg?.appeal === 'sleep') return { appeal: msg.appeal }
+  if (['flip', 'dance', 'sleep', 'shrug'].includes(msg?.appeal)) return { appeal: msg.appeal }
   if (msg?.toss === true) return { toss: true }
   const { strikePose } = msg ?? {}
   if (strikePose !== undefined && !validPose(strikePose)) return
