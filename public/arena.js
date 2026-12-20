@@ -2,7 +2,8 @@ import * as T from './three.module.js'
 import { spectator } from './spectator.js'
 
 // 段床、座席、観客、照明を形状ごとにまとめて描画する。
-export function arena(scene) {
+export function arena(scene, foreground) {
+  const barriers = [], rails = []
   const blocks = [], lights = [], lenses = [], windows = []
   // 上着、肌、髪。個人ごとの明暗は座席の位置に合わせて付ける。
   const outfits = [
@@ -80,8 +81,11 @@ export function arena(scene) {
           if (random() < 0.088) continue
           const h = 0.82 + random() * 0.33
           const w = 0.76 + random() * 0.33
-          const light = (0.28 + random() * 0.71) * (base ? 0.58 : 1)
+          const light = (0.22 + random() ** 2 * 1.3) * (base ? 0.55 : 1)
           const live = !base && row < 2 && Math.abs(section) <= 4
+          // 後方の客席に点在するスマホの画面。通路と動く最前列には置かない。
+          if (!live && random() < 0.045)
+            lights.push([sx + 0.1, y + 0.81 * h, z + 0.27, 0.055, 0.092, 0.012, 0xb6e2ff, turn, -0.3])
           const group = (live ? groups : rear)[Math.floor(random() * outfits.length)]
           group.push([sx, y + 0.32, z, w, h, w, new T.Color(light, light, light),
             turn, live ? 0 : random() * 0.19 - 0.08])
@@ -101,9 +105,9 @@ export function arena(scene) {
     const accent = side < 0 ? 0x148aff : 0xff3755
     for (let i = 0; i < 9; i++) {
       const z = -4.06 + i * 1.16
-      blocks.push([side * 5.18, 0.38, z, 0.43, 0.8, 1.135, 0x243958, 0, 0, -side * 0.21])
-      blocks.push([side * 5.09, 0.74, z, 0.38, 0.09, 1.135, 0x5a7292])
-      lights.push([side * 4.91, 0.795, z, 0.038, 0.023, 1.02, accent])
+      barriers.push([side * 5.18, 0.38, z, 0.43, 0.8, 1.135, 0x243958, 0, 0, -side * 0.21])
+      barriers.push([side * 5.09, 0.74, z, 0.38, 0.09, 1.135, 0x5a7292])
+      rails.push([side * 4.91, 0.795, z, 0.038, 0.023, 1.02, accent])
     }
     const x = side * 4.05
     for (const offset of [-1, 1])
@@ -116,7 +120,7 @@ export function arena(scene) {
           lenses.push([center + i * 0.144, 3.74 + dy, -5.386, 0.107, 0.107, 1, 0xe0f3ff])
     }
   }
-  function batch(items, geometry, material) {
+  function batch(items, geometry, material, parent = scene) {
     const mesh = new T.InstancedMesh(geometry, material, items.length)
     items.forEach(([x, y, z, w, h, d, color, turn = 0, pitch = 0, roll = 0], i) => {
       pose.position.set(x, y, z)
@@ -126,10 +130,13 @@ export function arena(scene) {
       mesh.setMatrixAt(i, pose.matrix)
       mesh.setColorAt(i, new T.Color(color))
     })
-    scene.add(mesh)
+    parent.add(mesh)
     return mesh
   }
-  batch(blocks, new T.BoxGeometry(), new T.MeshStandardMaterial({ color: 0x627c9e }))
+  const box = new T.BoxGeometry()
+  batch(barriers, box, new T.MeshStandardMaterial({ color: 0x8295a3 }), foreground)
+  batch(rails, box, new T.MeshBasicMaterial(), foreground)
+  batch(blocks, box, new T.MeshLambertMaterial({ color: 0x8293a4 }))
   // 窓の奥の壁は天井照明の直下だけ明るくする。
   const pane = new T.PlaneGeometry(1, 1, 1, 5)
   const gradient = []
@@ -153,8 +160,8 @@ export function arena(scene) {
     fixed.morphTexture.needsUpdate = true
     return batch(seats, spectator(outfits[index], index, true), fabric)
   })
-  batch(lenses, new T.CircleGeometry(0.5, 16), new T.MeshBasicMaterial())
-  batch(lights, new T.BoxGeometry(), new T.MeshBasicMaterial())
+  batch(lenses, new T.CircleGeometry(0.5, 16), new T.MeshBasicMaterial({ color: new T.Color(6, 7, 8) }))
+  batch(lights, box, new T.MeshBasicMaterial())
 
   const actor = new T.Mesh(audience[0].geometry)
   const weights = actor.morphTargetInfluences

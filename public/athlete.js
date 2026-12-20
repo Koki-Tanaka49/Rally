@@ -118,6 +118,65 @@ const trainer = shell([
   [-0.038, 0.128, 0.229, 0.075], [-0.009, 0.122, 0.197, 0.053],
   [0.055, 0.107, 0.123, -0.012], [0.083, 0.087, 0.094, -0.018],
 ])
+// 外装の前後に同じ継ぎ目を投影する。関節や球の透過用マスクは増やさない。
+function panelMap(shapes, draw) {
+  for (const shape of shapes) {
+    shape.computeBoundingBox()
+    const { min, max } = shape.boundingBox
+    const { position } = shape.attributes
+    const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2)
+    for (let i = 0; i < position.count; i++)
+      uv.setXY(i, (position.getX(i) - min.x) / (max.x - min.x), (position.getY(i) - min.y) / (max.y - min.y))
+    shape.setAttribute('uv', uv)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, 256, 256)
+  c.translate(128, 0)
+  for (const side of [-1, 1]) {
+    c.save()
+    c.scale(side, 1)
+    c.fillStyle = '#243041'
+    c.strokeStyle = '#374453'
+    c.lineWidth = 3
+    draw(c)
+    c.restore()
+  }
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  return map
+}
+const helmetMap = panelMap([helmet], c => {
+  c.stroke(new Path2D('M 44 0 L 65 61 L 65 82 Q 65 95 78 99 L 128 108 M 64 67 L 128 76'))
+  for (let y = 34; y < 68; y += 10) c.fillRect(4, y, 24, 5)
+  c.fillRect(0, 179, 128, 8)
+  c.beginPath()
+  c.arc(78, 86, 4, 0, 2 * Math.PI)
+  c.fill()
+})
+const mantleMap = panelMap([mantle], c => {
+  c.stroke(new Path2D('M 56 0 L 63 56 L 118 141 M 0 216 L 62 190 L 128 62'))
+  c.fill(new Path2D('M 68 12 L 81 12 L 128 95 L 128 118 Z'))
+  for (let i = 0; i < 3; i++) c.fillRect(4, 38 + i * 10, 26, 5)
+})
+const linkMap = panelMap([upperArm, thigh], c => {
+  c.fillRect(0, 0, 128, 24)
+  c.fillRect(0, 199, 128, 6)
+  c.fillRect(0, 209, 128, 47)
+  c.fill(new Path2D('M 18 17 L 33 17 L 51 118 L 18 188 L 8 188 L 34 118 Z'))
+  c.fillStyle = '#9aabba'
+  c.fillRect(0, 32, 128, 8)
+})
+const sleeveMap = panelMap([forearm, shin], c => {
+  c.fillRect(0, 0, 128, 24)
+  c.fillRect(0, 220, 128, 36)
+  c.fillRect(0, 209, 128, 4)
+  c.stroke(new Path2D('M 0 40 L 54 48 L 77 128 L 51 209'))
+  c.fillStyle = '#9faebb'
+  c.fill(new Path2D('M 57 55 L 105 40 L 78 200 L 57 200 L 80 128 Z'))
+})
 const housing = plate([[-0.95, 0.25], [-0.62, 0.5], [0.62, 0.5], [0.95, 0.25],
   [0.83, -0.24], [0.53, -0.5], [-0.53, -0.5], [-0.83, -0.24]], 1, 0.045)
 const sole = new T.PlaneGeometry(0.62, 0.92).rotateX(-Math.PI / 2)
@@ -151,11 +210,19 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const paint = (color, metalness, roughness) => new T.MeshStandardMaterial({
     color, metalness, roughness, transparent: near, depthWrite: !near,
   })
-  const armor = paint(blue ? 0x0875ff : 0xff203d, 0.21, 0.28)
-  armor.emissive.setHex(blue ? 0x002e65 : 0x600016)
-  const carbon = paint(0x111a2c, 0.54, 0.27)
-  const ceramic = paint(0xeaf5ff, 0.12, 0.32)
-  const glass = paint(0x03091c, 0.32, 0.21)
+  const armor = paint(blue ? 0x087dff : 0xe91830, 0.43, 0.23)
+  armor.emissive.setHex(blue ? 0x001638 : 0x360008)
+  const carbon = paint(0x344251, 0.68, 0.32)
+  const ceramic = paint(0xe0e9ef, 0.29, 0.29)
+  const glass = paint(0x07111c, 0.42, 0.14)
+  const linkCover = carbon.clone()
+  linkCover.map = linkMap
+  const casing = ceramic.clone()
+  casing.map = helmetMap
+  const breastplate = armor.clone()
+  breastplate.map = mantleMap
+  const sleeve = ceramic.clone()
+  sleeve.map = sleeveMap
   const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffeee8, transparent: near, depthWrite: !near })
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
   const panels = []
@@ -193,7 +260,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const snooze = new T.Sprite(sleepMaterial)
   snooze.visible = false
   root.add(body, head, snooze)
-  part(head, helmet, ceramic, 0, 0, 0)
+  part(head, helmet, casing, 0, 0, 0)
   glass.emissiveMap = happyFace
   const visor = part(head, visorShape, glass, 0, -0.008, 0.121, 0.216, 0.137, 0.118)
   const eyes = []
@@ -212,7 +279,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   }
   part(head, socket, armor, 0, -0.014, -0.161, 0.187, 0.075, 0.052)
   part(body, torso, carbon, 0, 0, 0)
-  part(body, mantle, armor, 0, 0, 0)
+  part(body, mantle, breastplate, 0, 0, 0)
   for (const side of [-1, 1])
     part(body, socket, strip, side * 0.056, -0.038, -0.195, 0.019, 0.073, 0.014).rotation.z = -0.32
   part(body, socket, armor, 0, -0.469, -0.025, 0.25, 0.123, 0.178)
@@ -226,7 +293,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const joint = new T.Group()
     link.add(joint)
     part(joint, socket, distal ? ceramic : carbon, 0, 0, 0, radius, radius, radius)
-    part(link, shape, distal ? ceramic : carbon, 0, 0, 0, radius, length, radius * 1.09)
+    part(link, shape, distal ? sleeve : linkCover, 0, 0, 0, radius, length, radius * 1.09)
     return (a, b, hinge) => {
       link.position.lerpVectors(a, b, 0.5)
       const span = along.subVectors(a, b).length()

@@ -36,15 +36,22 @@ function rubberMap(red) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const c = canvas.getContext('2d')
-  const sheen = c.createLinearGradient(88, 0, 342, 512)
-  sheen.addColorStop(0, red ? '#ff3645' : '#384553')
-  sheen.addColorStop(0.52, red ? '#ce0818' : '#0c1320')
-  sheen.addColorStop(1, red ? '#940217' : '#192432')
+  const sheen = c.createLinearGradient(0, 0, 0, 512)
+  sheen.addColorStop(0, red ? '#e5242d' : '#343f47')
+  sheen.addColorStop(0.52, red ? '#d2161f' : '#212a32')
+  sheen.addColorStop(1, red ? '#bb0d18' : '#15191e')
   c.fillStyle = sheen
   c.fillRect(0, 0, 512, 512)
-  c.fillStyle = '#ffffff24'
+  // 粒の模様の上に、打球で擦れた薄い跡を重ねる。
+  c.fillStyle = '#ffffff1c'
   for (let y = 0; y < 512; y += 6)
     for (let x = y % 12 / 2; x < 512; x += 6) c.fillRect(x, y, 2, 2)
+  for (let i = 0; i < 80; i++) {
+    c.strokeStyle = i % 2 ? '#ffffff0a' : '#04091312'
+    c.beginPath()
+    c.arc(128 + Math.random() * 256, 98 + Math.random() * 262, 5 + Math.random() * 36, i, i + 1.2)
+    c.stroke()
+  }
   c.strokeStyle = '#ffffff55'
   c.lineWidth = 3
   c.beginPath()
@@ -83,15 +90,15 @@ export function paddle(z) {
   pivot.add(group)
   pivot.position.set(0, 1.55, z)
   if (z > 0) group.position.y = gripHeight
-  piece(group, handle, 0x122133)
-  piece(group, inlay, 0xc28750)
+  piece(group, handle, 0x5b3824)
+  piece(group, inlay, 0xd39a60)
   piece(group, endCap, 0x4f6679).position.y = -0.699
-  piece(group, core, 0xeab575)
-  piece(group, ply, 0x342232)
+  piece(group, core, 0xffcf91).material.roughness = 0.81
+  piece(group, ply, 0x6b3621)
   for (const side of [-1, 1]) {
     const rubber = piece(group, side < 0 ? fore : back, 0xffffff, side * (rubberOffset + rubberDepth / 2))
     rubber.material.map = side < 0 ? redRubber : blackRubber
-    rubber.material.roughness = 0.39
+    rubber.material.roughness = 0.57
   }
   return pivot
 }
@@ -119,9 +126,12 @@ export function tableFrame(scene) {
     for (const end of [-1, 1]) {
       const z = end * 1.85
       piece(half, support, 0x143057, z)
-      piece(half, trim, 0x51cfff, z + end * 0.10).material.emissive.setHex(0x047bce)
+      piece(half, trim, 0x9facbb, z + end * 0.10).material.metalness = 0.7
       piece(half, foot, 0x111b2c, z)
-      piece(half, pivot, 0x7995a8, z).position.set(-0.59, 0.41, z)
+      const hub = piece(half, pivot, 0xb0baca, z)
+      hub.material.metalness = 0.78
+      hub.material.roughness = 0.31
+      hub.position.set(-0.59, 0.41, z)
     }
   }
 }

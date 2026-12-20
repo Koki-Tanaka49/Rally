@@ -21,8 +21,8 @@ function arenaLights() {
   const studio = new T.Scene()
   studio.background = new T.Color(0x101a2b)
   const plane = new T.PlaneGeometry()
-  const lamp = new T.MeshBasicMaterial({ color: new T.Color(6, 7.5, 10) })
-  const flood = new T.MeshBasicMaterial({ color: new T.Color(12, 22, 36) })
+  const lamp = new T.MeshBasicMaterial({ color: new T.Color(8, 8.6, 10) })
+  const flood = new T.MeshBasicMaterial({ color: new T.Color(14, 24, 37) })
   for (const side of [-1, 1]) {
     for (const z of [-4, 0, 4]) {
       const light = new T.Mesh(plane, lamp)
@@ -32,13 +32,19 @@ function arenaLights() {
       studio.add(light)
     }
     const bank = new T.Mesh(plane, flood)
-    bank.position.set(side * 1.64, 4.2, -10)
-    bank.scale.set(0.84, 0.26, 1)
+    bank.position.set(side * 4.05, 3.74, -5.55)
+    bank.scale.set(2.4, 0.32, 1)
     bank.lookAt(0, 0, 0)
     studio.add(bank)
+    // 台と床に映る奥の照明列。角度によってハイライトの位置が移る。
+    const row = new T.Mesh(plane, flood)
+    row.position.set(side * 2.85, 2.85, -7.2)
+    row.scale.set(1.18, 0.26, 1)
+    row.lookAt(0, 0, 0)
+    studio.add(row)
     const rail = new T.Mesh(plane, lamp)
     rail.position.set(5 * side, 0.9, -1)
-    rail.scale.set(0.36, 3.8, 1)
+    rail.scale.set(0.28, 2.6, 1)
     rail.lookAt(0, 0, 0)
     studio.add(rail)
   }
@@ -49,23 +55,27 @@ function arenaLights() {
   lamp.dispose()
   flood.dispose()
 }
-arenaLights()
-scene.environmentIntensity = 0.82
+// PMREM の生成にも浮動小数点の描画先が必要。非対応時は直接照明で描く。
+const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
+if (hdr) arenaLights()
+scene.environmentIntensity = 0.6
+renderer.toneMappingExposure = 1.12
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
-scene.add(new T.HemisphereLight(0xc6eaff, 0x225586, 0.53))
-const sun = new T.DirectionalLight(0xfff5eb, 2.55)
+const fill = new T.HemisphereLight(0xd7edff, 0x394560)
+scene.add(fill)
+const sun = new T.DirectionalLight(0xffebd4)
 sun.position.set(-4, 9, -3)
 sun.castShadow = true
 sun.shadow.mapSize.set(1024, 1024)
 Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 21 })
 sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.normalBias = 0.018
-sun.shadow.radius = 3.5
-sun.shadow.intensity = 0.76
+sun.shadow.normalBias = 0.009
+sun.shadow.radius = 5.5
+sun.shadow.intensity = 0.62
 scene.add(sun)
-const rim = new T.DirectionalLight(0x95dbff, 1.9)
-rim.position.set(4, 2, -5)
+const rim = new T.DirectionalLight(0x92d8ff)
+rim.position.set(5.6, 2.7, -6)
 scene.add(rim)
 function mesh(geometry, color, x, y, z, parent = scene, alpha = 1) {
   const m = new T.Mesh(
@@ -117,7 +127,7 @@ function glow(ctx, x, y, size, color) {
   ctx.fillStyle = g
   ctx.fillRect(x - size, y - size, 2 * size, 2 * size)
 }
-// コートの微細な凹凸と照明の映り込みは、起動時に一度だけ描く。
+// コートの細かな粒は、起動時に一度だけ描く。
 function grain(c, amount) {
   const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height)
   const data = pixels.data
@@ -129,25 +139,41 @@ function grain(c, amount) {
   }
   c.putImageData(pixels, 0, 0)
 }
-surface(12, 12, 0, 0, 1.5, (c) => {
-  c.fillStyle = '#020716'
-  c.fillRect(0, 0, 12, 12)
-  glow(c, 6, 4.5, 5.8, '#214269')
-  for (const x of [1.26, 10.74]) {
-    c.save()
-    c.translate(x, 4.5)
-    c.scale(0.17, 1)
-    glow(c, 0, 0, 7, '#0068ffad')
-    c.restore()
+// 床の細かな凹凸と、シューズで磨かれた弧。色とは別に照明の反射を変える。
+function courtWear() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1024
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#c2c2c2'
+  c.fillRect(0, 0, 1024, 1024)
+  for (let i = 0; i < 480; i++) {
+    const x = Math.random() * 1024, y = Math.random() * 1024
+    const start = Math.random() * Math.PI * 2
+    const radius = 6 + Math.random() * 44
+    c.strokeStyle = i % 3 ? '#11111132' : '#ffffff55'
+    c.lineWidth = 0.6 + Math.random() * 1.8
+    c.beginPath()
+    c.arc(x, y, radius, start, start + Math.random() * 1.6)
+    c.stroke()
   }
-  // 斜めに落ちる投光器の反射と、台の下に溜まる影。
+  grain(c, 108)
+  const map = new T.CanvasTexture(canvas)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.repeat.set(2, 2)
+  return map
+}
+const wear = courtWear()
+surface(12, 12, 0, 0, 1.5, (c) => {
+  c.fillStyle = '#071321'
+  c.fillRect(0, 0, 12, 12)
+  glow(c, 6, 4.5, 6.2, '#244864')
+  glow(c, 6, 7.6, 3.25, '#375e74c9')
+  // 競技エリアの外側だけに、左右のフェンス灯が落とす色を乗せる。
   for (const side of [-1, 1]) {
     c.save()
-    c.translate(6 + side * 3.68, 0)
-    c.transform(1, 0, -side * 0.19, 1, 0, 0)
-    c.scale(0.19, 1)
-    glow(c, 0, 1.5, 8, '#347dce61')
-    glow(c, 0, 0, 6, '#b8e4ff84')
+    c.translate(6 + side * 4.8, 4.5)
+    c.scale(0.16, 1)
+    glow(c, 0, 0, 7, side < 0 ? '#0068ffc0' : '#f135245c')
     c.restore()
   }
   c.save()
@@ -155,9 +181,18 @@ surface(12, 12, 0, 0, 1.5, (c) => {
   c.scale(0.64, 1)
   glow(c, 0, 0, 3.7, '#00010afc')
   c.restore()
+  for (const x of [5, 7]) {
+    for (const y of [2.65, 6.35]) {
+      c.save()
+      c.translate(x, y)
+      c.scale(1, 0.48)
+      glow(c, 0, 0, 0.84, '#000511fc')
+      c.restore()
+    }
+  }
   c.fillStyle = '#050e1d59'
   for (let i = 1; i < 8; i++) c.fillRect(i * 1.5, 0, 0.009, 12)
-  c.strokeStyle = '#a1ceff50'
+  c.strokeStyle = '#c3d7e38a'
   c.lineWidth = 0.015
   c.strokeRect(1.72, 0.16, 8.56, 9.35)
   for (const side of [-1, 1]) {
@@ -168,37 +203,54 @@ surface(12, 12, 0, 0, 1.5, (c) => {
     c.font = '900 50px Arial'
     c.scale(0.009, 0.009)
     c.textAlign = 'center'
-    c.fillStyle = '#c0e1ff42'
+    c.fillStyle = '#c0e1ff73'
     c.fillText('RALLY', 0, 17)
     c.restore()
   }
-  for (const x of [1.72, 10.28]) {
-    c.fillStyle = '#4ad4ff'
-    c.fillRect(x, 0.18, 0.025, 9.32)
-    for (let i = 0; i < 21; i++) c.fillRect(x - 0.04, i * 0.45 + 0.23, 0.105, 0.017)
-  }
-  grain(c, 23)
-}, { roughness: 0.18, metalness: 0.31 }, stadium).rotation.x = -Math.PI / 2
+  grain(c, 20)
+}, { roughness: 0.43, roughnessMap: wear, bumpMap: wear, bumpScale: 0.0024 }, stadium).rotation.x = -Math.PI / 2
 
-const drawCrowd = arena(stadium)
+// 客席は同じカメラで別に撮り、コートや飛んでいる球をぼかさない。
+const stands = new T.Scene()
+stands.background = new T.Color(0x071529)
+stands.fog = new T.Fog(0x143654, 11, 29)
+stands.add(new T.HemisphereLight(0xabdcff, 0x413544, 1.05))
+const backlight = new T.DirectionalLight(0xffd3ab, 1.28)
+backlight.position.set(-6, 4, 2)
+stands.add(backlight)
+// 暗部の階調と投光器の輝度を保ち、細い手すりは縮小時にも滑らかにする。
+const backdrop = new T.WebGLRenderTarget(1, 1, { type: hdr ? T.HalfFloatType : T.UnsignedByteType, samples: 4 })
+const drawCrowd = arena(stands, stadium)
 // 両側の投光器の光芒と霞を1枚のテクスチャに描き、左右で共有する。
-const halo = surface(6, 3, 4.05, 3.74, -5.34, c => {
-  c.translate(3, 1.5)
+const halo = surface(7, 6, 4.05, 2.74, -5.34, c => {
+  c.translate(3.5, 2)
   c.globalCompositeOperation = 'lighter'
   for (let i = -1; i <= 1; i++) {
     glow(c, i * 0.84, 0, 1.48, '#75baff4d')
     glow(c, i * 0.84, 0, 0.54, '#d2edff98')
   }
-  c.scale(1, 0.065)
+  c.save()
+  c.transform(1, 0, -0.42, 1, 0, 0)
+  c.scale(0.54, 1)
+  glow(c, 0, 0.94, 2.84, '#72bcfc42')
+  for (const x of [-1.5, 0, 1.5]) {
+    c.save()
+    c.translate(x, 0)
+    c.scale(0.145, 1)
+    glow(c, 0, 0.75, 2.65, '#9ddcff32')
+    c.restore()
+  }
+  c.restore()
+  c.scale(1, 0.045)
   glow(c, 0, 0, 2.94, '#d8eeffaa')
-}, undefined, stadium)
+}, undefined, stands)
 halo.material.transparent = true
 halo.material.blending = T.AdditiveBlending
 halo.material.depthWrite = false
 const opposite = halo.clone()
 opposite.position.x *= -1
 opposite.scale.x = -1
-stadium.add(opposite)
+stands.add(opposite)
 tableFrame(scene)
 box(12, 0.06, 1.2, ink, 0, -0.031, -5, stadium)
 box(9.8, 0.53, 0.12, ink, 0, 0.265, -4.46, stadium)
@@ -243,21 +295,25 @@ const settings = $('#settings')
 const venueKey = 'rally.venue'
 function selectVenue(value) {
   const light = value !== 'arena'
-  stadium.visible = !light
+  stadium.visible = stands.visible = !light
   studio.visible = light
-  scene.background = new T.Color(light ? 0xffffff : 0x050b18)
-  scene.fog = light ? new T.Fog(0xffffff, 16, 32) : new T.Fog(0x030918, 16, 35)
+  scene.background = light ? new T.Color(0xffffff) : backdrop.texture
+  scene.fog = light ? new T.Fog(0xffffff, 16, 32) : null
+  renderer.toneMapping = light ? T.NoToneMapping : T.ACESFilmicToneMapping
+  fill.intensity = light ? 0.53 : 0.7
+  sun.intensity = light ? 2.55 : 3.25
+  rim.intensity = light ? 1.9 : 2.1
   document.body.dataset.venue = light ? 'grid' : 'arena'
   settings.querySelector('input[value="' + document.body.dataset.venue + '"]').checked = true
 }
-let savedVenue
+let savedVenue = 'grid'
 try {
   savedVenue = localStorage.getItem(venueKey)
 } catch {
   // サイトデータが制限されていても白グリッドで開始できる。
   $('#storage-note').hidden = false
 }
-selectVenue(savedVenue)
+selectVenue(savedVenue ?? settings.querySelector('input:checked').value)
 $('#open-settings').onclick = () => settings.showModal()
 settings.onchange = event => {
   selectVenue(event.target.value)
@@ -287,26 +343,18 @@ surface(3.2, 0.12, 0, 0.904, 2.502, c => {
 box(3.21, 0.015, 5.01, 0xb4cbe0, 0, 0.962, 0)
 box(3.2, 0.045, 5, 0x143974, 0, 0.997, 0)
 surface(3.2, 5, 0, 1.021, 0, (c) => {
-  const g = c.createLinearGradient(0, 0, 0, 5)
-  g.addColorStop(0, '#116ca2')
-  g.addColorStop(0.48, '#043274')
-  g.addColorStop(0.5, '#041636')
-  g.addColorStop(0.58, '#052449')
-  g.addColorStop(1, '#0a487b')
-  c.fillStyle = g
+  c.fillStyle = '#093357'
   c.fillRect(0, 0, 3.2, 5)
-  glow(c, 1.3, 4.5, 2, '#92d8ff30')
-  glow(c, 0.15, 0.15, 2.1, '#caeaff44')
-  glow(c, 3.05, 0.15, 2.1, '#caeaff44')
-  for (const x of [0.12, 3.08]) {
-    c.save()
-    c.translate(x, 0)
-    c.scale(0.23, 1)
-    glow(c, 0, 0, 3.8, '#27dfff85')
-    c.restore()
-  }
-  grain(c, 15)
-}, { roughness: 0.34, metalness: 0.12 }).rotation.x = -Math.PI / 2
+  // ネット際で弱まる光を天板の地色に重ねる。
+  const shade = c.createLinearGradient(0, 0, 0, 5)
+  shade.addColorStop(0, '#378dc552')
+  shade.addColorStop(0.49, '#000f2599')
+  shade.addColorStop(0.53, '#000f2560')
+  shade.addColorStop(1, '#398abe28')
+  c.fillStyle = shade
+  c.fillRect(0, 0, 3.2, 5)
+  grain(c, 13)
+}, { roughness: 0.55, roughnessMap: wear, bumpMap: wear, bumpScale: 0.00045 }).rotation.x = -Math.PI / 2
 for (const s of [-1, 1]) {
   box(0.029, 0.004, 5, white, 1.576 * s, 1.022, 0)
   box(3.18, 0.004, 0.03, white, 0, 1.022, 2.476 * s)
@@ -356,13 +404,13 @@ const home = players[0]
 let mode = 'menu'
 let hostReceived, queuedPose, localSwing, guestClock
 let room, guest = false, linked = false, hostTime = 0, localPose
-const ballColor = 0xff8d06, ballGlow = 0xd25b00
+const ballColor = 0xff8005, ballGlow = 0xb24900
 const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const ripple = new T.Mesh(
   new T.RingGeometry(0.84, 1, 48),
-  new T.MeshBasicMaterial({ color: 0x89faff, transparent: true, depthWrite: false }),
+  new T.MeshBasicMaterial({ color: 0x89faff, toneMapped: false, transparent: true, depthWrite: false }),
 )
 ripple.rotation.x = -Math.PI / 2
 court.add(ripple)
@@ -371,7 +419,7 @@ const normalRing = new T.RingGeometry(cueInner, 1.62, 48)
 const perfectRing = new T.RingGeometry(cueInner, 1.88, 48)
 const cue = new T.Mesh(
   normalRing,
-  new T.MeshBasicMaterial({ color: white, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
+  new T.MeshBasicMaterial({ color: white, toneMapped: false, side: T.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false }),
 )
 const pulse = new T.Mesh(normalRing, cue.material.clone())
 pulse.material.color.setHex(0x82edff)
@@ -595,11 +643,22 @@ function frameCourt(side, age, serving) {
   shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
   home.body.focus(camera, ball, side === 1)
   if (mode === 'duel') players[1].body.focus(camera, ball, side === -1)
-  renderer.render(scene, camera)
+  renderCourt(camera)
   if (document.body.dataset.effect === '照明ダウン') {
     const { x, y } = ball.getWorldPosition(projectedBall).project(camera)
     spotlights[side === 1 ? 0 : 1].style.setProperty('--ball', `${(1 + x) * 50}% ${(1 - y) * 50}%`)
   }
+}
+function renderCourt(view) {
+  if (stands.visible) {
+    // 対人戦の左右と試合結果では画角が異なる。描画先だけを再利用する。
+    const height = Math.min(320, Math.ceil(innerHeight / 2.5))
+    backdrop.setSize(Math.max(1, Math.round(height * view.aspect)), height)
+    renderer.setRenderTarget(backdrop)
+    renderer.render(stands, view)
+    renderer.setRenderTarget(null)
+  }
+  renderer.render(scene, view)
 }
 function resize() {
   const split = mode === 'duel' && !room
@@ -1720,7 +1779,7 @@ function drawResult(now, leftWon) {
   })
   renderer.setViewport(0, 0, innerWidth, innerHeight)
   renderer.setScissor(0, 0, innerWidth, innerHeight)
-  renderer.render(scene, view)
+  renderCourt(view)
 }
 
 function frame(now) {
