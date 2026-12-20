@@ -6,7 +6,7 @@ const pose = { stance: 'back', pose: [0, 0, 0, 1] }
 const swing = { power: 0.6, face: 'back', direction: 1, aim: 0, twist: 0, brush: 0, sideTilt: 0, lift: 0 }
 
 test('構えの前は操作できず、端末から送った席番号や追加項目は無視する', () => {
-  for (const msg of [pose, swing, { restart: true }, { appeal: 'flip' }, { appeal: 'dance' }, { appeal: 'sleep' }, { toss: true }]) {
+  for (const msg of [pose, swing, { restart: true }, { appeal: 'flip' }, { appeal: 'dance' }, { appeal: 'sleep' }, { appeal: 'shrug' }, { toss: true }]) {
     assert.equal(controllerInput(JSON.stringify(msg), false), undefined)
     assert.deepEqual(controllerInput(JSON.stringify({ ...msg, slot: 1 }), true),
       msg === pose ? { ...pose, ready: true } : msg)
