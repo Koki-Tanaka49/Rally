@@ -7,7 +7,10 @@ const tableY = 1.02 + radius
 const netY = 1.397 + radius
 const smashHeight = netY + 0.65
 export const paddleRadius = 0.328
-export const returnLeadMs = 350
+export const handZ = 2.4
+// 自陣で弾んでから、手元の前後ラケット約1枚分で小さな横振りを受け付ける。
+export const nearHand = z => Math.abs(z - handZ) <= 2 * paddleRadius
+export const returnLeadMs = 200
 export const cueLeadMs = 200
 export const smashLeadMs = 80
 
@@ -307,7 +310,7 @@ export function serve(y, { direction, power, aim, sideTilt, twist, lift }, { kee
   const result = blocked ? 'ネット' : !inBounds ? 'アウト' : touches ? 'レット' : 'イン'
   const impact = blocked ? net : land
   const rebound = gravity * (land - first) * 0.38
-  const receiveAt = land + (2.4 - depth) / forward
+  const receiveAt = land + (handZ - depth) / forward
   const catchAt = Math.max(land + 0.1, receiveAt)
   function at(t) {
     if (t < first) return {
@@ -428,10 +431,10 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   // 横に切れる球は、コートの外へ飛び出す前にCPUが迎える。
   const sideTime = (2.2 - Math.sign(reboundX) * landingX) / Math.abs(reboundX)
   const catchAt = land + Math.min(
-    0.34, Math.max(0.14, (2.4 - depth) / reboundSpeed),
+    0.34, Math.max(0.14, (handZ - depth) / reboundSpeed),
     reboundY * 1.8 / gravity, Math.max(sideTime, (1.36 - depth) / reboundSpeed),
   )
-  const receiveAt = land + Math.max(0.05, (2.4 - depth) / reboundSpeed)
+  const receiveAt = land + Math.max(0.05, (handZ - depth) / reboundSpeed)
   const second = land + 2 * reboundY / gravity
   const peak = land + reboundY / gravity
   const peakY = tableY + reboundY ** 2 / (2 * gravity)
