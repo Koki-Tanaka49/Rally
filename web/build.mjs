@@ -10,7 +10,7 @@ await mkdir(out)
 for (const file of [
   'index.html', 'safety.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
-  'arena.js', 'athlete.js', 'duel.js', 'equipment.js', 'model.js', 'physics.js',
+  'arena.js', 'athlete.js', 'duel.js', 'tournament.js', 'equipment.js', 'model.js', 'physics.js',
   'matchpoint.jpg', 'spectator.js', 'menu.mp3', 'rally.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)
 for (const file of ['three.module.js', 'three.core.js'])

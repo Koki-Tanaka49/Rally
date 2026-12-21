@@ -37,7 +37,7 @@ export function detector(onToss) {
     // 画面の法線が赤。黒では反転し、面を開く動きと左右のひねりを分ける。
     turns.push({ time, x, yaw: Math.atan2(x, Math.abs(normal.z)) })
     const delta = x - turns.find(sample => time - sample.time <= 90).x
-    return Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - twistDeadzone) / 0.38, 0, 1)
+    return Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - twistDeadzone) / 0.31, 0, 1)
   }
   const peakPose = new Quaternion()
   const pullPose = new Quaternion()
@@ -134,12 +134,12 @@ export function detector(onToss) {
       // 引いてから逆にひねったときは、打つ直前の向きを優先する。
       const total = yaw - turns[0].yaw
       const delta = Math.abs(recent) > 0.035 && recent * total <= 0 ? recent : total
-      // 小さな揺れを除き、約2〜11度のひねりで横回転を調整する。
-      const cutTwist = Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - 0.035) / 0.15, 0, 1)
+      // 小さな揺れを除き、約2〜9度のひねりで横回転を調整する。
+      const cutTwist = Math.sign(delta) * MathUtils.clamp((Math.abs(delta) - 0.035) / 0.125, 0, 1)
       // 自分から見て上端が右なら両面とも右回転。倒したままでも効かせる。
       // 面が水平に近いときは端末の左右軸で回転を判別しない。
       const bank = rubberSign(face) * screenRight.set(1, 0, 0).applyQuaternion(pose).y
-      const roll = Math.sign(bank) * MathUtils.clamp((Math.abs(bank) - 0.035) / 0.17, 0, 1)
+      const roll = Math.sign(bank) * MathUtils.clamp((Math.abs(bank) - 0.035) / 0.145, 0, 1)
       const weight = MathUtils.smoothstep(Math.abs(bank), 0.035, 0.085) *
         MathUtils.smoothstep(Math.abs(tilt.set(0, 0, 1).applyQuaternion(pose).z), 0.2, 0.5)
       const spin = MathUtils.lerp(cutTwist, roll, weight)

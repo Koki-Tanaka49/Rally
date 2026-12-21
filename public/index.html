@@ -82,6 +82,14 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="10" r="5"/><path d="M2 26a9 9 0 0 1 18 0M20 5a5 5 0 0 1 0 10m3 3a9 9 0 0 1 7 8"/></svg>
         <span>対人戦</span>
       </button>
+      <button hidden id="single">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 24 4 30l-3-3 6-7M6 17C2 6 19-4 26 6s-3 23-13 18Z"/><circle cx="26" cy="26" r="4"/></svg>
+        <span>1回勝負</span>
+      </button>
+      <button hidden id="cup">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4h16v7a8 8 0 0 1-16 0ZM8 6H2q0 9 7 9M24 6h6q0 9-7 9M16 19v9m-7 0h14"/></svg>
+        <span>トーナメント</span>
+      </button>
       <button hidden id="near">
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <circle cx="8" cy="10" r="4"/><circle cx="24" cy="10" r="4"/>
@@ -124,6 +132,22 @@
         <p id="storage-note" hidden>このブラウザでは、再読み込みすると設定が戻ります。</p>
         <button>閉じる</button>
       </form>
+    </dialog>
+    <dialog id="tournament" aria-labelledby="cup-title">
+      <h2 id="cup-title">トーナメント</h2>
+      <form id="register" method="dialog">
+        <p>2〜8人でスマホ2台を交代で使います。参加する人の名前と利き手を入力してください。</p>
+        <div id="entries"></div>
+        <p id="entry-error" role="alert"></p>
+        <button>組み合わせを抽選</button>
+      </form>
+      <section id="bracket" hidden>
+        <div id="rounds"></div>
+        <p id="next-pair"></p>
+        <div id="match-gear"></div>
+        <button id="play-match">試合開始</button>
+      </section>
+      <button id="leave-cup">戻る</button>
     </dialog>
     <dialog id="transfer" aria-labelledby="transfer-title">
       <h2 id="transfer-title"><span></span> のスマホを切り替えますか？</h2>
@@ -176,7 +200,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 .4 5.2" />
         </svg>
-        リスタート
+        <span>リスタート</span>
       </button>
     </section>
     <span id="hits-label" hidden>自分</span>

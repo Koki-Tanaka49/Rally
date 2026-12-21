@@ -1,7 +1,8 @@
 import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { arena } from './arena.js'
-import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, tableFrame } from './equipment.js'
+import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
+import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
 import { athlete } from './athlete.js'
 import * as T from './three.module.js'
@@ -882,6 +883,7 @@ function showScore() {
   const over = vs ? duel.over : soloOver()
   const mine = vs ? duel.server === 0 : playerServes(a, b)
   if (over && result.hidden) {
+    if (match) advance(rounds, match, a > b ? 0 : 1)
     if (countMatches && !guest && !soloChallenge && !duel.challenge) updateMatchTotal('POST')
     for (const rig of players) rig.appeal = undefined
     if (!reducedMotion.matches) throwConfetti()
@@ -913,6 +915,10 @@ function showScore() {
   points.dataset.winner = !over ? '' : a > b ? 'player' : 'cpu'
   if (over) {
     $('#outcome').textContent = vs ? (a > b ? '1P WIN' : '2P WIN') : (a > b ? 'WIN' : 'LOSE')
+    if (match) {
+      $('#outcome').textContent = match.winner.name + (rounds.at(-1)[0].winner ? ' 優勝' : ' 勝利')
+      $('#restart span').textContent = rounds.at(-1)[0].winner ? '最終結果' : '次の試合へ'
+    }
     $('#final-score').textContent = a + '  –  ' + b
   }
   const server = vs ? (mine ? '1P' : '2P') : (mine ? '自分' : 'CPU')
@@ -1044,11 +1050,12 @@ function begin(now = performance.now()) {
   pairing(now)
 }
 function requestRestart() {
+  if (match?.winner) return
   if (!room) return begin()
   if (bothReady()) localInput({ slot: 0, restart: true })
 }
 points.onclick = requestRestart
-restart.onclick = requestRestart
+restart.onclick = () => match?.winner ? showBracket() : requestRestart()
 function finishDive(rig, endX, now) {
   const direction = mode === 'duel' ? duel.rollDirection(endX) : soloRoll(endX)
   if (!direction || rig.missX !== undefined) return
@@ -1251,8 +1258,8 @@ function returnBall(now, shot, defense) {
       : flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
   }
   impact.position.copy(ball.position)
-  if (shot.slot === undefined) hitBall(shot.power, path.isSmash)
-  else sendFeedback({ slot: shot.slot, power: shot.power, smash: !!path.isSmash })
+  if (shot.slot === undefined) hitBall(shot.power, path.isSmash, undefined, selectedGear(0))
+  else sendFeedback({ slot: shot.slot, power: shot.power, gear: selectedGear(0), smash: !!path.isSmash })
   firstBounce = false
   cpuPath = undefined
   since = now
@@ -1364,7 +1371,7 @@ let shiftHeld = false
 addEventListener('keyup', (e) => { shiftHeld = e.shiftKey })
 addEventListener('blur', () => { shiftHeld = false })
 addEventListener('keydown', (e) => {
-  if (settings.open || $('#transfer').open) return
+  if (cup.open || settings.open || $('#transfer').open) return
   if (e.code === 'Escape') return menu()
   if (mode === 'menu') return
   if (mode === 'duel') {
@@ -1373,7 +1380,7 @@ addEventListener('keydown', (e) => {
   }
   shiftHeld = e.shiftKey
   if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) begin()
-  if (e.target.type === 'radio' || e.target === volume || e.target === restart) return
+  if (e.target.tagName === 'SELECT' || e.target.type === 'radio' || e.target === volume || e.target === restart) return
   if (e.code === 'ArrowUp' && !e.repeat) {
     e.preventDefault()
     requestToss()
@@ -1410,7 +1417,7 @@ const duel = new Duel({
     if (rollDirection) rollSound()
     if (closeSave) celebrate(now)
     if (!room || slot === Number(guest))
-      sendFeedback({ slot: room ? 0 : slot, power: shot.power, smash: !!duel.path.isSmash })
+      sendFeedback({ slot: room ? 0 : slot, power: shot.power, gear: selectedGear(room ? 0 : slot), smash: !!duel.path.isSmash })
   },
   miss(slot, shot, now, direction = 0, landingX) {
     const rig = players[slot]
@@ -1442,6 +1449,25 @@ const duel = new Duel({
 const bothReady = () => players.every(rig => rig.stance)
 const cards = document.querySelectorAll('#pairing article')
 const hands = [...document.querySelectorAll('.hand')]
+function gearPicker(label, value, change) {
+  const select = document.createElement('select')
+  select.className = 'gear'
+  select.setAttribute('aria-label', label + 'のラケット')
+  for (const [id, name] of Object.entries({ '': 'ラケット', slipper: 'スリッパ', pan: 'フライパン', hand: '手' }))
+    select.add(new Option(name, id))
+  select.value = value
+  select.onchange = () => {
+    change(select.value)
+    hitBall(0.8, false, undefined, select.value || undefined)
+  }
+  return select
+}
+const gearPickers = hands.map((hand, slot) => gearPicker((slot + 1) + 'P', '', value => {
+  selectPaddle(players[guest ? 1 : slot].player, value)
+}))
+function selectedGear(slot) {
+  return (match ? match.pair[slot].gear : gearPickers[slot].value) || undefined
+}
 const leftSelected = hand => hand.querySelector('[value="left"]').checked
 function setHand(rig, left) {
   const sign = left ? -1 : 1
@@ -1484,9 +1510,19 @@ function choose(next, challenge = false) {
   mode = next
   // CPU戦と対人戦の1台目は同じスマホを使う。
   const first = next === 'solo' ? $('#solo-card') : cards[0]
-  first.querySelector('.paired').after(hands[0])
+  first.querySelector('.paired').after(hands[0], gearPickers[0])
+  hands[1].after(gearPickers[1])
+  gearPickers[0].setAttribute('aria-label', guest ? '2Pのラケット' : '1Pのラケット')
+  players.forEach((rig, slot) => {
+    const value = room ? (slot === Number(guest) ? selectedGear(0) : undefined) : selectedGear(slot)
+    selectPaddle(rig.player, value ?? '')
+  })
+  if (localPose) {
+    localPose.gear = selectedGear(0)
+    localPose.left = match ? match.pair[0].left : leftSelected(hands[0])
+  }
   hands[0].setAttribute('aria-label', guest ? '2Pの利き手' : '1Pの利き手')
-  if (!room) hands.forEach((hand, slot) => setHand(players[slot], leftSelected(hand)))
+  if (!room) hands.forEach((hand, slot) => setHand(players[slot], match ? match.pair[slot].left : leftSelected(hand)))
   else setHand(players[Number(guest)], leftSelected(hands[0]))
   serverTag.hidden = true
   document.body.dataset.mode = next
@@ -1495,8 +1531,23 @@ function choose(next, challenge = false) {
   $('#navigation').hidden = next === 'menu'
   points.hidden = next === 'menu'
   difficulty.hidden = next !== 'solo'
-  $('#hits-label').textContent = split ? '1P' : '自分'
-  $('#misses-label').textContent = split ? '2P' : 'CPU'
+  $('#hits-label').textContent = match?.pair[0].name ?? (split ? '1P' : '自分')
+  $('#misses-label').textContent = match?.pair[1].name ?? (split ? '2P' : 'CPU')
+  if (!room) cards.forEach((card, i) => {
+    const player = match?.pair[i]
+    card.querySelector('h2').textContent = (i + 1) + 'P' + (player ? '　' + player.name + (player.left ? '（左）' : '（右）') : '')
+    hands[i].hidden = gearPickers[i].hidden = !!player
+    card.querySelector('.cup-gear')?.remove()
+    if (player) {
+      const picker = gearPicker(player.name, player.gear ?? '', value => {
+        player.gear = value
+        selectPaddle(players[i].player, value)
+      })
+      picker.classList.add('cup-gear')
+      hands[i].after(picker)
+    }
+    points.children[i].dataset.name = player?.name ?? ''
+  })
   players[1].side.visible = split
   court.rotation.y = 0
   ball.material.roughness = split ? 0.26 : 0.38
@@ -1505,7 +1556,106 @@ function choose(next, challenge = false) {
   resize()
   begin()
 }
+const cup = $('#tournament')
+const register = $('#register')
+const entries = $('#entries')
+let rounds, match
+for (let i = 1; i <= 8; i++) {
+  const row = document.createElement('div')
+  const name = document.createElement('input')
+  name.placeholder = '選手' + i
+  name.setAttribute('aria-label', name.placeholder)
+  name.maxLength = 8
+  name.autocomplete = 'off'
+  const hand = document.createElement('select')
+  hand.setAttribute('aria-label', name.placeholder + 'の利き手')
+  hand.add(new Option('右', 'right'))
+  hand.add(new Option('左', 'left'))
+  row.append(name, hand)
+  entries.append(row)
+}
+$('#cup').onclick = () => {
+  register.reset()
+  register.hidden = false
+  $('#bracket').hidden = true
+  $('#cup-title').textContent = 'トーナメント'
+  $('#entry-error').textContent = ''
+  $('#leave-cup').textContent = '戻る'
+  cup.showModal()
+}
+register.onsubmit = event => {
+  event.preventDefault()
+  const players = [...entries.children].map(row => ({
+    name: row.firstChild.value.trim(), left: row.lastChild.value === 'left',
+  })).filter(p => p.name)
+  rounds = draw(players)
+  if (!rounds) {
+    $('#entry-error').textContent = '異なる名前を2人分以上入力してください（各8文字まで）。'
+    return
+  }
+  showBracket()
+}
+
+function showBracket() {
+  register.hidden = true
+  $('#bracket').hidden = false
+  const next = rounds.flat().find(game => !game.winner)
+  const board = $('#rounds')
+  board.replaceChildren()
+  rounds.forEach((row, index) => {
+    const column = document.createElement('section')
+    const title = document.createElement('h3')
+    title.textContent = ['決勝', '準決勝', '1回戦'][rounds.length - index - 1]
+    column.append(title)
+    for (const game of row) {
+      const cell = document.createElement('div')
+      cell.classList.toggle('next', game === next)
+      for (const slot of [0, 1]) {
+        const player = game.pair[slot]
+        const line = document.createElement('span')
+        line.textContent = player?.name ?? (index ? '―' : '不戦勝')
+        if (player && player === game.winner) line.className = 'won'
+        cell.append(line)
+      }
+      column.append(cell)
+    }
+    board.append(column)
+  })
+  $('#cup-title').textContent = next ? '対戦表' : '優勝　' + rounds.at(-1)[0].winner.name
+  $('#next-pair').textContent = next ? '次の選手にスマホを渡し、ラケットを選んでください。' : '全試合終了'
+  const choices = $('#match-gear')
+  choices.replaceChildren()
+  next?.pair.forEach((player, slot) => {
+    const label = document.createElement('label')
+    label.textContent = (slot + 1) + 'P　' + player.name
+    label.append(gearPicker(player.name, player.gear ?? '', value => { player.gear = value }))
+    choices.append(label)
+  })
+  $('#play-match').hidden = !next
+  $('#leave-cup').textContent = next ? '大会を終了' : 'トップに戻る'
+  $('#play-match').onclick = () => {
+    match = next
+    cup.close()
+    match.pair.forEach(({ left }, slot) => {
+      if (players[slot].stance) sendFeedback({ slot, left })
+    })
+    choose('duel')
+  }
+  if (!cup.open) cup.showModal()
+  if (next) $('#play-match').focus()
+}
+function leaveCup() {
+  if (rounds) menu()
+  else cup.close()
+}
+$('#leave-cup').onclick = leaveCup
+cup.oncancel = event => {
+  event.preventDefault()
+  leaveCup()
+}
+
 function showOpponents(challenge) {
+  $('#single').hidden = $('#cup').hidden = true
   $('#near').hidden = $('#far').hidden = true
   $('#solo').hidden = $('#versus').hidden = false
   $('#challenge-title').textContent = 'ラリーチャレンジ'
@@ -1514,15 +1664,18 @@ function showOpponents(challenge) {
   $('#solo span').textContent = challenge ? 'CPU' : 'CPU戦'
   $('#versus span').textContent = challenge ? '対人' : '対人戦'
   $('#solo').onclick = () => choose('solo', challenge)
-  $('#versus').onclick = challenge ? () => choose('duel', true) : showVersus
+  $('#versus').onclick = challenge ? () => choose('duel', true) : () => showVersus()
   $('#navigation').hidden = !challenge
 }
-function showVersus() {
+function showVersus(single = false) {
   $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
-  $('#challenge-title').textContent = '対人戦'
-  $('#challenge-title').hidden = $('#near').hidden = $('#far').hidden = $('#navigation').hidden = false
-  $('#near').focus({ preventScroll: true })
+  $('#challenge-title').textContent = single ? '1回勝負' : '対人戦'
+  $('#challenge-title').hidden = $('#navigation').hidden = false
+  $('#single').hidden = $('#cup').hidden = single
+  $('#near').hidden = $('#far').hidden = !single
+  $(single ? '#near' : '#single').focus({ preventScroll: true })
 }
+$('#single').onclick = () => showVersus(true)
 $('#near').onclick = () => choose('duel')
 $('#far').onclick = () => startRemote()
 const invite = $('#invite'), matchStatus = $('#match-status')
@@ -1576,6 +1729,13 @@ invite.onclick = async () => {
 }
 
 function menu() {
+  if (rounds && !rounds.at(-1)[0].winner && !confirm('トーナメントを終了しますか？ 試合結果は消えます。')) return false
+  cup.close()
+  rounds = match = undefined
+  $('#restart span').textContent = 'リスタート'
+  hands.forEach((hand, slot) => {
+    if (hand.hidden && players[slot].stance) sendFeedback({ slot, left: leftSelected(hand) })
+  })
   if (countMatches) updateMatchTotal('GET')
   if (room) {
     queuedPose = localSwing = hostReceived = undefined
@@ -1592,6 +1752,7 @@ function menu() {
   }
   choose('menu')
   showOpponents(false)
+  return true
 }
 function showChallenge() {
   showOpponents(true)
@@ -1602,9 +1763,11 @@ $('#home').onclick = menu
 $('#back').onclick = () => {
   const challenge = soloChallenge || duel.challenge
   const versus = mode === 'duel' && !guest
-  menu()
+  const single = versus && !rounds
+  const selection = !$('#near').hidden
+  if (!menu()) return
   if (challenge) showChallenge()
-  else if (versus) showVersus()
+  else if (versus || selection) showVersus(single)
 }
 
 function racketRotation(pose, rig) {
@@ -1642,11 +1805,12 @@ const sendFeedback = connectScreen(localInput, offline)
 function localInput(msg) {
   const hand = hands[msg.slot]
   if (msg.ready) {
-    msg.left = leftSelected(hand)
+    msg.gear = selectedGear(msg.slot)
+    msg.left = match ? match.pair[msg.slot].left : leftSelected(hand)
     // 構え直しや再接続のたびにスマホ側の判定も合わせる。
     if (!hand.disabled) sendFeedback({ slot: msg.slot, left: msg.left })
   }
-  if (msg.ready !== undefined) hand.disabled = msg.ready
+  if (msg.ready !== undefined) hand.disabled = gearPickers[msg.slot].disabled = msg.ready
   const previous = localPose
   if (!msg.slot && msg.ready !== undefined) localPose = msg.ready ? msg : undefined
   if (!room) return receiveInput(msg)
@@ -1682,6 +1846,7 @@ function receiveInput(msg, now = performance.now(), lag) {
   if (guest && (msg.ready === false || (msg.slot === 1 && 'power' in msg))) localSwing = undefined
   const rig = players[msg.slot]
   if (msg.restart) {
+    if (match?.winner) return
     if (mode === 'duel' || (mode === 'solo' && rig === home)) begin(now)
     return
   }
@@ -1708,6 +1873,7 @@ function receiveInput(msg, now = performance.now(), lag) {
   }
   if (msg.ready) {
     setHand(rig, msg.left)
+    if (room) selectPaddle(rig.player, msg.gear ?? '')
     rig.pose.copy(racketRotation(msg.pose, rig))
     showStance(rig, msg)
     if (!rig.stance) rig.wrist.copy(rig.pose)

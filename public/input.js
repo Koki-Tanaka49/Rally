@@ -12,15 +12,18 @@ function parse(data) {
   }
 }
 
+const validGear = gear => gear === undefined || ['slipper', 'pan', 'hand'].includes(gear)
+
 export function screenFeedback(data) {
-  const { slot, power, smash, left } = parse(data) ?? {}
+  const { slot, power, smash, left, gear } = parse(data) ?? {}
   if (slot !== 0 && slot !== 1) return
   if (left !== undefined) {
     if (typeof left === 'boolean' && power === undefined && smash === undefined) return { slot, left }
     return
   }
+  if (!validGear(gear)) return
   if (Number.isFinite(power) && power >= 0 && power <= 1 &&
-      typeof smash === 'boolean') return { slot, power, smash }
+      typeof smash === 'boolean') return { slot, power, smash, ...(gear && { gear }) }
 }
 
 // 端末からは席番号を受け取らず、許可した項目だけをゲームへ渡す。
@@ -28,10 +31,10 @@ export function controllerInput(data, ready) {
   const msg = parse(data)
   if (msg?.ready === false) return { ready: false }
   if (!ready && msg?.ready !== true) return
-  const { stance, pose, left } = msg ?? {}
+  const { stance, pose, left, gear } = msg ?? {}
   if (left !== undefined && typeof left !== 'boolean') return
-  if ((stance === 'front' || stance === 'back') && validPose(pose))
-    return { ready: true, stance, pose, ...(left && { left }) }
+  if ((stance === 'front' || stance === 'back') && validPose(pose) && validGear(gear))
+    return { ready: true, stance, pose, ...(left && { left }), ...(gear && { gear }) }
   if (!ready) return
   if (msg?.restart === true) return { restart: true }
   if (['flip', 'dance', 'sleep', 'shrug'].includes(msg?.appeal)) return { appeal: msg.appeal }
