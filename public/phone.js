@@ -3,6 +3,10 @@ import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
 const guide = document.querySelector('#grip-guide')
+const picker = document.querySelector('#phone-gear')
+picker.onchange = () => {
+  if (!picker.hidden && socket.open) socket.send(JSON.stringify({ changeGear: picker.value }))
+}
 const appeal = document.querySelector('#appeal')
 for (const action of appeal.querySelectorAll('button')) {
   action.onclick = () => {
@@ -70,7 +74,7 @@ async function keepScreenOn(session) {
 }
 function stop(message) {
   guide.hidden = !['構える', '向きを合わせ直す', 'そのまま動かさずに…', '立てて再試行'].includes(message)
-  appeal.hidden = true
+  picker.hidden = appeal.hidden = true
   hitIndicator.hidden = true
   trySound.hidden = !socket?.open
   clearTimeout(timer)
@@ -92,13 +96,14 @@ function onFeedback({ power, smash, left, gear }) {
   if (left !== undefined) {
     if (!detect || !stance) return
     const first = leftHanded === undefined
+    picker.value = gear ?? ''
     leftHanded = left
     if (!first) return
     clearTimeout(timer)
     button.textContent = '向きを合わせ直す'
     button.disabled = false
     guide.hidden = true
-    appeal.hidden = false
+    picker.hidden = appeal.hidden = false
     if (useSwitch) {
       received = sounds = switchFailures = 0
       showHitCounts()

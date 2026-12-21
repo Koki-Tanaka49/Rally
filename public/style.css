@@ -393,6 +393,8 @@ body {
   padding: 9px 14px;
   font-size: 16px;
 }
+.controls .gear { min-height: 46px; font-size: 16px; text-align: center }
+.controls:has(.gear:not([hidden])) { gap: 12px }
 #appeal:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

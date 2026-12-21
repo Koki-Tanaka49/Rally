@@ -17,11 +17,11 @@ const validGear = gear => gear === undefined || ['slipper', 'pan', 'hand'].inclu
 export function screenFeedback(data) {
   const { slot, power, smash, left, gear } = parse(data) ?? {}
   if (slot !== 0 && slot !== 1) return
+  if (!validGear(gear)) return
   if (left !== undefined) {
-    if (typeof left === 'boolean' && power === undefined && smash === undefined) return { slot, left }
+    if (typeof left === 'boolean' && power === undefined && smash === undefined) return { slot, left, ...(gear && { gear }) }
     return
   }
-  if (!validGear(gear)) return
   if (Number.isFinite(power) && power >= 0 && power <= 1 &&
       typeof smash === 'boolean') return { slot, power, smash, ...(gear && { gear }) }
 }
@@ -36,6 +36,8 @@ export function controllerInput(data, ready) {
   if ((stance === 'front' || stance === 'back') && validPose(pose) && validGear(gear))
     return { ready: true, stance, pose, ...(left && { left }), ...(gear && { gear }) }
   if (!ready) return
+  if (msg?.changeGear === '' || (msg?.changeGear && validGear(msg.changeGear)))
+    return { changeGear: msg.changeGear }
   if (msg?.restart === true) return { restart: true }
   if (['flip', 'dance', 'sleep', 'shrug'].includes(msg?.appeal)) return { appeal: msg.appeal }
   if (msg?.toss === true) return { toss: true }

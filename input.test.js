@@ -118,3 +118,19 @@ test('手元限定の目印を中継し、不正な値を通常の振りに変�
   assert.deepEqual(controllerInput(JSON.stringify(touch), true), touch)
   assert.equal(controllerInput(JSON.stringify({ ...touch, nearOnly: 'true' }), true), undefined)
 })
+
+test('構えた端末だけが自分のラケットを変更し、既定にも戻せる', () => {
+  for (const changeGear of ['', 'slipper', 'pan', 'hand']) {
+    const data = JSON.stringify({ changeGear, slot: 1 })
+    assert.equal(controllerInput(data, false), undefined)
+    assert.deepEqual(controllerInput(data, true), { changeGear })
+  }
+  for (const gear of ['pan', 'hand', 'slipper']) {
+    const feedback = { slot: 0, left: false, gear }
+    assert.deepEqual(screenFeedback(JSON.stringify(feedback)), feedback)
+  }
+  for (const gear of [null, 'other', 0, true]) {
+    assert.equal(controllerInput(JSON.stringify({ changeGear: gear }), true), undefined)
+    assert.equal(screenFeedback(JSON.stringify({ slot: 0, left: true, gear })), undefined)
+  }
+})
