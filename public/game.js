@@ -7,7 +7,7 @@ import { Duel } from './duel.js'
 import { athlete, palmHeight } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  handZ, nearHand, matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -668,7 +668,6 @@ function resize() {
 }
 resize()
 addEventListener('resize', resize)
-const handZ = 2.4
 // 手元を過ぎてからも、台の後ろで球が腰の高さまで落ちる間は拾える。
 function scoopFar() {
   // t=1.5 でバウンド後の高さは0.82。速い球はその前に画面手前の限界に達する。
@@ -1139,6 +1138,7 @@ function cpuSmashCue(seconds) {
     seconds >= cpuPath.impact - smashLeadMs / 1000 && ball.position.z <= scoopFar()
 }
 function swing(shot) {
+  if (shot.nearOnly && (phase !== 'in' || earlyReturn)) return
   const rotation = shot.rotation ?? home.wrist.clone()
   const now = performance.now()
   if (phase === 'toss') {
@@ -1154,6 +1154,7 @@ function swing(shot) {
     if (phase !== 'in') return
     incoming(now, now - since)
     if (phase !== 'in') return
+    if (shot.nearOnly && (!bounced || !nearHand(ball.position.z) || !canReturn(shot))) return
     const bounce = since + bounceTime() * 1000
     if (bounce - now > returnLeadMs) return missSwing(home, shot, now)
     const hand = since + (cpuPath?.receiveAt ?? driveDuration) * 1000
@@ -1833,7 +1834,7 @@ function localInput(msg) {
   }
   if (msg.ready === false) queuedPose = localSwing = undefined
   flushPose()
-  if (guest && 'power' in msg) localSwing = { at: performance.now(), direction: msg.direction }
+  if (guest && !msg.nearOnly && 'power' in msg) localSwing = { at: performance.now(), direction: msg.direction }
   if (guest) room.send(msg)
   else hostInput(msg)
 }
@@ -1853,7 +1854,7 @@ function hostInput(msg) {
   receiveInput(msg, now, lag)
 }
 function receiveInput(msg, now = performance.now(), lag) {
-  if (guest && (msg.ready === false || (msg.slot === 1 && 'power' in msg))) localSwing = undefined
+  if (guest && (msg.ready === false || (msg.slot === 1 && !msg.nearOnly && 'power' in msg))) localSwing = undefined
   const rig = players[msg.slot]
   if (msg.restart) {
     if (match?.winner) return
@@ -1878,7 +1879,7 @@ function receiveInput(msg, now = performance.now(), lag) {
     else duel.swing(msg.slot, shot, now, lag)
     const pending = solo ? windup ?? earlyReturn : duel.pending
     if (pending?.shot === shot) showSwing(rig, shot, '予約')
-    else if (rig.lastHit !== shot) showSwing(rig, shot, '受付外')
+    else if (!shot.nearOnly && rig.lastHit !== shot) showSwing(rig, shot, '受付外')
     return
   }
   if (msg.ready) {

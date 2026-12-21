@@ -112,3 +112,9 @@ test('遠隔対戦の構えで選んだラケットだけを伝える', () => {
     assert.equal(controllerInput(JSON.stringify({ ...pose, gear }), true), undefined)
   assert.deepEqual(controllerInput(JSON.stringify({ ...swing, gear: 'pan' }), true), swing)
 })
+
+test('手元限定の目印を中継し、不正な値を通常の振りに変換しない', () => {
+  const touch = { ...swing, power: 0.175, nearOnly: true }
+  assert.deepEqual(controllerInput(JSON.stringify(touch), true), touch)
+  assert.equal(controllerInput(JSON.stringify({ ...touch, nearOnly: 'true' }), true), undefined)
+})

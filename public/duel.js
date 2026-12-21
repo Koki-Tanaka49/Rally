@@ -1,4 +1,4 @@
-import { reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { nearHand, reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
 
 const duelMargin = 0.36
 const lobSlack = 0.32
@@ -105,6 +105,11 @@ export class Duel {
 
   swing(slot, shot, now, lag = 0) {
     this.advance(now)
+    if (shot.nearOnly) {
+      if (this.phase !== 'flight' || slot === this.source || !this.bounced || this.pending) return
+      const age = (now - lag - this.since) / 1000
+      if (age < this.path.impact || !nearHand(-this.path.at(age).z) || !this.canReach(slot, shot, now)) return
+    }
     const serving = this.phase === 'toss'
     if (serving) {
       if (slot !== this.server || !toss.canHit(shot)) return
@@ -135,7 +140,7 @@ export class Duel {
         return this.hit(slot, shot, now, inputAt)
       }
     }
-    this.events.miss?.(slot, shot, now)
+    if (!shot.nearOnly) this.events.miss?.(slot, shot, now)
   }
 
   alignedSmashReturn(shot) {

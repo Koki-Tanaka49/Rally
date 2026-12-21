@@ -1439,3 +1439,24 @@ test('横と下が同じ強さの45度の振りは通常のカットの境界に
   const hits = [4, 5, 4, 0].map((v, i) => d.sample({ x: v, y: -v, z: 0 }, 100 + i * 16)).filter(Boolean)
   assert.deepEqual(hits.map(h => h.brush), [-0.6])
 })
+
+test('手元用の小さな横振りは連続した加減速だけを拾い、本振りを妨げない', () => {
+  for (const angle of [350, 170]) for (const left of [false, true]) {
+    function replay(xs, dt = 16) {
+      const d = ready()
+      d.orient(upright(angle))
+      return xs.map((x, i) => d.sample({ ...idle, x: left ? -x : x }, 100 + i * dt, undefined, left)).filter(Boolean)
+    }
+    const wave = [2.1, 2.8, 2.2, 0]
+    const stronger = angle === 350 ? [2.1, 3.1, 2.2, 0] : [2.5, 3.8, 2.5, 0]
+    for (const dt of [16, 24, 33]) assert.deepEqual(replay(stronger, dt).map(h => h.nearOnly), [true])
+    assert.deepEqual(replay([2.1, 2.8, 2.2, -2.5, 0]).map(h => h.nearOnly), [true])
+    const hits = replay([...wave, 6, 12, 5])
+    assert.deepEqual(hits.map(h => [!!h.nearOnly, h.power]), [[true, 2.8 / 16], [false, 12 / 16]])
+    assert.equal(hits[0].direction, (left ? -1 : 1) * (angle === 350 ? 1 : -1))
+    assert.deepEqual(replay([2.1, 2.8, 2.2, 6, 12, 5]).map(h => h.power), [12 / 16])
+    for (const noise of [[0, 0, 0, 0], [1, 1.8, 1, 0], [0, 2.8, 0, 0], [-6, ...wave]])
+      assert.deepEqual(replay(noise), [])
+    assert.deepEqual(replay(wave, 41), [])
+  }
+})

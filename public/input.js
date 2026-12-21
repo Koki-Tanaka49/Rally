@@ -39,12 +39,13 @@ export function controllerInput(data, ready) {
   if (msg?.restart === true) return { restart: true }
   if (['flip', 'dance', 'sleep', 'shrug'].includes(msg?.appeal)) return { appeal: msg.appeal }
   if (msg?.toss === true) return { toss: true }
-  const { strikePose } = msg ?? {}
+  const { strikePose, nearOnly } = msg ?? {}
+  if (nearOnly !== undefined && nearOnly !== true) return
   if (strikePose !== undefined && !validPose(strikePose)) return
   const { power, face, direction, aim, twist, brush, sideTilt, lift } = msg ?? {}
   if ((direction === 1 || direction === -1) && (face === 'front' || face === 'back') &&
       Number.isFinite(power) && power >= 0 && power <= 1 &&
       [aim, twist, brush].every(v => Number.isFinite(v) && Math.abs(v) <= 1) &&
       Number.isFinite(sideTilt) && Number.isFinite(lift) && Math.hypot(sideTilt, lift) <= 1 + 1e-6)
-    return { ...(strikePose && { strikePose }), power, face, direction, aim, twist, brush, sideTilt, lift }
+    return { ...(nearOnly && { nearOnly }), ...(strikePose && { strikePose }), power, face, direction, aim, twist, brush, sideTilt, lift }
 }

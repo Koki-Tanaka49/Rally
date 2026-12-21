@@ -895,3 +895,23 @@ test('トス音はサーバーのトス成立時だけ一度鳴る', () => {
   game.toss(0, 20)
   assert.equal(count, 1)
 })
+
+test('手元の小さな振りはサーブ・着台前・通過後に無反応、遅延時も振った位置で判定', () => {
+  const touch = { ...back, power: 0.175, nearOnly: true }
+  for (const challenge of [true, false]) for (const [offset, lag, hit] of [
+    [-150, 0, false], [-150, 70, false], [0, 0, true], [90, 60, true], [150, 0, false],
+  ]) {
+    const misses = []
+    const game = new Duel({ miss: slot => misses.push(slot) })
+    game.challenge = challenge
+    game.toss(0, 0)
+    game.swing(0, touch, 1050)
+    assert.equal(game.phase, 'toss')
+    game.swing(0, back, 1060)
+    const now = game.since + game.path.receiveAt * 1000 + offset + lag
+    game.swing(1, touch, now, lag)
+    assert.equal(game.source, hit ? 1 : 0)
+    assert.equal(game.pending, undefined)
+    assert.deepEqual(misses, [])
+  }
+})

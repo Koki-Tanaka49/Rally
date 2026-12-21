@@ -29,6 +29,7 @@ export function detector(onToss) {
   let quietSince, still = 0, braking = 0, impulse = 0
   let peakTwist = 0, peakVertical = 0
   let lastUp = -Infinity, previousToward = 0, previousY = 0, previousTime = -Infinity
+  let smallRise = false, smallPeak = 0, smallPeakAt = -Infinity
   let downStart = 0, driveStart = 0
   function measureTurn(time) {
     if (turning || settling || Math.abs(normal.z) < 0.2) return 0
@@ -85,6 +86,8 @@ export function detector(onToss) {
     if (turning || next !== face) {
       turns.length = 0
       lastPullAt = -Infinity
+      smallRise = false
+      smallPeak = 0
       driveStart = previousToward = previousY = downStart = 0
       settling ||= turning || facing < 0.95
       braking = impulse = 0
@@ -102,13 +105,17 @@ export function detector(onToss) {
     return { stance: face, pose: relative.toArray() }
   }
   function shot(time, hitFace, direction, strength, push, pose, twist, brush) {
+    const data = shotData(hitFace, direction, strength, push, pose, twist, brush)
     sentFace = hitFace
     sentAt = time
     still = braking = impulse = turnQuiet = turnBrake = 0
-    tilt.set(0, 0, 1).applyQuaternion(pose)
     // カット自体は抑えず、上振り直後の反動で次の横振りが消えないようにする。
-    sentLift = (brush === 1 && tilt.y >= screenUp) ||
+    sentLift = (brush === 1 && data.lift * rubberSign(hitFace) >= screenUp) ||
       (Math.abs(brush) >= 0.85 && time - lastToss < pullWindow)
+    return data
+  }
+  function shotData(hitFace, direction, strength, push, pose, twist, brush) {
+    tilt.set(0, 0, 1).applyQuaternion(pose)
     const sign = rubberSign(hitFace)
     return {
       power: Math.min(1, strength / fullPower), face: hitFace, direction,
@@ -266,6 +273,11 @@ export function detector(onToss) {
       // 軽打の減衰と一瞬の揺れが紛らわしい場合だけ、もう1標本で確かめる。
       if (peak < threshold && toward >= quiet && toward < minimum && plane >= quiet &&
           !turning && !settling && face === strikeFace && time - last < 40) {
+        // 通常の軽打が成立しなくても、手元での短い加減速は残す。
+        if (smallRise && lateral && toward > Math.abs(y) && toward < peak) {
+          smallPeak = peak
+          smallPeakAt = time
+        }
         confirmSwing = 'tail'
         return
       }
@@ -307,12 +319,24 @@ export function detector(onToss) {
     // ピークの前に同じ面で加速していれば、短く止めた軽打にも横振りの根拠がある。
     const sideways = !turning && !settling && lateral && toward > Math.abs(y)
     const buildingDrive = continuous && sideways && driveStart >= Math.max(base * 0.65, noiseFloor) && toward > driveStart
+    // 通常の振りに届かない小さな山だけを拾う。減速の次に再加速すれば本振りを優先。
+    const free = !sentFace && !peak && !pull && !turning && !settling &&
+      time - lastPullAt >= pullWindow && time - lastLift >= pullWindow && time - lastUp >= pullWindow
+    const small = free && continuous && sideways && toward >= Math.max(quiet, noiseFloor) && toward < threshold
+    // 振り終わりの静止か、弱い逆向きの制動まで確認する。
+    const touch = free && time > smallPeakAt && time - smallPeakAt <= 40 &&
+      toward < quiet && toward > -lightThreshold && Math.abs(y) < quiet ? smallPeak : 0
+    smallPeak = small && smallRise && toward < driveStart ? driveStart : 0
+    if (smallPeak) smallPeakAt = time
+    smallRise = small && driveStart >= quiet && toward >= Math.max(2.6, driveStart + 0.4)
     driveStart = sideways ? toward : 0
     const continued = continuous && previousToward * Math.sign(toward) >= quiet
     previousToward = toward
     previousY = y < 0 && !falling ? 0 : y
     previousTime = time
     if (!peak && toward <= -quiet) lastPullAt = time
+    // 手元用の候補では送信済みの面を更新せず、次の本振りを通す。
+    if (touch) return { ...shotData(face, cross, touch, 0, relative, twist, 0), nearOnly: true }
     const lightDrive = time - lastPullAt >= pullWindow && toward >= lightThreshold
     if (sentFace && !peak) {
       const sameFace = !pull && face === sentFace
