@@ -85,7 +85,7 @@ export function detector(onToss) {
     if (turning || next !== face) {
       turns.length = 0
       lastPullAt = -Infinity
-      driveStart = previousY = downStart = 0
+      driveStart = previousToward = previousY = downStart = 0
       settling ||= turning || facing < 0.95
       braking = impulse = 0
       if (still < 2) still = 0
@@ -235,6 +235,13 @@ export function detector(onToss) {
 
     // 回転中から続く奥行きの加速に小さな横揺れが乗っても、振り始めにしない。
     depthOnly = (turning || depthOnly) && settling && Math.abs(a.z) >= threshold && plane < threshold
+    // 軽い横振りはピークの前後どちらかにも動きが必要。強い一振りは短くても拾う。
+    const alongPeak = direction * acceleration.x
+    if (confirmSwing === 'single' && (time <= last || time - last > 40 || (alongPeak < quiet && alongPeak > -threshold))) {
+      peak = 0
+      pull = undefined
+      confirmSwing = undefined
+    }
     // 持ち替え終盤は奥行きの加速も強い横振りに見える。面が開き続けたら今の標本から測り直す。
     if (confirmSwing && time - last <= 40) {
       const startX = tilt.set(0, 0, 1).applyQuaternion(peakPose).x
@@ -245,8 +252,9 @@ export function detector(onToss) {
         confirmSwing = undefined
       }
       // 面を素早く向けた瞬間だけの横揺れを除く。逆向きの強い制動は振り抜きとして残す。
-      if (confirmSwing === 'rotation' && speed < lightThreshold && Math.abs(normal.x - startX) > 2 * twistDeadzone)
-        peak = 0
+      if ((confirmSwing === 'rotation' || confirmSwing === 'single') && speed < lightThreshold &&
+          Math.abs(normal.x - startX) > 2 * twistDeadzone) peak = 0
+      if (!peak) pull = undefined
     }
     if (confirmSwing === 'tail') {
       if (face !== strikeFace || turning || settling || time - last > 40 ||
@@ -300,6 +308,7 @@ export function detector(onToss) {
     const sideways = !turning && !settling && lateral && toward > Math.abs(y)
     const buildingDrive = continuous && sideways && driveStart >= Math.max(base * 0.65, noiseFloor) && toward > driveStart
     driveStart = sideways ? toward : 0
+    const continued = continuous && previousToward * Math.sign(toward) >= quiet
     previousToward = toward
     previousY = y < 0 && !falling ? 0 : y
     previousTime = time
@@ -413,6 +422,7 @@ export function detector(onToss) {
     // 引きを止めた反動を除き、正方向の軽い横振りも次の測定まで続いたら拾う。
     if ((speed >= threshold || lightDrive) && !depthOnly && !(settling && plane < quiet)) {
       if (turning || (speed < threshold && !buildingDrive)) confirmSwing = 'drive'
+      else if (!vertical && !continued && speed < fullPower / 2) confirmSwing = 'single'
       else if (toward > 0 && ((settling && !lateral) || speed < fullPower / 2) && !vertical) confirmSwing = 'rotation'
       peakTwist = twist
       peakPose.copy(relative)

@@ -178,7 +178,7 @@ test('サーブ交代、デュース、2点差で決着、リスタートまで�
   assert.equal(game.phase, 'idle')
 })
 
-test('持ち替えの有無によらず両面で350ms前から振れ、描画が遅れても一度だけ返す', () => {
+test('持ち替えの有無によらず両面で200ms前から振れ、描画が遅れても一度だけ返す', () => {
   for (const shot of [front, back]) for (const turn of [false, true]) {
     for (const lead of [10, 120, 130, 131, 140, 170, 171, 200, 201, 300, 350, 351]) for (const delay of [5, 65]) {
       const hits = []
@@ -191,9 +191,22 @@ test('持ち替えの有無によらず両面で350ms前から振れ、描画が
       game.advance(at + delay)
       if (delay === 5) assert.deepEqual(hits, [0])
       game.advance(at + delay + 25)
-      assert.deepEqual(hits, lead <= 350 ? [0, 1] : [0])
+      assert.deepEqual(hits, lead <= 200 ? [0, 1] : [0])
     }
   }
+})
+
+test('早すぎる一振りはその場で空振りになり、振り直せば一度だけ返る', () => {
+  const misses = [], hits = []
+  const game = new Duel({ miss: slot => misses.push(slot), hit: slot => hits.push(slot) })
+  start(game)
+  const bounce = game.since + game.path.impact * 1000
+  game.swing(1, back, bounce - 280)
+  assert.deepEqual(misses, [1])
+  assert.equal(game.pending, undefined)
+  game.swing(1, front, bounce - 60)
+  game.advance(bounce + 60)
+  assert.deepEqual(hits, [0, 1])
 })
 
 test('早振りしても、床近くまで落ちた球、台で2回弾んだ球は返せない', () => {
@@ -394,13 +407,13 @@ test('頂点で表の横振りが届かないほど深い球には白い輪を�
   assert.ok(lob.smashCue(peak))
 })
 
-test('協力でも350ms前から振れ、遅い球は浮く', () => {
+test('協力でも200ms前から振れ、遅い球は浮く', () => {
   for (const shot of [front, back]) for (const extra of [0, 1]) {
     const game = new Duel()
     game.challenge = true
     start(game)
     const bounce = game.since + game.path.impact * 1000
-    game.swing(1, shot, bounce - 350 - extra)
+    game.swing(1, shot, bounce - 200 - extra)
     game.advance(bounce + 5)
     assert.equal(game.source, 0)
     game.advance(bounce + 25)
@@ -781,15 +794,15 @@ test('低いスマッシュへの正方向の振りは着台240ms前から輪が
 
 test('普通の球は最後に振った時刻で浮き球を判定し、協力とカットは除外する', () => {
   for (const [offset, floats, challenge = false, brush = 0] of [
-    [-250, true], [-150, false], [100, false], [101, true],
-    [-250, false, true], [-250, false, false, -1],
+    [-190, true], [-150, false], [100, false], [101, true],
+    [-190, false, true], [-190, false, false, -1],
   ]) {
     const game = new Duel()
     game.challenge = challenge
     start(game)
     const bounce = game.since + game.path.impact * 1000
     const target = game.perfectAt
-    if (offset === -150) game.swing(1, back, bounce - 300)
+    if (offset === -150) game.swing(1, back, bounce - 195)
     game.swing(1, { ...back, power: 1, brush }, (offset < 0 ? bounce : target) + offset)
     if (offset < 0) game.advance(target)
     assert.equal(game.source, 1)

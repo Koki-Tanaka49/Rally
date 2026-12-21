@@ -275,6 +275,7 @@ test('振り途中で手首を返して強く減速しても開始時の面・�
   assert.equal(sample(22, 575), undefined)
   for (let i = 0; i < 8; i++) assert.equal(sample(0, 600 + i * 16), undefined)
   assert.equal(sample(5, 750), undefined)
+  assert.equal(sample(6, 766), undefined)
   const next = sample(22, 800)
   assert.equal(next.power, 1)
   assert.equal(next.face, 'front')
@@ -307,7 +308,7 @@ test('弱い逆振りも実際の方向を保ち、面に合わせて反転さ�
     const d = ready()
     if (flipped) d.orient(upright(170))
     d.sample({ x: -6, y: 0, z: 0 }, 100)
-    assert.equal(d.sample(idle, 116), undefined)
+    assert.equal(d.sample({ ...idle, x: -3 }, 116), undefined)
     assert.equal(d.sample(idle, 151), undefined)
     const hit = d.sample(idle, 221)
     assert.equal(hit.face, flipped ? 'front' : 'back')
@@ -429,17 +430,27 @@ test('斜めに構えた直後の一振りと、引いてからの本振りで�
   assert.ok(Math.abs(hit.lift - 0.5) < 1e-8)
 })
 
-test('単発の横加速度4は裏で右に振るときだけ拾う。静止中の揺れは除く', () => {
-  for (const back of [false, true]) {
-    for (const x of [4, -4]) {
+test('短い横振りは40ms以内の続きで確定し、途切れたら次の振りを拾う', () => {
+  for (const gap of [40, 41]) {
+    const d = ready()
+    assert.equal(d.sample({ ...idle, x: 6 }, 100), undefined)
+    const hit = d.sample({ ...idle, x: 3 }, 100 + gap)
+    if (gap === 40) assert.equal(hit.power, 6 / 16)
+    else {
+      assert.equal(hit, undefined)
+      assert.equal(d.sample({ ...idle, x: 10 }, 157), undefined)
+      assert.equal(d.sample({ ...idle, x: 5 }, 173).power, 10 / 16)
+    }
+  }
+})
+
+test('軽い横加速が孤立していれば、静止や入力の途切れで振らない', () => {
+  for (const angle of [350, 170]) for (const left of [false, true]) {
+    for (const x of [4, -4, 6, -6]) for (const z of [0, 6]) for (const gap of [16, 140]) {
       const d = ready()
-      if (!back) d.orient(upright(170))
-      d.sample({ x, y: 0, z: 0 }, 100)
-      const hit = d.sample(idle, 240)
-      if (back && x === 4) {
-        assert.equal(hit.direction, 1)
-        assert.equal(hit.power, 0.25)
-      } else assert.equal(hit, undefined)
+      d.orient(upright(angle))
+      for (const time of [100, 100 + gap, 260])
+        assert.equal(d.sample(time === 100 ? { x, y: 0, z } : idle, time, undefined, left), undefined)
     }
   }
   const noisy = detector()
@@ -787,7 +798,7 @@ test('長い振りの後、持ち替えを伴う連続した減速を二打目�
     }
     // 減速が切れたら、前の振りより弱い一打も受け付ける。
     d.sample({ ...idle, x: 5.5 }, 228 + delay)
-    assert.equal(d.sample(idle, 244 + delay)?.power, 5.5 / 16)
+    assert.equal(d.sample({ ...idle, x: 3 }, 244 + delay)?.power, 5.5 / 16)
   }
 })
 
@@ -853,7 +864,7 @@ test('持ち替え終盤の奥行き方向の加速で先に発火せず、続�
       assert.equal(d.sample({ x: 0.5, y: 0, z }, 100 + i * 16), undefined)
     }
     const power = start === 350 ? 5.5 : 4.5
-    const hits = [power, 0, -8, 0].map((x, i) => d.sample({ ...idle, x }, 228 + i * 16)).filter(Boolean)
+    const hits = [power, 3, 0, -8, 0].map((x, i) => d.sample({ ...idle, x }, 228 + i * 16)).filter(Boolean)
     assert.equal(hits.length, 1)
     assert.equal(hits[0].face, start === 350 ? 'front' : 'back')
     assert.equal(hits[0].direction, start === 350 ? -1 : 1)
@@ -874,7 +885,7 @@ test('持ち替え直後、面がまだ30度傾いたまま前へ押す横振り
     const x = 8 * Math.cos(a) + direction * 9 * Math.sin(a)
     const z = 8 * Math.sin(a) - direction * 9 * Math.cos(a)
     d.sample({ x, y: 0, z }, 100)
-    const hit = d.sample(idle, 116)
+    const hit = d.sample({ x: x / 2, y: 0, z: z / 2 }, 116)
     assert.equal(hit.direction, direction)
     assert.equal(hit.face, start === 350 ? 'front' : 'back')
     assert.ok(Math.abs(hit.aim - 9 / Math.hypot(8, 9)) < 1e-8)
@@ -951,7 +962,7 @@ test('振り始めから120msを超えて面が返り、加速度が一瞬ゼロ
 test('裏で軽く引いた後も、続く軽い右振りを拾い、短い減速や揺れは拾わない', () => {
   function replay(tail) {
     const d = ready()
-    return [-6, ...Array(8).fill(0), ...tail, 0]
+    return [-6, -2.5, ...Array(7).fill(0), ...tail, 0]
       .map((x, i) => d.sample({ ...idle, x }, 100 + i * 16)?.direction)
       .filter(Boolean)
   }

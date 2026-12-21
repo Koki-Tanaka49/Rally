@@ -7,7 +7,7 @@ const tableY = 1.02 + radius
 const netY = 1.397 + radius
 const smashHeight = netY + 0.65
 export const paddleRadius = 0.328
-export const returnLeadMs = 350
+export const returnLeadMs = 200
 export const cueLeadMs = 200
 export const smashLeadMs = 80
 
