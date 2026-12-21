@@ -2,6 +2,7 @@ import * as T from './three.module.js'
 import { plate } from './model.js'
 import { radius, toss } from './physics.js'
 
+export const palmHeight = 0.044
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
 const collar = new T.CylinderGeometry(0.81, 1, 1, 24)
 const socket = new T.SphereGeometry(1, 24, 16)
@@ -226,11 +227,12 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffeee8, transparent: near, depthWrite: !near })
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
   const panels = []
+  let strikingHand
   const target = new T.Vector3(), center = new T.Vector3()
   function focus(camera, ball, foreground) {
     if (foreground) ball.getWorldPosition(target).project(camera)
     for (const mesh of panels) {
-      if (!foreground) {
+      if (!foreground || (racket && !racket.visible && (mesh.parent === strikingHand || mesh.parent.parent === strikingHand))) {
         mesh.material.opacity = 1
         continue
       }
@@ -388,7 +390,6 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const lateralAxis = new T.Vector3(1, 0, 0)
   const fold = new T.Euler(0, 0, 0, 'YXZ')
   let yaw = 0, pitch = 0, turnY = 0, stanceHeight = 0
-  const palmHeight = 0.044
   const arms = [], legs = []
   const sleepSide = blue && !near ? 1 : -1
   for (const side of [-1, 1]) {
@@ -397,6 +398,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const arm = chain(0.084, armLength / 2, upperArm, forearm)
     const hand = new T.Group()
     root.add(hand)
+    if (side < 0) strikingHand = hand
     part(hand, housing, carbon, 0, 0, 0, 0.09, 0.079, 0.127)
     part(hand, housing, armor, 0, -0.036, 0, 0.079, 0.034, 0.101)
     const fingers = new T.Group()
@@ -416,7 +418,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       if (side < 0 && racket) {
         hand.quaternion.copy(racket.quaternion)
         if (near) hand.quaternion.premultiply(root.quaternion)
-        hand.rotateX(Math.PI / 2)
+        hand.rotateX(racket.visible ? Math.PI / 2 : -Math.PI / 2)
       } else hand.rotation.x = 0.52 * (1 - open)
     })
     const hip = new T.Vector3(), leg = chain(0.102, legLength / 2, thigh, shin)
@@ -651,7 +653,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     yaw = T.MathUtils.damp(yaw, lookY, 16, dt)
     head.rotation.set(pitch, yaw, bank)
     moveHead(pose, time)
-    arms[0](grip, cross, 0, tuck, sleep)
+    arms[0](grip, cross, racket.visible ? 0 : 1, tuck, sleep)
     // 空いている手は胸の前に保ち、振り抜きに合わせて引く。
     free.set(0.48 + 0.16 * cross + 0.08 * stroke, -0.08 + 0.11 * stroke,
       0.53 - 0.31 * cross - 0.21 * stroke).add(body.position)

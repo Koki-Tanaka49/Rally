@@ -4,7 +4,7 @@ import { arena } from './arena.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
-import { athlete } from './athlete.js'
+import { athlete, palmHeight } from './athlete.js'
 import * as T from './three.module.js'
 import {
   matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
@@ -1204,22 +1204,32 @@ function contactPose(rig, now, shot, rotation, position) {
   animateSwing(rig, shot, now)
   placePaddle(rig, shot, rotation, position)
 }
+// 手の中心から指先まで約0.15。指が下を向くほど台から離す。
+function handClearance(rotation) {
+  const down = Math.max(0, -head.copy(up).applyQuaternion(rotation).y)
+  return 0.115 + 0.055 * down
+}
 function placePaddle(rig, shot, rotation, position) {
   const { player, swingCenter, contactRotation } = rig
   normal.copy(localZ).applyQuaternion(rotation)
   if (normal.z < 0) normal.negate()
   swingCenter.copy(position)
   swingCenter.x *= rig.side.scale.x
-  swingCenter.addScaledVector(normal, radius + rubberOffset + rubberDepth)
+  // 裏打ちでは手の甲の装甲、スリッパでは膨らんだ甲の高さに合わせる。
+  let surfaceDepth = rubberOffset + rubberDepth
+  if (!player.visible) surfaceDepth = shot.face === 'front' ? palmHeight : 0.055
+  else if (shot.face === 'back' && player.getObjectByName('slipper')?.visible) surfaceDepth = 0.2
+  swingCenter.addScaledVector(normal, radius + surfaceDepth)
   // 台すれすれの球は面の下側で受ける。球は動かさず、面に沿って中心を上げる。
   const aboveTable = 1 - T.MathUtils.smoothstep(swingCenter.z, 2.8, 2.95)
-  const rise = (1.02 + paddleHeight - swingCenter.y) * aboveTable
+  const clearance = player.visible ? paddleHeight : handClearance(rotation)
+  const rise = (1.02 + clearance - swingCenter.y) * aboveTable
   if (rise > 0) {
     head.copy(up).addScaledVector(normal, -normal.y).normalize()
-    const offset = head.y > 0 ? Math.min(paddleHeight - radius, rise / head.y) : 0
+    const offset = head.y > 0 ? Math.min(player.visible ? paddleHeight - radius : 0.06, rise / head.y) : 0
     swingCenter.addScaledVector(head, offset)
   }
-  rig.gripAngle = gripRoll(swingCenter.y, rotation) * aboveTable
+  rig.gripAngle = player.visible ? gripRoll(swingCenter.y, rotation) * aboveTable : 0
   // 打点の握り位置を固定し、打った後の手首の回転は柄を支点にする。
   contactRotation.copy(rotation).multiply(roll.setFromAxisAngle(localZ, rig.gripAngle))
   // 強いひねりで面が先に返っても、振り始めの面で捉える。柄の軸は動かさない。
@@ -2240,13 +2250,13 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
     player.position.z += 0.48 * load - 0.23 * finish
     // 台から離れたカットは、台の縁より手前で膝の高さまで振り抜く。
     if (cutGrip.z > 2.95) player.position.z = Math.max(player.position.z, 2.95)
-    player.position.y = Math.max(player.position.y, 0.22, paddleHeight - head.y)
+    player.position.y = Math.max(player.position.y, 0.22, player.visible ? paddleHeight - head.y : 0)
   }
   // 振り抜いて構えに戻る間も柄の下端を台の上に保つ。
-  const minY = Math.max(
+  const minY = player.visible ? Math.max(
     gripFloor + gripLength / 2 * Math.abs(head.y / gripHeight),
     1.02 + paddleHeight - head.y,
-  )
+  ) : 1.02 + handClearance(player.quaternion)
   const aboveTable = 1 - T.MathUtils.smoothstep(player.position.z, 2.8, 2.95)
   player.position.y += aboveTable * Math.max(0, minY - player.position.y)
   rig.stanceX = stanceX
