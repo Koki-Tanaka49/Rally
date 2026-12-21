@@ -84,15 +84,67 @@ const handle = plate([
 const inlay = plate([[-0.023, -0.69], [-0.008, -0.39], [0.012, -0.36], [0.024, -0.69]], 0.105, 0.002)
 const endCap = new T.BoxGeometry(0.123, 0.019, 0.104)
 
-// 取付位置と当たり判定を固定し、見た目だけを切り替える。
+// つま先は半楕円。かかと側を細く絞り、底と中敷きの輪郭を揃える。
+function slipper(group) {
+  const outline = new T.Shape()
+  outline.moveTo(-0.23, 0.1)
+  outline.absellipse(0, 0.1, 0.23, 0.25, Math.PI, 0, true)
+  outline.bezierCurveTo(0.23, -0.12, 0.15, -0.27, 0.15, -0.46)
+  outline.bezierCurveTo(0.15, -0.66, -0.15, -0.66, -0.15, -0.46)
+  outline.bezierCurveTo(-0.15, -0.27, -0.23, -0.12, -0.23, 0.1)
+  const sole = new T.ExtrudeGeometry(outline, {
+    depth: 0.032, bevelSize: 0.014, bevelThickness: 0.014, bevelSegments: 4,
+  })
+  piece(group, sole, 0x241e2c, -0.062)
+  piece(group, sole, 0x95172d, -0.022).scale.set(0.99, 0.99, 1)
+
+  // 甲の後端は開いたままにし、アーチに沿って縁取りを縫い付ける。
+  const segments = 40
+  const cover = new T.SphereGeometry(1, segments, 32, 0, Math.PI, 0, Math.PI / 2)
+  const v = cover.attributes.position
+  for (let i = 0; i < v.count; i++) {
+    const x = v.getX(i), y = v.getY(i), z = v.getZ(i)
+    const back = (1 - y) ** 3
+    v.setXYZ(i, x * (0.226 - 0.03 * back), 0.1 + 0.25 * y - back * (0.238 - 0.045 * z), 0.012 + 0.19 * z)
+  }
+  cover.computeVertexNormals()
+  const upper = piece(group, cover, 0xffffff).material
+  upper.side = T.DoubleSide
+  upper.roughness = 0.39
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 256
+  const ctx = canvas.getContext('2d')
+  const tint = ctx.createLinearGradient(0, 0, 0, 256)
+  tint.addColorStop(0, '#f12a40')
+  tint.addColorStop(0.8, '#ce102b')
+  tint.addColorStop(1, '#91172a')
+  ctx.fillStyle = tint
+  ctx.fillRect(0, 0, 512, 256)
+  ctx.fillStyle = '#ffcb8f'
+  for (let x = 5; x < 512; x += 14) ctx.fillRect(x, 234, 8, 3)
+  ctx.translate(256, 192)
+  ctx.transform(1, 0, -0.22, 1, 0, 0)
+  ctx.fillStyle = '#fff0d4'
+  ctx.font = '900 30px Arial'
+  ctx.textAlign = 'center'
+  ctx.fillText('RALLY', 0, 0)
+  upper.map = new T.CanvasTexture(canvas)
+  upper.map.colorSpace = T.SRGBColorSpace
+
+  const edge = []
+  for (let i = v.count - segments - 1; i < v.count; i++) edge.push(new T.Vector3().fromBufferAttribute(v, i))
+  piece(group, new T.TubeGeometry(new T.CatmullRomCurve3(edge), 48, 0.014, 8), 0x851729)
+
+  // 裏返して打つときにも靴底が分かるよう、かかとと前足部に滑り止めを付ける。
+  for (const y of [-0.51, -0.45, -0.39, -0.08, -0.02, 0.04, 0.1, 0.16, 0.22]) {
+    const tread = piece(group, new T.BoxGeometry(y < -0.3 ? 0.195 : 0.31, 0.021, 0.008), 0x433544, -0.078)
+    tread.position.y = y
+  }
+}
+
 function accessory(kind) {
   const group = new T.Group()
-  function oval(x, y, z, w, h, depth, color) {
-    const part = piece(group, new T.SphereGeometry(1, 24, 16), color)
-    part.position.set(x, y, z)
-    part.scale.set(w, h, depth)
-    return part
-  }
   if (kind === 'pan') {
     piece(group, handle, 0x212b36)
     const rim = piece(group, new T.CylinderGeometry(0.325, 0.29, 0.105, 48), 0xc5d3de)
@@ -102,28 +154,22 @@ function accessory(kind) {
         side > 0 ? 0x252935 : 0x953623, side * 0.054)
       if (side < 0) disc.rotation.y = Math.PI
     }
-    for (const x of [-0.045, 0.045]) oval(x, -0.24, 0.056, 0.016, 0.016, 0.01, 0xdddddd)
-  } else if (kind === 'slipper') {
-    oval(0, -0.105, 0, 0.235, 0.53, 0.052, 0xffe0aa)
-    oval(0, -0.105, -0.03, 0.237, 0.535, 0.04, 0xef6635)
-    oval(0, 0.13, 0.05, 0.245, 0.29, 0.137, 0xff782d)
-    oval(0, -0.055, 0.105, 0.205, 0.085, 0.082, 0xffe7bc)
-    oval(0, -0.073, 0.11, 0.18, 0.066, 0.08, 0x872e29)
-  } else {
-    const skin = 0xffb275
-    oval(0, -0.335, 0, 0.107, 0.205, 0.075, skin)
-    oval(0, -0.08, 0, 0.205, 0.246, 0.089, skin)
-    oval(-0.212, -0.055, 0.025, 0.065, 0.172, 0.058, skin).rotation.z = 0.72
-    for (const [i, length] of [0.17, 0.20, 0.18, 0.14].entries()) {
-      const finger = oval((i - 1.5) * 0.103, length, 0, 0.052, length, 0.049, skin)
-      finger.rotation.z = (1.5 - i) * 0.105
+    for (const x of [-0.045, 0.045]) {
+      const rivet = piece(group, new T.SphereGeometry(0.016, 24, 16), 0xdddddd, 0.056)
+      rivet.position.x = x
+      rivet.position.y = -0.24
+      rivet.scale.z = 0.625
     }
-  }
+  } else slipper(group)
   return group
 }
 
 export function selectPaddle(pivot, kind) {
   const mount = pivot.children[0]
+  // 素手では手首の位置がそのまま打点の中心になる。
+  pivot.visible = kind !== 'hand'
+  mount.position.y = pivot.visible ? gripHeight : 0
+  if (!pivot.visible) return
   if (kind && !mount.getObjectByName(kind)) {
     const model = accessory(kind)
     model.name = kind
