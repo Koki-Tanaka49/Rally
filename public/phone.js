@@ -88,7 +88,7 @@ document.addEventListener('visibilitychange', () => {
   stop('向きを合わせ直す')
 })
 let leftHanded
-function onFeedback({ power, smash, left }) {
+function onFeedback({ power, smash, left, gear }) {
   if (left !== undefined) {
     if (!detect || !stance) return
     const first = leftHanded === undefined
@@ -114,7 +114,7 @@ function onFeedback({ power, smash, left }) {
     hitIndicator.click()
     if (!hitSwitch.checked) switchFailures++
   } else if (navigator.vibrate?.(15) === false) console.warn('打球時の振動が拒否されました')
-  const source = hitBall(power, smash, Number(selected.value))
+  const source = hitBall(power, smash, Number(selected.value), gear)
   if (useSwitch) {
     received++
     if (source) sounds++

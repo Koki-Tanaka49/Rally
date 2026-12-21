@@ -84,6 +84,54 @@ const handle = plate([
 const inlay = plate([[-0.023, -0.69], [-0.008, -0.39], [0.012, -0.36], [0.024, -0.69]], 0.105, 0.002)
 const endCap = new T.BoxGeometry(0.123, 0.019, 0.104)
 
+// 取付位置と当たり判定を固定し、見た目だけを切り替える。
+function accessory(kind) {
+  const group = new T.Group()
+  function oval(x, y, z, w, h, depth, color) {
+    const part = piece(group, new T.SphereGeometry(1, 24, 16), color)
+    part.position.set(x, y, z)
+    part.scale.set(w, h, depth)
+    return part
+  }
+  if (kind === 'pan') {
+    piece(group, handle, 0x212b36)
+    const rim = piece(group, new T.CylinderGeometry(0.325, 0.29, 0.105, 48), 0xc5d3de)
+    rim.rotation.x = Math.PI / 2
+    for (const side of [-1, 1]) {
+      const disc = piece(group, new T.CircleGeometry(side > 0 ? 0.30 : 0.26, 48),
+        side > 0 ? 0x252935 : 0x953623, side * 0.054)
+      if (side < 0) disc.rotation.y = Math.PI
+    }
+    for (const x of [-0.045, 0.045]) oval(x, -0.24, 0.056, 0.016, 0.016, 0.01, 0xdddddd)
+  } else if (kind === 'slipper') {
+    oval(0, -0.105, 0, 0.235, 0.53, 0.052, 0xffe0aa)
+    oval(0, -0.105, -0.03, 0.237, 0.535, 0.04, 0xef6635)
+    oval(0, 0.13, 0.05, 0.245, 0.29, 0.137, 0xff782d)
+    oval(0, -0.055, 0.105, 0.205, 0.085, 0.082, 0xffe7bc)
+    oval(0, -0.073, 0.11, 0.18, 0.066, 0.08, 0x872e29)
+  } else {
+    const skin = 0xffb275
+    oval(0, -0.335, 0, 0.107, 0.205, 0.075, skin)
+    oval(0, -0.08, 0, 0.205, 0.246, 0.089, skin)
+    oval(-0.212, -0.055, 0.025, 0.065, 0.172, 0.058, skin).rotation.z = 0.72
+    for (const [i, length] of [0.17, 0.20, 0.18, 0.14].entries()) {
+      const finger = oval((i - 1.5) * 0.103, length, 0, 0.052, length, 0.049, skin)
+      finger.rotation.z = (1.5 - i) * 0.105
+    }
+  }
+  return group
+}
+
+export function selectPaddle(pivot, kind) {
+  const mount = pivot.children[0]
+  if (kind && !mount.getObjectByName(kind)) {
+    const model = accessory(kind)
+    model.name = kind
+    mount.add(model)
+  }
+  for (const part of mount.children) part.visible = part.name === kind
+}
+
 export function paddle(z) {
   const pivot = new T.Group()
   const group = new T.Group()

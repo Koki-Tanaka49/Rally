@@ -84,7 +84,9 @@ test('打球通知は席・強さ・スマッシュ判定を検証し、他の�
   for (const slot of [0, 1]) {
     const hit = { slot, power: slot, smash: slot === 1 }
     assert.deepEqual(screenFeedback(JSON.stringify({ ...hit, restart: true })), hit)
-    for (const invalid of [{ slot: 2 }, { slot: '0' }, { power: -1 }, { power: 1.1 }, { smash: 1 }])
+    for (const gear of ['slipper', 'pan', 'hand'])
+      assert.deepEqual(screenFeedback(JSON.stringify({ ...hit, gear })), { ...hit, gear })
+    for (const invalid of [{ gear: 'unknown' }, { gear: 1 }, { slot: 2 }, { slot: '0' }, { power: -1 }, { power: 1.1 }, { smash: 1 }])
       assert.equal(screenFeedback(JSON.stringify({ ...hit, ...invalid })), undefined)
   }
   for (const data of ['{', 'null', '{}', JSON.stringify(swing), null])
@@ -101,4 +103,12 @@ test('利き手は構えと一緒に対戦相手へ伝え、スマホへの打�
     assert.equal(screenFeedback(JSON.stringify({ ...hand, power: 1, smash: false })), undefined)
   }
   assert.equal(screenFeedback('{"slot":0,"left":1}'), undefined)
+})
+
+test('遠隔対戦の構えで選んだラケットだけを伝える', () => {
+  for (const gear of ['slipper', 'pan', 'hand'])
+    assert.deepEqual(controllerInput(JSON.stringify({ ...pose, gear }), true), { ready: true, ...pose, gear })
+  for (const gear of ['', 'other', 1])
+    assert.equal(controllerInput(JSON.stringify({ ...pose, gear }), true), undefined)
+  assert.deepEqual(controllerInput(JSON.stringify({ ...swing, gear: 'pan' }), true), swing)
 })

@@ -552,6 +552,7 @@ test('表裏とも同じ面の角度に戻して打っても、直前のひね�
     assert.equal(right.direction, back ? 1 : -1)
     assert.ok(Math.abs(right.sideTilt - left.sideTilt) < 1e-8)
     assert.ok(right.twist > 0.45 && left.twist < -0.45)
+    assert.ok(turn(10).twist > 0.32 && turn(-10).twist < -0.32)
     assert.ok(Math.abs(turn(3).twist) === 0)
     assert.ok(Math.abs(turn(30, 49).twist) === 0)
   }

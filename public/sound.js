@@ -44,11 +44,11 @@ export const rubberHit = contactSound(0)
 export const tableHit = contactSound(3)
 // 試聴は毎回同じ打音を使い、重ねる音だけを比べる。
 export function previewHit(frequency, smash) {
-  return hitBall(0.8, smash, frequency, contactSound(0))
+  return hitBall(0.8, smash, frequency, undefined, contactSound(0))
 }
 
 // 周波数が未指定ならMac、0ならスマホの標準音。
-export function hitBall(power, smash, frequency, play = rubberHit) {
+export function hitBall(power, smash, frequency, gear, play = rubberHit) {
   if (!contacts || sound.state !== 'running') return
   const now = sound.currentTime
   if (frequency !== undefined) {
@@ -70,6 +70,21 @@ export function hitBall(power, smash, frequency, play = rubberHit) {
     tone.connect(gain).connect(sound.destination)
     tone.start(now)
     tone.stop(release + 0.05)
+  }
+  const level = smash ? 1 : 0.65 + power * 0.25
+  if (gear === 'pan') {
+    chirp(now, 2530, 2490, 0.24, 0.18 * level)
+    chirp(now, 1360, 1345, 0.36, 0.25 * level)
+    return chirp(now, 690, 682, 0.52, 0.36 * level)
+  }
+  if (gear === 'slipper') {
+    airSound(1250, 240, 0.004, 1.25 * level, 0.12)
+    chirp(now + 0.045, 285, 92, 0.09, 0.32 * level)
+    return chirp(now, 380, 78, 0.15, 0.45 * level)
+  }
+  if (gear === 'hand') {
+    airSound(3600, 920, 0.002, 1.5 * level, 0.075)
+    return chirp(now, 770, 260, 0.09, 0.32 * level)
   }
   if (!smash) return play(0.97 + power * 0.09, 0.64 + power * 0.36)
   const source = sound.createBufferSource()
@@ -113,6 +128,7 @@ function chirp(start, from, to, duration, volume) {
   tone.connect(gain).connect(sound.destination)
   tone.start(start)
   tone.stop(start + duration)
+  return tone
 }
 
 export function tossSound() {
