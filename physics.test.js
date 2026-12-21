@@ -259,6 +259,9 @@ test('中央では少し広く狙え、端から同じ側への強い傾きは�
     const play = (x, tilt) => flight({ ...center, x: x * side }, x * side / 0.54,
       { ...shot, direction: side, sideTilt: tilt * side }).result
     assert.equal(play(0, 0.87), 'イン')
+    assert.equal(play(0, 0.88), 'イン')
+    assert.equal(play(0, 0.885), 'アウト')
+    assert.equal(play(0.9, 0.862), 'アウト')
     assert.equal(play(1.4, 0.905), 'アウト')
     assert.equal(play(-1.4, 0.905), 'イン')
   }

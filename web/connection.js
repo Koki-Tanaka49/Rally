@@ -446,6 +446,7 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
         input = JSON.stringify(event.msg)
       }
       const msg = controllerInput(input, true)
+      if (msg?.changeGear !== undefined) return
       if (!msg) return fail()
       if (msg.ready !== undefined) ready[slot] = msg.ready
       else if (!ready[slot]) return

@@ -1552,6 +1552,7 @@ function choose(next, challenge = false) {
     if (player) {
       const picker = gearPicker(player.name, player.gear ?? '', value => {
         player.gear = value
+        if (players[i].stance) sendFeedback({ slot: i, left: player.left, gear: selectedGear(i) })
         selectPaddle(players[i].player, value)
       })
       picker.classList.add('cup-gear')
@@ -1648,7 +1649,7 @@ function showBracket() {
     match = next
     cup.close()
     match.pair.forEach(({ left }, slot) => {
-      if (players[slot].stance) sendFeedback({ slot, left })
+      if (players[slot].stance) sendFeedback({ slot, left, gear: selectedGear(slot) })
     })
     choose('duel')
   }
@@ -1745,7 +1746,7 @@ function menu() {
   rounds = match = undefined
   $('#restart span').textContent = 'リスタート'
   hands.forEach((hand, slot) => {
-    if (hand.hidden && players[slot].stance) sendFeedback({ slot, left: leftSelected(hand) })
+    if (hand.hidden && players[slot].stance) sendFeedback({ slot, left: leftSelected(hand), gear: selectedGear(slot) })
   })
   if (countMatches) updateMatchTotal('GET')
   if (room) {
@@ -1815,11 +1816,27 @@ function showSwing(rig, shot, status) {
 const sendFeedback = connectScreen(localInput, offline)
 function localInput(msg) {
   const hand = hands[msg.slot]
+  if (msg.changeGear !== undefined) {
+    const { slot, changeGear } = msg
+    if (room && slot) return
+    const picker = match ? cards[slot].querySelector('.cup-gear') : gearPickers[slot]
+    picker.value = changeGear
+    if (match) match.pair[slot].gear = changeGear
+    selectPaddle(players[guest ? 1 : slot].player, changeGear)
+    if (!slot && localPose) {
+      localPose.gear = selectedGear(0)
+      if (room && linked) {
+        queuedPose = localPose
+        flushPose()
+      }
+    }
+    return
+  }
   if (msg.ready) {
     msg.gear = selectedGear(msg.slot)
     msg.left = match ? match.pair[msg.slot].left : leftSelected(hand)
     // 構え直しや再接続のたびにスマホ側の判定も合わせる。
-    if (!hand.disabled) sendFeedback({ slot: msg.slot, left: msg.left })
+    if (!hand.disabled) sendFeedback({ slot: msg.slot, left: msg.left, gear: msg.gear })
   }
   if (msg.ready !== undefined) hand.disabled = gearPickers[msg.slot].disabled = msg.ready
   const previous = localPose
