@@ -37,6 +37,7 @@ const types = {
   svg: 'image/svg+xml',
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
+  woff2: 'font/woff2',
 }
 function pages(origin, files) {
   const routes = new Map(
@@ -66,7 +67,7 @@ function pages(origin, files) {
 const mac = http.createServer(
   pages(screen, [
     'index.html',
-    'matchpoint.jpg',
+    'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'racket.webp', 'venue-grid.webp', 'venue-arena.webp',
     'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
     'stage.js', 'picture.js', 'models.js', 'models.bin',
@@ -99,6 +100,7 @@ const mobile = https.createServer(
     'contacts.wav',
     'motion.js',
     'style.css',
+    'ui.woff2', 'display.woff2', 'racket.webp',
     'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
     'connection.js',
     'three.core.js',

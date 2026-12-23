@@ -13,7 +13,8 @@ for (const file of [
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
   'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
-  'matchpoint.jpg', 'menu.mp3', 'rally.mp3', 'cheer.mp3', 'contacts.wav',
+  'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'racket.webp', 'venue-grid.webp', 'venue-arena.webp',
+  'menu.mp3', 'rally.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)
 for (const file of ['three.module.js', 'three.core.js'])
   await copyFile('node_modules/three/build/' + file, out + '/' + file)

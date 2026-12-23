@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8"><canvas id="view"></canvas>
+<script type="module">
+import * as T from '/three.module.js'
+import { athlete } from '/athlete.js'
+import { gripHeight, paddle } from '/equipment.js'
+import { shape } from '/models.js'
+
+const named = 'head visor torso pelvis shoulder elbow knee hip upperArm forearm thigh shin shoe palm finger0 finger1 finger2 thumb thumbTip handle lens'
+const HOME_Z = -2.7   // 選手の原点。足はここを基準に解く。
+
+function player(scene, spec) {
+  const holder = new T.Group()
+  scene.add(holder)
+  const racket = paddle(-2.52)
+  const look = new T.Object3D()
+  look.position.fromArray(spec.look)
+  holder.add(racket, look)
+  const body = athlete(holder, false, racket, gripHeight, spec.blue)
+  // 骨格のばねが落ち着くまで回す。
+  for (let i = 0; i < 260; i++) {
+    racket.position.fromArray(spec.racket)
+    racket.rotation.set(...spec.turn, 'XZY')
+    body.servePose(undefined, .016)
+    body.update(1000 + i * .01, .016, look, undefined, spec.cross ?? 0, spec.stroke ?? 0, spec.x, 0, 0, 0, 0, spec.finish ?? 0, 0)
+  }
+  if (spec.mirror) holder.scale.x = -1
+  holder.rotation.y = spec.yaw ?? 0
+  if (spec.at) {
+    const feet = new T.Vector3(spec.mirror ? -spec.x : spec.x, 0, HOME_Z).applyAxisAngle(new T.Vector3(0, 1, 0), holder.rotation.y)
+    holder.position.fromArray(spec.at).sub(feet)
+  }
+  return holder
+}
+
+window.pose = spec => {
+  const renderer = new T.WebGLRenderer({ canvas: document.querySelector('#view') })
+  const scene = new T.Scene()
+  const holders = spec.robots.map(robot => [robot, player(scene, robot)])
+  if (spec.racket) {
+    const racket = paddle(-2.52)
+    racket.position.fromArray(spec.racket.at)
+    racket.rotation.set(...spec.racket.turn, 'YXZ')
+    scene.add(racket)
+    holders.push([{ blue: true }, racket])
+  }
+  renderer.render(scene, new T.PerspectiveCamera())   // 顔とラバーの絵はここで描かれる。
+  scene.updateMatrixWorld(true)
+  const names = new Map(named.split(' ').map(name => [shape(name), name]))
+  const meshes = []
+  for (const [{ blue, mirror = false }, holder] of holders) holder.traverse(m => {
+    if (!m.isMesh || m.isSprite || m.material.colorWrite === false) return
+    for (let v = m; v; v = v.parent) if (!v.visible) return
+    const piece = { matrix: m.matrixWorld.toArray(), blue, mirror }
+    const name = names.get(m.geometry)
+    if (name) {
+      piece.name = name
+      if (name === 'visor') piece.face = m.material.emissiveMap.image.toDataURL()
+    } else {
+      const { position, uv } = m.geometry.attributes
+      if (position.count < 20) return
+      piece.mesh = [...position.array]
+      piece.uv = [...uv.array]
+      piece.index = m.geometry.index && [...m.geometry.index.array]
+      piece.kind = !m.material.map ? 'core' : m.position.z < 0 ? 'red' : 'black'
+      if (m.material.map) piece.map = m.material.map.image.toDataURL()
+    }
+    meshes.push(piece)
+  })
+  return { ...spec, meshes }
+}
+</script>

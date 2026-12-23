@@ -14,5 +14,7 @@ dist-cloudflare/
 __pycache__/
 art/cache.pkl
 art/crowd.pkl
+art/full.pkl
+art/poses/
 art/render/
 .venv/

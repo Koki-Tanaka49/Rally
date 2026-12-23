@@ -189,7 +189,8 @@ for key, slots in people.items():
     bodies[key] = me
 
 rng = random.Random(7)
-phase = {'cheer1': 1, 'cheer2': 2}.get(job, 0)
+keyart = job in ('title', 'versus', 'racket')
+phase = {'cheer1': 1, 'cheer2': 2, 'title': 1, 'versus': 1}.get(job, 0)
 seats, steps, rails_ = [], [], []
 fans = 0
 for tier in layout['tiers']:
@@ -293,6 +294,22 @@ def ribbon(im, d, font):
             d.rectangle((x + w / 16 - 40 + j * 22, h * .25, x + w / 16 - 28 + j * 22, h * .75), fill=(255, 120, 26) if j < 1 else (30, 96, 200))
 
 
+def fence_picture(im, d, font):
+    w, h = im.size
+    for y in range(h):
+        d.line([(0, y), (w, y)], fill=(4, int(16 + 34 * y / h), int(58 + 84 * y / h)))
+    for i in range(4):
+        x = (i + .5) * w / 4
+        for s in (-1, 1):
+            for j in range(9):
+                at = x + s * (w / 8 - 12 - j * 21)
+                d.polygon([(at + h * .17, 0), (at + h * .17 + 4 + j, 0), (at - h * .17 + 4 + j, h), (at - h * .17, h)], fill=(15, 87, 216))
+            at = x + s * (w / 8 - 215)
+            d.polygon([(at + h * .17, 0), (at + h * .17 + 12, 0), (at - h * .17 + 12, h), (at - h * .17, h)], fill=(255, 122, 28))
+        wordmark(im, d, font, x, h * .5, int(h * .72), (238, 245, 255))
+        d.ellipse((x + 170, h * .62, x + 192, h * .62 + 22), fill=(255, 138, 42))
+
+
 big = screen_material('screen', picture('screen', 1600, 720, board), 1.5)
 quad('screen', (0, 12.3, -24.0), (4.9, 0, 0), (0, 2.05, 0), big)
 boxes('screen-frame', [((0, 12.3, -24.22), (5.05, 2.2, 0.18), 0)], black)
@@ -339,7 +356,7 @@ sweep('cove', [[lower['d'] + lower['rows'] * lower['pitch'] - 0.2, lower['y'] + 
 # 競技エリアの真上に並ぶ大きな面光源。選手と台のつやはほぼこれで決まる。
 court = layout['court']
 if job != 'none':
-    soft = material('soft', (0, 0, 0), glow=(1.0, .975, .94), strength=layout['soft'] * (layout['envSoft'] if job == 'env' else 1))
+    soft = material('soft', (0, 0, 0), glow=(1.0, .975, .94), strength=layout['soft'] * (layout['envSoft'] if job == 'env' else layout['posterSoft'] if keyart else 1))
     grids = []
     for z in (-5.2, -2.6, 0, 2.6, 5.2):
         for x in (-3.0, 0, 3.0):
@@ -359,7 +376,7 @@ def area(at_, to, size, power, color):
 
 
 # 客席: 正面からの寒色、背後からの輪郭光、左右のチームカラー
-house = layout['house']
+house = layout['posterHouse'] if keyart else layout['house']
 area((0, 15, -3), (0, 4, -24), (22, 4), 2600 * house, (.62, .78, 1))
 area((-20, 15, 2), (-22, 3, -8), (12, 4), 900 * house, (.35, .60, 1))
 area((20, 15, 2), (22, 3, -8), (12, 4), 900 * house, (1, .42, .40))
@@ -380,6 +397,8 @@ red = material('red', layout['mat'], .5)
 floor = quad('floor', (0, 0, (z0 + z1) / 2), (x0, 0, 0), (0, 0, -(z1 - z0) / 2), red, hide_near)
 quad('outer', (0, -0.012, -10), (60, 0, 0), (0, 0, -50), outer)
 led = material('led', (0.01,) * 3, .4, glow=(.09, .25, .72), strength=layout['led'])
+if keyart:
+    led = screen_material('fence', picture('fence', 4096, 128, fence_picture), 1.2)
 h = court['height']
 fence = [((0, h / 2, z0), (x0 + .05, h / 2, .05), 0)] + [((s * x0, h / 2, (z0 + z1) / 2), (.05, h / 2, (z1 - z0) / 2), 0) for s in (-1, 1)]
 boxes('fence', fence, black, hide_near)
@@ -402,6 +421,17 @@ veil.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .42
 quad('net', (0, 1.2, 0), (1.70, 0, 0), (0, .17, 0), veil, hide_near)
 quad('tape', (0, 1.38, .0), (1.70, 0, 0), (0, .014, 0), material('tape', (.8,) * 3), hide_near)
 
+
+if keyart:
+    paint = material('paint', (.75, .77, .76), .4)
+    for x in (-1.582, 1.582):
+        quad('line', (x, 1.0222, 0), (.018, 0, 0), (0, 0, -2.5), paint)
+    quad('line', (0, 1.0222, 0), (.0055, 0, 0), (0, 0, -2.5), paint)
+    for z in (-2.482, 2.482):
+        quad('line', (0, 1.0222, z), (1.6, 0, 0), (0, 0, -.018), paint)
+    for o in scene.objects:
+        if o.name.startswith('screen'):
+            o.hide_render = True
 
 # ---- 出力。明るさは gamma 乗根で 8bit に収め、シェーダー側で range*c^gamma に戻す ----------
 def save(image_or_pixels, name, size, limit, gamma, quality, flip=True):
@@ -431,7 +461,10 @@ scene.view_settings.view_transform = 'Raw'
 scene.render.image_settings.file_format = 'OPEN_EXR'
 scene.render.image_settings.color_mode = 'RGB'
 
-if direct:
+if keyart:
+    import keyart as poster
+    poster.render(job, out, scale, samples, area, material, quad, G)
+elif direct:
     c.use_denoising = False
     target, size = (floor, (640, 1024)) if job == 'court' else (top, (512, 800))
     size = tuple(int(a * scale) for a in size)

@@ -3,6 +3,8 @@
   "top": [0.010, 0.065, 0.21],
   "soft": 12,
   "envSoft": 0.45,
+  "posterSoft": 0.42,
+  "posterHouse": 0.26,
   "led": 1.6,
   "house": 0.5,
   "quality": 90,

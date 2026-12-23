@@ -163,6 +163,43 @@ gridShadow.receiveShadow = true
 studio.add(grid, gridShadow)
 scene.add(studio)
 
+// メニューと準備画面の背景。最初の1枚以外は、読み込みの邪魔をしないよう後から取りに行く。
+const scenery = document.querySelectorAll('.scene img')
+function loadScene(img) {
+  if (!img.src) img.src = img.dataset.src
+}
+function showScene(name) {
+  document.body.dataset.scene = name
+  for (const img of scenery) if (img.dataset.scene === name) loadScene(img)
+}
+const loadScenery = () => setTimeout(() => scenery.forEach(loadScene), 1500)
+if (document.readyState === 'complete') loadScenery()
+else addEventListener('load', loadScenery, { once: true })
+
+const notice = $('#notice')
+let answer
+notice.onclose = () => {
+  if (!notice.open) answer?.(notice.returnValue === 'ok')
+}
+/** ゲーム内の確認画面。cancel を省くと知らせるだけになる。 */
+function ask({ title, text, ok = 'OK', cancel, copy }) {
+  answer?.(false)
+  $('#notice-title').textContent = title
+  $('#notice-text').textContent = text
+  const [no, yes] = notice.querySelectorAll('button')
+  no.hidden = !cancel
+  no.textContent = cancel ?? ''
+  yes.textContent = ok
+  const field = $('#notice-copy')
+  field.hidden = !copy
+  field.value = copy ?? ''
+  notice.returnValue = ''
+  if (!notice.open) notice.showModal()
+  if (copy) field.select()
+  else (cancel ? no : yes).focus()
+  return new Promise(resolve => { answer = resolve })
+}
+
 const settings = $('#settings')
 const venueKey = 'rally.venue'
 function selectVenue(value) {
@@ -500,7 +537,16 @@ function frameCourt(side, age, serving) {
     spotlights[side === 1 ? 0 : 1].style.setProperty('--ball', `${(1 + x) * 50}% ${(1 - y) * 50}%`)
   }
 }
+// 準備画面が全面を覆う間は、シェーダーを用意する最初の数十コマのあと、描画をほぼ止める。
+let hiddenFrames = 0
+function covered() {
+  return mode === 'duel' ? !$('#pairing').hidden
+    : !$('#qr').hidden && $('#qr').hasAttribute('src') && document.body.classList.contains('solo-pairing') &&
+      !document.body.classList.contains('offline')
+}
 function renderCourt(view) {
+  if (!covered()) hiddenFrames = 0
+  else if (++hiddenFrames > 40 && hiddenFrames % 60) return
   const split = mode === 'duel' && !room && !finalists.visible
   film.shoot(view, innerWidth / (split ? 2 : 1), innerHeight, previousFrame)
 }
@@ -709,7 +755,7 @@ async function updateMatchTotal(method) {
     const { total } = await response.json()
     if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid match total')
     if (matchRequest !== signal) return
-    badge.querySelector('strong').textContent = `${total + 1000}回`
+    badge.querySelector('strong').firstChild.data = (total + 1000).toLocaleString('ja-JP')
     badge.hidden = false
   } catch (error) {
     if (matchRequest === signal) badge.hidden = true
@@ -1221,13 +1267,28 @@ function incoming(now, elapsed) {
   if (earlyReturn && bounced && now >= earlyReturn.contact)
     strike(now, earlyReturn.shot, earlyReturn.rotation)
 }
+const menuItems = [...document.querySelectorAll('#menu button')]
+function moveSelection(event) {
+  const step = { ArrowUp: -1, ArrowDown: 1 }[event.code]
+  if (!step) return
+  event.preventDefault()
+  const shown = menuItems.filter(button => !button.hidden)
+  const at = shown.indexOf(document.activeElement)
+  shown.at(at < 0 ? 0 : (at + step) % shown.length).focus()
+}
+for (const button of menuItems) button.addEventListener('pointermove', () => {
+  if (document.activeElement !== button) button.focus({ preventScroll: true })
+})
+$('#safety').addEventListener('close', () => {
+  if (mode === 'menu') menuItems.find(button => !button.hidden)?.focus({ preventScroll: true })
+})
 let shiftHeld = false
 addEventListener('keyup', (e) => { shiftHeld = e.shiftKey })
 addEventListener('blur', () => { shiftHeld = false })
 addEventListener('keydown', (e) => {
-  if (swingGuide.open || cup.open || settings.open || $('#transfer').open) return
-  if (e.code === 'Escape') return menu()
-  if (mode === 'menu') return
+  if (document.querySelector('dialog[open]')) return
+  if (e.code === 'Escape') return leave()
+  if (mode === 'menu') return moveSelection(e)
   if (mode === 'duel') {
     if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) requestRestart()
     return
@@ -1382,6 +1443,7 @@ function choose(next, challenge = false) {
   else setHand(players[Number(guest)], leftSelected(hands[0]))
   serverTag.hidden = true
   document.body.dataset.mode = next
+  if (next !== 'menu') showScene(next === 'duel' ? 'versus' : challenge ? 'rally' : 'title')
   const split = next === 'duel'
   $('#menu').hidden = next !== 'menu'
   $('#navigation').hidden = next === 'menu'
@@ -1403,7 +1465,9 @@ function choose(next, challenge = false) {
       picker.classList.add('cup-gear')
       hands[i].after(picker)
     }
-    points.children[i].dataset.name = player?.name ?? ''
+  })
+  ;['#hits-label', '#misses-label'].forEach((label, i) => {
+    points.children[i].dataset.name = challenge ? '' : $(label).textContent
   })
   players[1].side.visible = split
   court.rotation.y = 0
@@ -1438,6 +1502,7 @@ $('#cup').onclick = () => {
   $('#cup-title').textContent = 'トーナメント'
   $('#entry-error').textContent = ''
   $('#leave-cup').textContent = '戻る'
+  cup.classList.remove('finished')
   cup.showModal()
 }
 register.onsubmit = event => {
@@ -1479,6 +1544,7 @@ function showBracket() {
     board.append(column)
   })
   $('#cup-title').textContent = next ? '対戦表' : '優勝　' + rounds.at(-1)[0].winner.name
+  cup.classList.toggle('finished', !next)
   $('#next-pair').textContent = next ? '次の選手にスマホを渡し、ラケットを選んでください。' : '全試合終了'
   const choices = $('#match-gear')
   choices.replaceChildren()
@@ -1502,7 +1568,7 @@ function showBracket() {
   if (next) $('#play-match').focus()
 }
 function leaveCup() {
-  if (rounds) menu()
+  if (rounds) leave()
   else cup.close()
 }
 $('#leave-cup').onclick = leaveCup
@@ -1522,9 +1588,13 @@ function showOpponents(challenge) {
   $('#versus span').textContent = challenge ? '対人' : '対人戦'
   $('#solo').onclick = () => choose('solo', challenge)
   $('#versus').onclick = challenge ? () => choose('duel', true) : () => showVersus()
+  $('#solo small').textContent = challenge ? 'スマホ1台でCPUとつなぐ' : '4段階の強さから相手を選ぶ'
+  $('#versus small').textContent = challenge ? 'スマホ2台で力を合わせる' : '近くでも、遠くでも。大会も開ける'
   $('#navigation').hidden = !challenge
+  showScene(challenge ? 'rally' : 'title')
 }
 function showVersus(single = false) {
+  showScene('versus')
   $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
   $('#challenge-title').textContent = single ? '1回勝負' : '対人戦'
   $('#challenge-title').hidden = $('#navigation').hidden = false
@@ -1539,7 +1609,7 @@ const invite = $('#invite'), matchStatus = $('#match-status')
 const localButton = $('#connections button')
 
 function startRemote(fragment) {
-  if (!remoteMatch) return alert('遠隔対戦はWeb版で遊べます。')
+  if (!remoteMatch) return void ask({ title: '遠くの人と対戦', text: '遠隔対戦はWeb版で遊べます。' })
   guest = !!fragment
   hostTime = 0
   guestClock = 0
@@ -1547,6 +1617,7 @@ function startRemote(fragment) {
   players.forEach(rig => { rig.stance = undefined })
   document.body.dataset.remote = guest ? 'guest' : 'host'
   cards[0].querySelector('h2').textContent = guest ? '2P' : '1P'
+  $('#rival h2').textContent = guest ? '1P' : '2P'
   localButton.textContent = guest ? '2P 接続解除' : '1P 接続解除'
   matchStatus.hidden = false
   matchStatus.textContent = '対戦相手との接続を準備中…'
@@ -1568,7 +1639,7 @@ function startRemote(fragment) {
   }, () => {
     const message = linked ? '対戦相手との接続が切れました。' : '招待の有効期限が切れたか、通信できませんでした。'
     menu()
-    alert(message + ' 新しい招待URLで再度お試しください。')
+    ask({ title: '対戦を終了しました', text: message + '新しい招待URLで再度お試しください。' })
   })
   choose('duel')
   if (!guest && localPose) receiveInput(localPose)
@@ -1581,12 +1652,18 @@ invite.onclick = async () => {
     await navigator.clipboard.writeText(url)
     if (current === room && !linked) matchStatus.textContent = 'コピーしました。最初の発行から3分以内に相手のPCで開いてください'
   } catch {
-    if (current === room && !linked) prompt('招待URLをコピーしてください（最初の発行から3分間有効）', url)
+    if (current === room && !linked) ask({ title: '招待URLをコピー', text: '下のURLを選んでコピーし、相手に送ってください。最初の発行から3分間有効です。', copy: url })
   }
 }
 
+async function leave() {
+  if (rounds && !rounds.at(-1)[0].winner && !await ask({
+    title: 'トーナメントを終了しますか？', text: 'ここまでの試合結果は消えます。', ok: '終了する', cancel: '続ける',
+  })) return false
+  menu()
+  return true
+}
 function menu() {
-  if (rounds && !rounds.at(-1)[0].winner && !confirm('トーナメントを終了しますか？ 試合結果は消えます。')) return false
   cup.close()
   rounds = match = undefined
   $('#restart span').textContent = 'リスタート'
@@ -1609,20 +1686,20 @@ function menu() {
   }
   choose('menu')
   showOpponents(false)
-  return true
+  $('#solo').focus({ preventScroll: true })
 }
 function showChallenge() {
   showOpponents(true)
   $('#solo').focus({ preventScroll: true })
 }
 $('#challenge').onclick = showChallenge
-$('#home').onclick = menu
-$('#back').onclick = () => {
+$('#home').onclick = $('#quit').onclick = leave
+$('#back').onclick = async () => {
   const challenge = soloChallenge || duel.challenge
   const versus = mode === 'duel' && !guest
   const single = versus && !rounds
   const selection = !$('#near').hidden
-  if (!menu()) return
+  if (!await leave()) return
   if (challenge) showChallenge()
   else if (versus || selection) showVersus(single)
 }
