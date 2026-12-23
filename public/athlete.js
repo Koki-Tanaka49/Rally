@@ -1,185 +1,91 @@
 import * as T from './three.module.js'
-import { plate } from './model.js'
+import { coat, shape } from './models.js'
 import { radius, toss } from './physics.js'
 
 export const palmHeight = 0.044
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
-const collar = new T.CylinderGeometry(0.81, 1, 1, 24)
-const socket = new T.SphereGeometry(1, 24, 16)
-// 下から順に [高さ、半幅、前後の半径、前後の中心、側面の持ち上げ量]。
-// 周回の継ぎ目も同じ頂点を使い、ハイライトが途切れないようにする。
-function shell(rows) {
-  const vertices = [], faces = []
-  const n = 32
-  for (const [y, w, d, z = 0, rise = 0] of rows) {
-    const base = vertices.length / 3
-    for (let i = 0; i < n; i++) {
-      const angle = i * 2 * Math.PI / n
-      const x = Math.sin(angle)
-      vertices.push(w * x, y + rise * x * x, z + d * Math.cos(angle))
-      if (!base) continue
-      const a = base + i, b = base + (i + 1) % n
-      faces.push(a - n, b - n, a, a, b - n, b)
-    }
-  }
-  const last = (rows.length - 1) * n
-  for (let i = 1; i < n - 1; i++)
-    faces.push(0, i + 1, i, last, last + i, last + i + 1)
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  geometry.setIndex(faces)
-  geometry.computeVertexNormals()
-  return geometry
-}
-const helmet = shell([
-  [-0.17, 0.072, 0.08], [-0.155, 0.149, 0.135], [-0.12, 0.2, 0.174],
-  [-0.066, 0.223, 0.197], [0.018, 0.228, 0.202], [0.085, 0.214, 0.19],
-  [0.142, 0.174, 0.158], [0.18, 0.112, 0.104], [0.194, 0.04, 0.04],
-])
-// 表情をバイザーの正面に投影する。
-const visorShape = socket.clone()
-const { position, uv } = visorShape.attributes
-for (let i = 0; i < position.count; i++)
-  uv.setXY(i, 0.5 + position.getX(i) / 2, 0.5 + position.getY(i) / 2)
 
+// バイザーの奥で光る表情。粗い発光素子で描き、消えた部分は黒いガラスに見せる。
 function drawFace(happy) {
   const canvas = document.createElement('canvas')
-  canvas.width = 384
-  canvas.height = 240
+  canvas.width = 768
+  canvas.height = 480
   const c = canvas.getContext('2d')
-  c.scale(2, 2)
+  c.fillStyle = '#000'
+  c.fillRect(0, 0, 768, 480)
+  c.save()
+  c.translate(384, 236)
   c.lineCap = 'round'
-  c.lineWidth = 9
-  c.strokeStyle = happy ? '#fff8dc' : '#c4f6ff'
+  c.lineWidth = 30
+  c.strokeStyle = happy === false ? '#7cc4ff' : '#dff4ff'
   for (const side of [-1, 1]) {
     c.save()
-    c.translate(96 + side * 39, 51)
+    c.translate(side * 122, -14)
     c.scale(side, 1)
     c.beginPath()
     if (happy) {
-      c.moveTo(-16, 3)
-      c.quadraticCurveTo(0, -27, 16, 3)
-      c.fillStyle = '#ff7992'
-      c.fill(new Path2D('M 2 18 a 12 6 0 1 0 24 0 a 12 6 0 1 0 -24 0'))
+      c.moveTo(-46, 22)
+      c.quadraticCurveTo(0, -62, 46, 22)
+    } else if (happy === false) {
+      c.moveTo(-46, -26)
+      c.quadraticCurveTo(-16, 14, 46, 18)
     } else {
-      c.moveTo(-16, -7)
-      c.quadraticCurveTo(-8, 7, 16, 7)
-      c.fillStyle = '#45caff'
-      c.fill(new Path2D('M 12 12 Q 28 31 12 32 Q -4 31 12 12'))
+      c.moveTo(-7, -38)
+      c.lineTo(7, 38)
+      c.lineWidth = 44
     }
     c.stroke()
     c.restore()
   }
-  c.beginPath()
-  if (happy) {
-    c.moveTo(78, 70)
-    c.quadraticCurveTo(96, 98, 114, 70)
-  } else {
-    c.moveTo(82, 85)
-    c.quadraticCurveTo(96, 69, 110, 85)
+  if (happy !== undefined) {
+    c.beginPath()
+    c.moveTo(-46, happy ? 74 : 104)
+    c.quadraticCurveTo(0, happy ? 132 : 66, 46, happy ? 74 : 104)
+    c.lineWidth = 18
+    c.stroke()
   }
-  c.lineWidth = 7
-  c.stroke()
+  c.restore()
+  c.fillStyle = '#000000a8'
+  for (let i = 0; i < 768; i += 8) c.fillRect(i, 0, 2.4, 480)
+  for (let i = 0; i < 480; i += 8) c.fillRect(0, i, 768, 2.4)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
+  texture.generateMipmaps = true
+  texture.minFilter = T.LinearMipmapLinearFilter
   return texture
 }
-const happyFace = drawFace(true), sadFace = drawFace(false)
-const torso = shell([
-  [-0.535, 0.131, 0.115], [-0.478, 0.22, 0.163, -0.029],
-  [-0.395, 0.207, 0.149, -0.026], [-0.326, 0.168, 0.127],
-  [-0.24, 0.179, 0.141, 0.014], [-0.14, 0.247, 0.17, 0.01],
-  [-0.048, 0.298, 0.186], [0.066, 0.29, 0.158], [0.118, 0.203, 0.121],
-  [0.178, 0.109, 0.096, 0.04], [0.246, 0.083, 0.08, 0.059],
-])
-const mantle = shell([
-  [-0.202, 0.199, 0.153, 0.009, 0.115], [-0.152, 0.255, 0.177, 0.009, 0.109],
-  [-0.028, 0.329, 0.204, 0.002, 0.033], [0.057, 0.346, 0.188, -0.003],
-  [0.096, 0.303, 0.153, 0, -0.012], [0.143, 0.137, 0.114, 0.016],
-])
-// 各リンクの +Y は肩・腰側。上腕と腿は付け根、前腕とすねは関節の下に厚みを持たせる。
-const upperArm = shell([
-  [-0.49, 0.62, 0.65], [-0.23, 0.82, 0.86], [0.02, 0.95, 1.04, 0.08],
-  [0.31, 0.99, 1.13], [0.44, 0.77, 0.78],
-])
-const forearm = shell([
-  [-0.49, 0.59, 0.69], [-0.31, 0.67, 0.74], [0.13, 1.02, 1.09, -0.08],
-  [0.29, 0.98, 1.05, -0.09], [0.44, 0.84, 0.89],
-])
-const thigh = shell([
-  [-0.48, 0.73, 0.79], [-0.29, 0.92, 1.06, 0.14], [0.11, 1.12, 1.32, 0.19],
-  [0.33, 1.16, 1.25], [0.47, 0.91, 1.01],
-])
-const shin = shell([
-  [-0.45, 0.54, 0.61], [-0.29, 0.65, 0.75], [0.078, 0.96, 1.21, -0.22],
-  [0.22, 1, 1.22, -0.2], [0.38, 0.85, 0.94], [0.43, 0.65, 0.68],
-])
-const trainer = shell([
-  [-0.099, 0.118, 0.196, 0.06], [-0.077, 0.127, 0.234, 0.076],
-  [-0.038, 0.128, 0.229, 0.075], [-0.009, 0.122, 0.197, 0.053],
-  [0.055, 0.107, 0.123, -0.012], [0.083, 0.087, 0.094, -0.018],
-])
-// 外装の前後に同じ継ぎ目を投影する。関節や球の透過用マスクは増やさない。
-function panelMap(shapes, draw) {
-  for (const shape of shapes) {
-    shape.computeBoundingBox()
-    const { min, max } = shape.boundingBox
-    const { position } = shape.attributes
-    const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2)
-    for (let i = 0; i < position.count; i++)
-      uv.setXY(i, (position.getX(i) - min.x) / (max.x - min.x), (position.getY(i) - min.y) / (max.y - min.y))
-    shape.setAttribute('uv', uv)
+{
+  const { position } = shape('visor').attributes
+  const uv = new Float32Array(position.count * 2)
+  for (let i = 0; i < position.count; i++) {
+    uv[2 * i] = 0.5 + position.getX(i) / 0.36
+    uv[2 * i + 1] = 0.5 + (position.getY(i) + 0.012) / 0.225
   }
+  shape('visor').setAttribute('uv', new T.BufferAttribute(uv, 2))
+}
+// 背中の装甲に入れる印刷。両脇の点検表示は細かな文字でそれらしく見せる。
+function backPrint(number) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 256
+  canvas.width = canvas.height = 1024
   const c = canvas.getContext('2d')
-  c.fillStyle = '#fff'
-  c.fillRect(0, 0, 256, 256)
-  c.translate(128, 0)
-  for (const side of [-1, 1]) {
-    c.save()
-    c.scale(side, 1)
-    c.fillStyle = '#243041'
-    c.strokeStyle = '#374453'
-    c.lineWidth = 3
-    draw(c)
-    c.restore()
-  }
+  c.fillStyle = '#f4f7fa'
+  c.font = 'italic 900 62px Arial, sans-serif'
+  c.textAlign = 'center'
+  c.fillText('RALLY', 308, 372)
+  c.font = '900 84px Arial, sans-serif'
+  c.fillText(number, 716, 380)
+  c.fillStyle = '#23282f'
+  c.font = '700 19px Arial, sans-serif'
+  c.fillText('SERVO UNIT', 372, 590)
+  c.fillText('R-' + number, 650, 590)
+  c.font = '500 13px Arial, sans-serif'
+  c.fillText('DO NOT OPEN IN PLAY', 372, 610)
+  c.fillText('TABLE TENNIS SYSTEM', 650, 610)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 8
   return map
 }
-const helmetMap = panelMap([helmet], c => {
-  c.stroke(new Path2D('M 44 0 L 65 61 L 65 82 Q 65 95 78 99 L 128 108 M 64 67 L 128 76'))
-  for (let y = 34; y < 68; y += 10) c.fillRect(4, y, 24, 5)
-  c.fillRect(0, 179, 128, 8)
-  c.beginPath()
-  c.arc(78, 86, 4, 0, 2 * Math.PI)
-  c.fill()
-})
-const mantleMap = panelMap([mantle], c => {
-  c.stroke(new Path2D('M 56 0 L 63 56 L 118 141 M 0 216 L 62 190 L 128 62'))
-  c.fill(new Path2D('M 68 12 L 81 12 L 128 95 L 128 118 Z'))
-  for (let i = 0; i < 3; i++) c.fillRect(4, 38 + i * 10, 26, 5)
-})
-const linkMap = panelMap([upperArm, thigh], c => {
-  c.fillRect(0, 0, 128, 24)
-  c.fillRect(0, 199, 128, 6)
-  c.fillRect(0, 209, 128, 47)
-  c.fill(new Path2D('M 18 17 L 33 17 L 51 118 L 18 188 L 8 188 L 34 118 Z'))
-  c.fillStyle = '#9aabba'
-  c.fillRect(0, 32, 128, 8)
-})
-const sleeveMap = panelMap([forearm, shin], c => {
-  c.fillRect(0, 0, 128, 24)
-  c.fillRect(0, 220, 128, 36)
-  c.fillRect(0, 209, 128, 4)
-  c.stroke(new Path2D('M 0 40 L 54 48 L 77 128 L 51 209'))
-  c.fillStyle = '#9faebb'
-  c.fill(new Path2D('M 57 55 L 105 40 L 78 200 L 57 200 L 80 128 Z'))
-})
-const housing = plate([[-0.95, 0.25], [-0.62, 0.5], [0.62, 0.5], [0.95, 0.25],
-  [0.83, -0.24], [0.53, -0.5], [-0.53, -0.5], [-0.83, -0.24]], 1, 0.045)
 const sole = new T.PlaneGeometry(0.62, 0.92).rotateX(-Math.PI / 2)
 const shade = document.createElement('canvas')
 shade.width = shade.height = 64
@@ -201,38 +107,31 @@ ink.fillStyle = '#214575'
 ink.strokeText('Zzz', 12, 72)
 ink.fillText('Zzz', 12, 72)
 const sleepMaterial = new T.SpriteMaterial({ map: new T.CanvasTexture(sleepMark), depthWrite: false })
-const headPivot = new T.Vector3(0, 0.32, 0.09)
+const firstPrint = backPrint('01'), secondPrint = backPrint('02')
+const readyFace = drawFace(), happyFace = drawFace(true), sadFace = drawFace(false)
+const headPivot = new T.Vector3(0, 0.335, 0.064)
 
 export function athlete(scene, near, racket, gripHeight, blue = near) {
   const root = new T.Group()
   scene.add(root)
   const sign = near ? -1 : 1
   if (near) root.rotation.y = Math.PI
-  const paint = (color, metalness, roughness) => new T.MeshStandardMaterial({
-    color, metalness, roughness, transparent: near, depthWrite: !near,
+  const options = { transparent: near, depthWrite: !near }
+  const team = blue ? 0x0b3fa8 : 0xa80d18
+  const lamp = blue ? 0x5fc8ff : 0xff6a4a
+  const skin = () => coat(team, { glow: lamp, ...options })
+  const armor = skin()
+  const plated = () => coat(team, { glow: lamp, decal: blue ? firstPrint : secondPrint, ...options })
+  const glass = new T.MeshPhysicalMaterial({
+    color: 0x030405, roughness: 0.09, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0xffffff, emissiveIntensity: 2.6, ...options,
   })
-  const armor = paint(blue ? 0x087dff : 0xe91830, 0.43, 0.23)
-  armor.emissive.setHex(blue ? 0x001638 : 0x360008)
-  const carbon = paint(0x344251, 0.68, 0.32)
-  const ceramic = paint(0xe0e9ef, 0.29, 0.29)
-  const glass = paint(0x07111c, 0.42, 0.14)
-  const linkCover = carbon.clone()
-  linkCover.map = linkMap
-  const casing = ceramic.clone()
-  casing.map = helmetMap
-  const breastplate = armor.clone()
-  breastplate.map = mantleMap
-  const sleeve = ceramic.clone()
-  sleeve.map = sleeveMap
-  const strip = new T.MeshBasicMaterial({ color: blue ? 0x88faff : 0xffeee8, transparent: near, depthWrite: !near })
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
   const panels = []
-  let strikingHand
   const target = new T.Vector3(), center = new T.Vector3()
   function focus(camera, ball, foreground) {
     if (foreground) ball.getWorldPosition(target).project(camera)
     for (const mesh of panels) {
-      if (!foreground || (racket && !racket.visible && (mesh.parent === strikingHand || mesh.parent.parent === strikingHand))) {
+      if (!foreground || (racket && !racket.visible && mesh.userData.striking)) {
         mesh.material.opacity = 1
         continue
       }
@@ -241,11 +140,12 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       mesh.material.opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.085, 0.23)
     }
   }
-  function part(parent, geometry, material, x, y, z, w = 1, h = 1, d = 1) {
-    const mesh = new T.Mesh(geometry, near ? material.clone() : material)
-    mesh.castShadow = !material.isMeshBasicMaterial
+  // 手前の選手は部位ごとに透けるので、材質も部位ごとに持つ。
+  function part(parent, name, x = 0, y = 0, z = 0, material = near ? skin() : armor) {
+    const geometry = shape(name)
+    const mesh = new T.Mesh(geometry, material)
+    mesh.castShadow = mesh.receiveShadow = true
     mesh.position.set(x, y, z)
-    mesh.scale.set(w, h, d)
     if (near) {
       panels.push(mesh)
       const mask = new T.Mesh(geometry, depth)
@@ -257,50 +157,29 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     return mesh
   }
   const body = new T.Group(), head = new T.Group()
-  body.scale.set(0.81, 1, 0.86)
-  head.scale.setScalar(0.94)
   const snooze = new T.Sprite(sleepMaterial)
   snooze.visible = false
   root.add(body, head, snooze)
-  part(head, helmet, casing, 0, 0, 0)
-  glass.emissiveMap = happyFace
-  const visor = part(head, visorShape, glass, 0, -0.008, 0.121, 0.216, 0.137, 0.118)
-  const eyes = []
-  for (const side of [-1, 1]) {
-    const eye = part(head, socket, strip, side * 0.078, -0.006, 0.229, 0.024, 0.057, 0.018)
-    eye.rotation.z = side * 0.15
-    eyes.push(eye)
-    part(head, socket, armor, side * 0.214, -0.012, -0.014, 0.038, 0.093, 0.092)
-  }
+  part(head, 'head')
+  part(head, 'visor', 0, 0, 0, glass)
   function express(won) {
-    const neutral = won === undefined
-    for (const eye of eyes) eye.visible = neutral
     // 常にマップを割り当て、初得点でシェーダーを作り直さない。
-    visor.material.emissive.setHex(neutral ? 0 : 0xffffff)
-    visor.material.emissiveMap = won ? happyFace : sadFace
+    glass.emissiveMap = won === undefined ? readyFace : won ? happyFace : sadFace
   }
-  part(head, socket, armor, 0, -0.014, -0.161, 0.187, 0.075, 0.052)
-  part(body, torso, carbon, 0, 0, 0)
-  part(body, mantle, breastplate, 0, 0, 0)
-  for (const side of [-1, 1])
-    part(body, socket, strip, side * 0.056, -0.038, -0.195, 0.019, 0.073, 0.014).rotation.z = -0.32
-  part(body, socket, armor, 0, -0.469, -0.025, 0.25, 0.123, 0.178)
+  express()
+  part(body, 'torso', 0, 0, 0, plated())
+  part(body, 'pelvis')
   const delta = new T.Vector3()
   const basis = new T.Matrix4(), along = new T.Vector3(), outward = new T.Vector3()
-  // +Y は肩または腰側、+X はヒンジ軸。伸縮するのは内部のシャフトだけ。
-  function limb(radius, length, shape, distal) {
+  // +Y は肩または腰側、+X はヒンジ軸。関節は胴側の端に付ける。
+  function limb(cover, hinged) {
     const link = new T.Group()
     root.add(link)
-    const rod = part(link, collar, carbon, 0, 0, 0, radius * 0.68, 1, radius * 0.68)
-    const joint = new T.Group()
-    link.add(joint)
-    part(joint, socket, distal ? ceramic : carbon, 0, 0, 0, radius, radius, radius)
-    part(link, shape, distal ? sleeve : linkCover, 0, 0, 0, radius, length, radius * 1.09)
+    const joint = part(link, hinged)
+    part(link, cover)
     return (a, b, hinge) => {
       link.position.lerpVectors(a, b, 0.5)
-      const span = along.subVectors(a, b).length()
-      rod.scale.y = span
-      joint.position.y = span / 2
+      joint.position.y = along.subVectors(a, b).length() / 2
       along.normalize()
       outward.crossVectors(hinge, along).normalize()
       link.quaternion.setFromRotationMatrix(basis.makeBasis(hinge, along, outward))
@@ -308,9 +187,9 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   }
   const direction = new T.Vector3(), pole = new T.Vector3()
   // 2本の等長リンクで目標に届く曲げ量を求める。伸び切っても曲げ面の法線は保つ。
-  function chain(radius, length, proximal, distal) {
-    const upper = limb(radius, length, proximal, false)
-    const lower = limb(radius * 0.94, length, distal, true)
+  function chain(length, [proximal, root], [distal, middle]) {
+    const upper = limb(proximal, root)
+    const lower = limb(distal, middle)
     const mid = new T.Vector3(), hinge = new T.Vector3(1, 0, 0)
     const axis = new T.Vector3()
     return (start, end, bend) => {
@@ -334,7 +213,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     }
   }
   const armLength = 0.92, legLength = 1.04
-  const shoulderX = 0.252 * body.scale.x
+  const shoulderX = 0.204
   // 踏み替える足だけを動かす。接地点はコート座標に保存する。
   const plants = [new T.Vector3(), new T.Vector3()]
   const goals = [new T.Vector3(), new T.Vector3()]
@@ -391,51 +270,72 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const fold = new T.Euler(0, 0, 0, 'YXZ')
   let yaw = 0, pitch = 0, turnY = 0, stanceHeight = 0
   const arms = [], legs = []
+  const shaft = new T.Vector3(), reachOut = new T.Vector3(), palmSide = new T.Vector3(), wristEnd = new T.Vector3()
   const sleepSide = blue && !near ? 1 : -1
   for (const side of [-1, 1]) {
     const index = legs.length
     const shoulder = new T.Vector3(), bend = new T.Vector3()
-    const arm = chain(0.084, armLength / 2, upperArm, forearm)
+    const arm = chain(armLength / 2, ['upperArm', 'shoulder'], ['forearm', 'elbow'])
     const hand = new T.Group()
     root.add(hand)
-    if (side < 0) strikingHand = hand
-    part(hand, housing, carbon, 0, 0, 0, 0.09, 0.079, 0.127)
-    part(hand, housing, armor, 0, -0.036, 0, 0.079, 0.034, 0.101)
-    const fingers = new T.Group()
-    hand.add(fingers)
-    fingers.position.z = 0.052
-    for (let i = 0; i < 4; i++)
-      part(fingers, housing, carbon, (i - 1.5) * 0.036, 0, 0.046, 0.016, 0.046, 0.104)
-    part(hand, housing, carbon, -side * 0.075, 0.02, 0.027, 0.029, 0.049, 0.101).rotation.y = side * 0.53
+    part(hand, 'palm')
+    // 指は3節。根元から順に曲げ、柄を巻き込む。
+    const fingers = [0.060, 0.050, 0.036].reduce((chain, z, i) => {
+      const row = new T.Group()
+      row.position.z = z
+      ;(chain.at(-1) ?? hand).add(row)
+      part(row, 'finger' + i)
+      return [...chain, row]
+    }, [])
+    const thumb = new T.Group(), tip = new T.Group()
+    thumb.position.set(-side * 0.058, 0.002, 0.004)
+    tip.position.z = 0.056
+    hand.add(thumb)
+    thumb.add(tip)
+    part(thumb, 'thumb')
+    part(tip, 'thumbTip')
+    if (side < 0) hand.traverse(mesh => { mesh.userData.striking = true })
     arms.push((target, cross, open, tuck, sleep) => {
       shoulder.set(side * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
       bend.set(side * 0.72, -1, -0.35 + cross * 1.32)
       if (tuck) bend.lerp(delta.set(side, -0.55, -0.2).applyQuaternion(body.quaternion), tuck)
       if (sleep) bend.lerp(delta.set(sleepSide, 0.08, 0.58), sleep)
-      arm(shoulder, target, bend)
+      const curl = side < 0 && racket ? 1 - open : 0.6 * (1 - open)
+      fingers[0].rotation.x = -0.12 - 1.05 * curl
+      fingers[1].rotation.x = -0.10 - 1.42 * curl
+      fingers[2].rotation.x = -0.08 - 0.92 * curl
+      thumb.rotation.set(-0.95 * curl, -side * (0.72 - 0.30 * curl), 0)
+      tip.rotation.x = -0.12 - 0.85 * curl
       hand.position.copy(target)
-      fingers.rotation.x = -1.56 * (1 - open)
       if (side < 0 && racket) {
         hand.quaternion.copy(racket.quaternion)
         if (near) hand.quaternion.premultiply(root.quaternion)
-        hand.rotateX(racket.visible ? Math.PI / 2 : -Math.PI / 2)
+        if (racket.visible) {
+          // 柄に対して腕の来る向きから握る。親指は必ずブレード側に置く。
+          shaft.set(0, 1, 0).applyQuaternion(hand.quaternion)
+          reachOut.subVectors(target, shoulder).normalize()
+          palmSide.set(0, 0, near ? 1 : -1).applyQuaternion(hand.quaternion)
+          reachOut.addScaledVector(palmSide, 0.25).addScaledVector(shaft, -reachOut.dot(shaft)).normalize()
+          palmSide.crossVectors(reachOut, shaft)
+          hand.quaternion.setFromRotationMatrix(basis.makeBasis(shaft, palmSide, reachOut))
+          hand.position.addScaledVector(palmSide, -0.069).addScaledVector(reachOut, -0.078)
+        } else hand.rotateX(-Math.PI / 2)
       } else hand.rotation.x = 0.52 * (1 - open)
+      wristEnd.set(0, 0, -0.082).applyQuaternion(hand.quaternion).add(hand.position)
+      arm(shoulder, racket && side < 0 && !racket.visible ? target : wristEnd, bend)
     })
-    const hip = new T.Vector3(), leg = chain(0.102, legLength / 2, thigh, shin)
+    const hip = new T.Vector3(), leg = chain(legLength / 2, ['thigh', 'hip'], ['shin', 'knee'])
     const shoe = new T.Group(), foot = shoe.position
-    shoe.scale.set(0.88, 1, 0.94)
     root.add(shoe)
     const contact = new T.Mesh(sole, new T.MeshBasicMaterial({
       map: footShadow, transparent: true, depthWrite: false,
     }))
-    contact.scale.copy(shoe.scale)
     root.add(contact)
-    part(shoe, trainer, armor, 0, 0, 0)
-    part(shoe, trainer, ceramic, 0, -0.069, 0, 1.04, 0.38, 1.04)
+    part(shoe, 'shoe')
     legs.push((lift, tuck, sleep) => {
       const plant = plants[index]
       const rise = moving === index ? lift : 0
-      hip.set(side * 0.135 * body.scale.x, -0.516, 0).applyQuaternion(body.quaternion).add(body.position)
+      hip.set(side * 0.112, -0.516, 0).applyQuaternion(body.quaternion).add(body.position)
       foot.subVectors(plant, root.position).multiply(axes)
       foot.y = 0.108 + rise * 0.115
       // 急な切り返しで脚が届かなくなるときだけ、接地点を腰側へ引き寄せる。
@@ -643,7 +543,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       racket.position.copy(grip).multiply(axes).add(root.position)
       if (!near) racket.position.add(delta.set(0, gripHeight, 0).applyQuaternion(racket.quaternion))
     }
-    head.position.copy(headPivot).multiply(body.scale).applyQuaternion(body.quaternion).add(body.position)
+    head.position.copy(headPivot).applyQuaternion(body.quaternion).add(body.position)
     // 追視は左右の描画前に一度だけ更新し、浮き球も首の可動範囲に収める。
     root.worldToLocal(ball.getWorldPosition(delta)).sub(head.position)
     const forward = Math.max(0.42, delta.z)
@@ -683,7 +583,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     body.position.set(0, (won ? 1.58 : 1.43) + breath * 0.016, 0)
     body.rotation.set(won ? -0.08 : 0.32, -side * 0.22, won ? -side * 0.08 : 0)
     moveBody(pose, time)
-    head.position.copy(headPivot).multiply(body.scale).applyQuaternion(body.quaternion).add(body.position)
+    head.position.copy(headPivot).applyQuaternion(body.quaternion).add(body.position)
     head.rotation.set(won ? -0.055 : 0.24 + breath * 0.04, -side * 0.12, side * 0.09)
     moveHead(pose, time)
     for (const [i, arm] of arms.entries()) {

@@ -11,3 +11,8 @@ dist/
 dist-cloudflare/
 .wrangler/
 .dev.vars*
+__pycache__/
+art/cache.pkl
+art/crowd.pkl
+art/render/
+.venv/

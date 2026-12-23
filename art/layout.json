@@ -1,0 +1,16 @@
+{
+  "mat": [0.20, 0.022, 0.020],
+  "top": [0.010, 0.065, 0.21],
+  "soft": 12,
+  "envSoft": 0.45,
+  "led": 1.6,
+  "house": 0.5,
+  "quality": 90,
+  "court": { "x": 4.84, "far": -7.2, "near": 9.6, "height": 0.92 },
+  "stand": { "front": 12.6, "side": 11.5, "corner": 5, "back": 12 },
+  "tiers": [
+    { "d": 0.6, "y": 0.5, "base": 0, "rows": 13, "pitch": 1.12, "rise": 0.42, "empty": 0.05, "wall": 2.6 },
+    { "d": 15.4, "y": 9.6, "base": 8.2, "rows": 9, "pitch": 1.12, "rise": 0.66, "empty": 0.10, "wall": 3 }
+  ],
+  "view": { "eye": [0, 3.3, 11.8], "half": 0.92, "low": -0.24, "high": 0.52, "width": 3200, "height": 1322, "aperture": 0.15 }
+}

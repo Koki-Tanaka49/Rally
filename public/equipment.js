@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import { plate } from './model.js'
+import { coat, rubber, shape, timber } from './models.js'
 import { paddleRadius } from './physics.js'
 
 export const gripLength = 0.5
@@ -21,7 +21,7 @@ function blade(inset, thickness, red) {
   outline.bezierCurveTo(-w, 0.6 * h, -0.65 * w, h, 0, h)
   const depth = thickness - edge * 2
   const geometry = new T.ExtrudeGeometry(outline, {
-    depth, bevelThickness: edge, bevelSize: edge, bevelSegments: 2, curveSegments: 16,
+    depth, bevelThickness: edge, bevelSize: edge, bevelSegments: 3, curveSegments: 40,
   }).translate(0, 0, -depth / 2)
   const { position, uv } = geometry.attributes
   for (let i = 0; i < position.count; i++)
@@ -29,60 +29,53 @@ function blade(inset, thickness, red) {
   return geometry.scale(0.9, 0.9, 1)
 }
 const core = blade(0, rubberOffset * 2)
-const ply = blade(-0.0004, 0.012)
 const fore = blade(0.006, rubberDepth, true), back = blade(0.006, rubberDepth, false)
 // 両面のラバーは全選手で共有。縁の細いラインと刻印は打球面の向きと一緒に回る。
 function rubberMap(red) {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 512
+  canvas.width = canvas.height = 1024
   const c = canvas.getContext('2d')
-  const sheen = c.createLinearGradient(0, 0, 0, 512)
-  sheen.addColorStop(0, red ? '#e5242d' : '#343f47')
-  sheen.addColorStop(0.52, red ? '#d2161f' : '#212a32')
-  sheen.addColorStop(1, red ? '#bb0d18' : '#15191e')
-  c.fillStyle = sheen
-  c.fillRect(0, 0, 512, 512)
-  // 粒の模様の上に、打球で擦れた薄い跡を重ねる。
-  c.fillStyle = '#ffffff1c'
-  for (let y = 0; y < 512; y += 6)
-    for (let x = y % 12 / 2; x < 512; x += 6) c.fillRect(x, y, 2, 2)
-  for (let i = 0; i < 80; i++) {
-    c.strokeStyle = i % 2 ? '#ffffff0a' : '#04091312'
+  c.fillStyle = red ? '#8f0d15' : '#1c1e22'
+  c.fillRect(0, 0, 1024, 1024)
+  // シートの裏のツブが透ける淡い格子に、打球で擦れた跡と拭きむらを重ねる。
+  c.fillStyle = red ? '#5c000830' : '#00000050'
+  for (let y = 0; y < 1024; y += 9)
+    for (let x = y % 18 / 2; x < 1024; x += 9) {
+      c.beginPath()
+      c.arc(x, y, 2.3, 0, 7)
+      c.fill()
+    }
+  for (let i = 0; i < 130; i++) {
+    c.strokeStyle = i % 3 ? '#ffffff09' : '#00000018'
+    c.lineWidth = 1 + Math.random() * 5
     c.beginPath()
-    c.arc(128 + Math.random() * 256, 98 + Math.random() * 262, 5 + Math.random() * 36, i, i + 1.2)
+    c.arc(256 + Math.random() * 512, 196 + Math.random() * 524, 12 + Math.random() * 90, i, i + 0.4 + Math.random())
     c.stroke()
   }
-  c.strokeStyle = '#ffffff55'
-  c.lineWidth = 3
-  c.beginPath()
-  c.moveTo(78, 388)
-  c.bezierCurveTo(-44, 260, 18, 22, 256, 22)
-  c.bezierCurveTo(494, 22, 556, 260, 434, 388)
-  c.stroke()
-  c.translate(256, 256)
+  c.translate(512, 512)
+  c.strokeStyle = '#ffffff70'
+  c.lineWidth = 2
+  c.strokeRect(-150, 292, 300, 74)
   c.transform(1, 0, -0.2, 1, 0, 0)
-  c.fillStyle = '#ffffffcd'
-  c.font = '900 37px Arial'
-  c.fillText('RALLY', -31, 178)
-  for (let i = 0; i < 3; i++) c.fillRect(-73 + i * 13, 152, 8, 26)
+  c.fillStyle = '#ffffffd0'
+  c.font = '900 56px Arial, sans-serif'
+  c.fillText('RALLY', -38, 348)
+  for (let i = 0; i < 3; i++) c.fillRect(-62 + i * 18 - 40, 306, 11, 42)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
+  texture.anisotropy = 8
   return texture
 }
-const redRubber = rubberMap(true), blackRubber = rubberMap(false)
-function piece(parent, geometry, color, z = 0) {
-  const obj = new T.Mesh(geometry, new T.MeshStandardMaterial({ color, roughness: 0.66 }))
-  obj.castShadow = true
+const redRubber = rubber(rubberMap(true), 0xd9a03c), blackRubber = rubber(rubberMap(false), 0x3a6fb0)
+const wood = timber()
+const fittings = coat(0x8a919c)
+function piece(parent, geometry, color, z = 0, finish) {
+  const obj = new T.Mesh(geometry, color.isMaterial ? color : new T.MeshPhysicalMaterial({ color, roughness: 0.6, ...finish }))
+  obj.castShadow = obj.receiveShadow = true
   obj.position.z = z
   parent.add(obj)
   return obj
 }
-const handle = plate([
-  [-0.054, -0.69], [-0.04, -0.47], [-0.059, -0.313], [0, -0.29],
-  [0.059, -0.313], [0.04, -0.47], [0.054, -0.69], [0.046, -0.70], [-0.046, -0.70],
-], 0.10, 0.008)
-const inlay = plate([[-0.023, -0.69], [-0.008, -0.39], [0.012, -0.36], [0.024, -0.69]], 0.105, 0.002)
-const endCap = new T.BoxGeometry(0.123, 0.019, 0.104)
 
 // つま先は半楕円。かかと側を細く絞り、底と中敷きの輪郭を揃える。
 function slipper(group) {
@@ -146,16 +139,16 @@ function slipper(group) {
 function accessory(kind) {
   const group = new T.Group()
   if (kind === 'pan') {
-    piece(group, handle, 0x212b36)
-    const rim = piece(group, new T.CylinderGeometry(0.325, 0.29, 0.105, 48), 0xc5d3de)
+    piece(group, shape('handle'), 0x16181c, 0, { roughness: 0.55 })
+    const rim = piece(group, new T.CylinderGeometry(0.325, 0.29, 0.105, 96), 0xb9bdc2, 0, { metalness: 1, roughness: 0.24 })
     rim.rotation.x = Math.PI / 2
     for (const side of [-1, 1]) {
-      const disc = piece(group, new T.CircleGeometry(side > 0 ? 0.30 : 0.26, 48),
-        side > 0 ? 0x252935 : 0x953623, side * 0.054)
+      const disc = piece(group, new T.CircleGeometry(side > 0 ? 0.30 : 0.26, 96),
+        side > 0 ? 0x111214 : 0x8d3a24, side * 0.054, side > 0 ? { roughness: 0.42 } : { metalness: 1, roughness: 0.3 })
       if (side < 0) disc.rotation.y = Math.PI
     }
     for (const x of [-0.045, 0.045]) {
-      const rivet = piece(group, new T.SphereGeometry(0.016, 24, 16), 0xdddddd, 0.056)
+      const rivet = piece(group, new T.SphereGeometry(0.016, 24, 16), 0xdddddd, 0.056, { metalness: 1, roughness: 0.25 })
       rivet.position.x = x
       rivet.position.y = -0.24
       rivet.scale.z = 0.625
@@ -184,48 +177,16 @@ export function paddle(z) {
   pivot.add(group)
   pivot.position.set(0, 1.55, z)
   if (z > 0) group.position.y = gripHeight
-  piece(group, handle, 0x5b3824)
-  piece(group, inlay, 0xd39a60)
-  piece(group, endCap, 0x4f6679).position.y = -0.699
-  piece(group, core, 0xffcf91).material.roughness = 0.81
-  piece(group, ply, 0x6b3621)
-  for (const side of [-1, 1]) {
-    const rubber = piece(group, side < 0 ? fore : back, 0xffffff, side * (rubberOffset + rubberDepth / 2))
-    rubber.material.map = side < 0 ? redRubber : blackRubber
-    rubber.material.roughness = 0.57
-  }
+  piece(group, shape('handle'), wood)
+  piece(group, shape('lens'), fittings)
+  piece(group, core, wood)
+  for (const side of [-1, 1])
+    piece(group, side < 0 ? fore : back, side < 0 ? redRubber : blackRubber, side * (rubberOffset + rubberDepth / 2))
   return pivot
 }
 
-// 両端のV字架台を中央の桁でつなぐ。天板上面とネット上端は従来の競技寸法。
+// 架台、ネット支柱、天板の枠。天板上面とネット上端は従来の競技寸法。
 export function tableFrame(scene) {
-  const support = plate([[-1.48, 0.86], [-0.86, 0.45], [-0.84, 0.39], [-0.87, 0.33], [-1.18, 0.11], [-0.88, 0.11],
-    [-0.43, 0.32], [-0.41, 0.39], [-0.44, 0.46], [-1.05, 0.86]], 0.19, 0.018)
-  const trim = plate([[-1.39, 0.82], [-0.737, 0.404], [-0.635, 0.404], [-1.25, 0.82]], 0.016, 0.004)
-  const foot = plate([[-1.37, 0.016], [-1.31, 0.118], [-0.71, 0.118], [-0.63, 0.016]], 0.37, 0.012)
-  const pivot = new T.CylinderGeometry(0.093, 0.093, 0.228, 24).rotateX(Math.PI / 2)
-  const strut = new T.BoxGeometry(0.135, 0.145, 3.72)
-  const tower = plate([[1.63, 0.875], [1.63, 1.059], [1.695, 1.13], [1.7, 1.38],
-    [1.755, 1.38], [1.78, 0.96], [1.72, 0.875]], 0.107, 0.008)
-  const clamp = new T.BoxGeometry(0.18, 0.038, 0.168)
-  const bolt = new T.CylinderGeometry(0.029, 0.029, 0.14, 8).rotateX(Math.PI / 2)
-  for (const side of [-1, 1]) {
-    const half = new T.Group()
-    half.scale.x = side
-    scene.add(half)
-    piece(half, tower, 0x133356)
-    piece(half, clamp, 0x849aaf).position.set(1.62, 0.956, 0)
-    piece(half, bolt, 0xc2e5ed).position.set(1.719, 1.039, 0)
-    piece(half, strut, 0x091321).position.set(-0.59, 0.39, 0)
-    for (const end of [-1, 1]) {
-      const z = end * 1.85
-      piece(half, support, 0x143057, z)
-      piece(half, trim, 0x9facbb, z + end * 0.10).material.metalness = 0.7
-      piece(half, foot, 0x111b2c, z)
-      const hub = piece(half, pivot, 0xb0baca, z)
-      hub.material.metalness = 0.78
-      hub.material.roughness = 0.31
-      hub.position.set(-0.59, 0.41, z)
-    }
-  }
+  const finish = coat(0x123a7a)
+  return ['tableRim', 'tableLegs', 'tablePosts'].map(name => piece(scene, shape(name), finish))
 }

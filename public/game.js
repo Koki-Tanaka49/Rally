@@ -1,6 +1,7 @@
 import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
-import { arena } from './arena.js'
+import { camera as filmCamera } from './picture.js'
+import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
@@ -13,70 +14,34 @@ import {
 const $ = (s) => document.querySelector(s)
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(20, 1, 0.1, 80)
-const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: true, alpha: true })
+const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: false, alpha: true, powerPreference: 'high-performance' })
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+const film = filmCamera(renderer, scene)
 const stadium = new T.Group()
 scene.add(stadium)
-// 天井灯と両サイドの照明だけを反射用に撮影し、動く選手や台は写し込まない。
-function arenaLights() {
-  const studio = new T.Scene()
-  studio.background = new T.Color(0x101a2b)
-  const plane = new T.PlaneGeometry()
-  const lamp = new T.MeshBasicMaterial({ color: new T.Color(8, 8.6, 10) })
-  const flood = new T.MeshBasicMaterial({ color: new T.Color(14, 24, 37) })
-  for (const side of [-1, 1]) {
-    for (const z of [-4, 0, 4]) {
-      const light = new T.Mesh(plane, lamp)
-      light.position.set(side * 3.4, 4, z)
-      light.scale.set(3.2, 0.68, 1)
-      light.lookAt(0, 0, 0)
-      studio.add(light)
-    }
-    const bank = new T.Mesh(plane, flood)
-    bank.position.set(side * 4.05, 3.74, -5.55)
-    bank.scale.set(2.4, 0.32, 1)
-    bank.lookAt(0, 0, 0)
-    studio.add(bank)
-    // 台と床に映る奥の照明列。角度によってハイライトの位置が移る。
-    const row = new T.Mesh(plane, flood)
-    row.position.set(side * 2.85, 2.85, -7.2)
-    row.scale.set(1.18, 0.26, 1)
-    row.lookAt(0, 0, 0)
-    studio.add(row)
-    const rail = new T.Mesh(plane, lamp)
-    rail.position.set(5 * side, 0.9, -1)
-    rail.scale.set(0.28, 2.6, 1)
-    rail.lookAt(0, 0, 0)
-    studio.add(rail)
-  }
-  const generator = new T.PMREMGenerator(renderer)
-  scene.environment = generator.fromScene(studio, 0, 0.1, 20, { size: 128 }).texture
-  generator.dispose()
-  plane.dispose()
-  lamp.dispose()
-  flood.dispose()
-}
-// PMREM の生成にも浮動小数点の描画先が必要。非対応時は直接照明で描く。
-const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
-if (hdr) arenaLights()
-scene.environmentIntensity = 0.6
-renderer.toneMappingExposure = 1.12
+// 会場の全天球画像は後から届く。それまでは直接光だけで描く。
+surroundings(renderer, map => {
+  scene.environment = map
+  film.warm(camera)
+})
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
-const fill = new T.HemisphereLight(0xd7edff, 0x394560)
+renderer.shadowMap.autoUpdate = false
+const fill = new T.HemisphereLight(0xdfe9ff, 0x5a2a26)
 scene.add(fill)
-const sun = new T.DirectionalLight(0xffebd4)
-sun.position.set(-4, 9, -3)
+// 真上の面光源のうち、影を落とす分。客席側から差す青い光は輪郭だけを拾う。
+const sun = new T.DirectionalLight(0xfff6ea)
+sun.position.set(-2.4, 10, 3.2)
 sun.castShadow = true
-sun.shadow.mapSize.set(1024, 1024)
-Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 21 })
+sun.shadow.mapSize.set(2048, 2048)
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6.5, bottom: -6.5, near: 1, far: 18 })
 sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.normalBias = 0.009
-sun.shadow.radius = 5.5
-sun.shadow.intensity = 0.62
+sun.shadow.normalBias = 0.012
+sun.shadow.bias = -0.0004
+sun.shadow.radius = 4
 scene.add(sun)
-const rim = new T.DirectionalLight(0x92d8ff)
-rim.position.set(5.6, 2.7, -6)
+const rim = new T.DirectionalLight(0xa9d2ff)
+rim.position.set(4.6, 5.2, -9)
 scene.add(rim)
 function mesh(geometry, color, x, y, z, parent = scene, alpha = 1) {
   const m = new T.Mesh(
@@ -128,161 +93,66 @@ function glow(ctx, x, y, size, color) {
   ctx.fillStyle = g
   ctx.fillRect(x - size, y - size, 2 * size, 2 * size)
 }
-// コートの細かな粒は、起動時に一度だけ描く。
-function grain(c, amount) {
-  const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height)
-  const data = pixels.data
-  for (let i = 0; i < data.length; i += 4) {
-    const value = (Math.random() - 0.5) * amount
-    data[i] += value
-    data[i + 1] += value
-    data[i + 2] += value
-  }
-  c.putImageData(pixels, 0, 0)
-}
-// 床の細かな凹凸と、シューズで磨かれた弧。色とは別に照明の反射を変える。
-function courtWear() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 1024
-  const c = canvas.getContext('2d')
-  c.fillStyle = '#c2c2c2'
-  c.fillRect(0, 0, 1024, 1024)
-  for (let i = 0; i < 480; i++) {
-    const x = Math.random() * 1024, y = Math.random() * 1024
-    const start = Math.random() * Math.PI * 2
-    const radius = 6 + Math.random() * 44
-    c.strokeStyle = i % 3 ? '#11111132' : '#ffffff55'
-    c.lineWidth = 0.6 + Math.random() * 1.8
-    c.beginPath()
-    c.arc(x, y, radius, start, start + Math.random() * 1.6)
-    c.stroke()
-  }
-  grain(c, 108)
-  const map = new T.CanvasTexture(canvas)
-  map.wrapS = map.wrapT = T.RepeatWrapping
-  map.repeat.set(2, 2)
-  return map
-}
-const wear = courtWear()
-surface(12, 12, 0, 0, 1.5, (c) => {
-  c.fillStyle = '#071321'
-  c.fillRect(0, 0, 12, 12)
-  glow(c, 6, 4.5, 6.2, '#244864')
-  glow(c, 6, 7.6, 3.25, '#375e74c9')
-  // 競技エリアの外側だけに、左右のフェンス灯が落とす色を乗せる。
-  for (const side of [-1, 1]) {
-    c.save()
-    c.translate(6 + side * 4.8, 4.5)
-    c.scale(0.16, 1)
-    glow(c, 0, 0, 7, side < 0 ? '#0068ffc0' : '#f135245c')
-    c.restore()
-  }
-  c.save()
-  c.translate(6, 4.5)
-  c.scale(0.64, 1)
-  glow(c, 0, 0, 3.7, '#00010afc')
-  c.restore()
-  for (const x of [5, 7]) {
-    for (const y of [2.65, 6.35]) {
-      c.save()
-      c.translate(x, y)
-      c.scale(1, 0.48)
-      glow(c, 0, 0, 0.84, '#000511fc')
-      c.restore()
-    }
-  }
-  c.fillStyle = '#050e1d59'
-  for (let i = 1; i < 8; i++) c.fillRect(i * 1.5, 0, 0.009, 12)
-  c.strokeStyle = '#c3d7e38a'
-  c.lineWidth = 0.015
-  c.strokeRect(1.72, 0.16, 8.56, 9.35)
-  for (const side of [-1, 1]) {
-    c.save()
-    c.translate(6 + side * 3.35, 4.5)
-    c.rotate(-side * Math.PI / 2)
-    c.transform(1, 0, -0.18, 1, 0, 0)
-    c.font = '900 50px Arial'
-    c.scale(0.009, 0.009)
-    c.textAlign = 'center'
-    c.fillStyle = '#c0e1ff73'
-    c.fillText('RALLY', 0, 17)
-    c.restore()
-  }
-  grain(c, 20)
-}, { roughness: 0.43, roughnessMap: wear, bumpMap: wear, bumpScale: 0.0024 }, stadium).rotation.x = -Math.PI / 2
+const drawCrowd = stage(stadium, film.surface)
+const tableParts = tableFrame(scene)
 
-// 客席は同じカメラで別に撮り、コートや飛んでいる球をぼかさない。
-const stands = new T.Scene()
-stands.background = new T.Color(0x071529)
-stands.fog = new T.Fog(0x143654, 11, 29)
-stands.add(new T.HemisphereLight(0xabdcff, 0x413544, 1.05))
-const backlight = new T.DirectionalLight(0xffd3ab, 1.28)
-backlight.position.set(-6, 4, 2)
-stands.add(backlight)
-// 暗部の階調と投光器の輝度を保ち、細い手すりは縮小時にも滑らかにする。
-const backdrop = new T.WebGLRenderTarget(1, 1, { type: hdr ? T.HalfFloatType : T.UnsignedByteType, samples: 4 })
-const drawCrowd = arena(stands, stadium)
-// 両側の投光器の光芒と霞を1枚のテクスチャに描き、左右で共有する。
-const halo = surface(7, 6, 4.05, 2.74, -5.34, c => {
-  c.translate(3.5, 2)
-  c.globalCompositeOperation = 'lighter'
-  for (let i = -1; i <= 1; i++) {
-    glow(c, i * 0.84, 0, 1.48, '#75baff4d')
-    glow(c, i * 0.84, 0, 0.54, '#d2edff98')
+// 天板。白線は地色と同じ画像に描き、縁の厚みと小口の印字は別に付ける。
+const paint = document.createElement('canvas')
+paint.width = 1310
+paint.height = 2048
+{
+  const c = paint.getContext('2d')
+  c.scale(1310 / 3.2, 2048 / 5)
+  c.fillStyle = '#194a84'
+  c.fillRect(0, 0, 3.2, 5)
+  // 球の跡と手のひらの拭き跡
+  for (let i = 0; i < 260; i++) {
+    c.fillStyle = i % 4 ? '#ffffff07' : '#00102c12'
+    c.beginPath()
+    c.ellipse(Math.random() * 3.2, Math.random() * 5, 0.02 + Math.random() * (i % 9 ? 0.03 : 0.3), 0.02 + Math.random() * 0.05, i, 0, 7)
+    c.fill()
   }
-  c.save()
-  c.transform(1, 0, -0.42, 1, 0, 0)
-  c.scale(0.54, 1)
-  glow(c, 0, 0.94, 2.84, '#72bcfc42')
-  for (const x of [-1.5, 0, 1.5]) {
-    c.save()
-    c.translate(x, 0)
-    c.scale(0.145, 1)
-    glow(c, 0, 0.75, 2.65, '#9ddcff32')
-    c.restore()
-  }
-  c.restore()
-  c.scale(1, 0.045)
-  glow(c, 0, 0, 2.94, '#d8eeffaa')
-}, undefined, stands)
-halo.material.transparent = true
-halo.material.blending = T.AdditiveBlending
-halo.material.depthWrite = false
-const opposite = halo.clone()
-opposite.position.x *= -1
-opposite.scale.x = -1
-stands.add(opposite)
-tableFrame(scene)
-box(12, 0.06, 1.2, ink, 0, -0.031, -5, stadium)
-box(9.8, 0.53, 0.12, ink, 0, 0.265, -4.46, stadium)
-surface(9.6, 0.43, 0, 0.265, -4.39, c => {
-  c.fillStyle = '#030b1d'
-  c.fillRect(0, 0, 9.6, 0.43)
-  for (const side of [-1, 1]) {
-    c.save()
-    c.translate(4.8 + side * 2.92, 0.22)
-    for (let i = 0; i < 10; i++) {
-      c.fillStyle = i % 6 === 0 ? '#69e5ff' : '#0a64d4'
-      c.fillRect(side * (1.36 + 0.05 * i), -0.135, 0.027, 0.27)
-    }
-    c.scale(0.00625, 0.00625)
-    c.transform(1, 0, -0.2, 1, 0, 0)
-    c.fillStyle = '#d2e6f8'
-    c.font = 'italic 900 40px Arial'
-    c.textAlign = 'center'
-    c.fillText('RALLY', 0, 14)
-    for (let i = 0; i < 6; i++) {
-      c.fillStyle = i < 2 ? '#ff8231' : '#448bbf'
-      c.fillRect(side * (86 + i * 23) - 7, -14, 14, 28)
-    }
-    c.restore()
-  }
-}, undefined, stadium)
-for (const s of [-1, 1]) {
-  box(0.12, 0.53, 12, ink, s * 4.84, 0.265, 1.6, stadium)
-  box(0.035, 0.015, 12, 0x74deff, s * 4.84, 0.535, 1.6, stadium).material.emissive.setHex(0x00bbff)
-  box(3.6, 0.014, 0.02, 0x73e6ff, s * 2.92, 0.495, -4.39, stadium).material.emissive.setHex(0x139bff)
+  c.fillStyle = '#f1f3f2'
+  c.fillRect(0, 0, 3.2, 0.036)
+  c.fillRect(0, 4.964, 3.2, 0.036)
+  c.fillRect(0, 0, 0.036, 5)
+  c.fillRect(3.164, 0, 0.036, 5)
+  c.fillRect(1.5945, 0, 0.011, 5)
 }
+const paintMap = new T.CanvasTexture(paint)
+paintMap.colorSpace = T.SRGBColorSpace
+paintMap.anisotropy = 16
+const top = film.surface(3.2, 5, { light: picture('light-table.webp'), paint: paintMap, gloss: 0.62, blur: 1.5, grit: 0.35, height: 1.021 })
+top.rotation.x = -Math.PI / 2
+top.position.y = 1.021
+scene.add(top)
+const slab = box(3.2, 0.04, 5, 0x123b74, 0, 1.0005, 0)
+slab.material.roughness = 0.5
+tableParts.push(slab)
+surface(3.06, 0.12, 0, 0.915, 2.4315, c => {
+  c.fillStyle = '#0b0d11'
+  c.fillRect(0, 0, 3.06, 0.12)
+  c.translate(1.53, 0.06)
+  c.scale(0.002, 0.002)
+  c.textAlign = 'center'
+  c.font = 'italic 900 44px Arial'
+  c.fillStyle = '#e9edf2'
+  c.fillText('RALLY', 0, 16)
+}, { roughness: 0.42 })
+// ネットの網目。糸はよりの明暗をつけ、離れても縞にならないよう縮小画像を持つ。
+const net = surface(3.4, 0.345, 0, 1.196, 0, (c) => {
+  c.fillStyle = '#0a0c0f'
+  for (let i = 0; i < 122; i++) c.fillRect(i * 0.028, 0, 0.0062, 0.345)
+  for (let i = 0; i < 13; i++) c.fillRect(0, i * 0.028, 3.4, 0.0062)
+}, { roughness: 0.9 })
+net.material.transparent = true
+net.material.side = T.DoubleSide
+net.material.forceSinglePass = true
+net.material.depthWrite = false
+const tape = box(3.4, 0.034, 0.016, 0xf2f2ee, 0, 1.379, 0)
+tape.material.roughness = 0.85
+const hem = box(3.4, 0.012, 0.010, 0x14161a, 0, 1.030, 0)
+hem.material.roughness = 0.85
 
 const studio = new T.Group()
 const grid = new T.GridHelper(80, 100, 0xbac9d7, 0xbac9d7)
@@ -296,14 +166,18 @@ const settings = $('#settings')
 const venueKey = 'rally.venue'
 function selectVenue(value) {
   const light = value !== 'arena'
-  stadium.visible = stands.visible = !light
+  stadium.visible = !light
   studio.visible = light
-  scene.background = light ? new T.Color(0xffffff) : backdrop.texture
-  scene.fog = light ? new T.Fog(0xffffff, 16, 32) : null
-  renderer.toneMapping = light ? T.NoToneMapping : T.ACESFilmicToneMapping
-  fill.intensity = light ? 0.53 : 0.7
-  sun.intensity = light ? 2.55 : 3.25
-  rim.intensity = light ? 1.9 : 2.1
+  scene.background = new T.Color(light ? 0xffffff : 0x020306)
+  scene.fog = light ? new T.Fog(scene.background, 15, 34) : null
+  film.studio = light
+  // アリーナの床には台の影が焼き込んである。
+  for (const part of tableParts) part.castShadow = light
+  scene.environmentIntensity = light ? 0.75 : 0.95
+  renderer.toneMappingExposure = light ? 1 : 1.24
+  fill.intensity = light ? 0.9 : 0.22
+  sun.intensity = light ? 1.7 : 2.5
+  rim.intensity = light ? 0.5 : 1.7
   document.body.dataset.venue = light ? 'grid' : 'arena'
   settings.querySelector('input[value="' + document.body.dataset.venue + '"]').checked = true
 }
@@ -325,55 +199,6 @@ settings.onchange = event => {
   }
 }
 
-box(3.2, 0.135, 5, 0x0b202f, 0, 0.91, 0)
-surface(3.2, 0.12, 0, 0.904, 2.502, c => {
-  c.fillStyle = '#041025'
-  c.fillRect(0, 0, 3.2, 0.12)
-  c.translate(1.6, 0.06)
-  c.scale(0.002, 0.002)
-  c.textAlign = 'center'
-  c.font = 'italic 900 40px Arial'
-  c.fillStyle = '#dcf7ff'
-  c.fillText('RALLY', 0, 14)
-  for (const side of [-1, 1]) {
-    c.fillStyle = '#28ccff'
-    c.fillRect(side * 705 - 72, -5, 144, 10)
-    for (let i = 0; i < 3; i++) c.fillRect(side * (604 - i * 18), -5, 9, 10)
-  }
-})
-box(3.21, 0.015, 5.01, 0xb4cbe0, 0, 0.962, 0)
-box(3.2, 0.045, 5, 0x143974, 0, 0.997, 0)
-surface(3.2, 5, 0, 1.021, 0, (c) => {
-  c.fillStyle = '#093357'
-  c.fillRect(0, 0, 3.2, 5)
-  // ネット際で弱まる光を天板の地色に重ねる。
-  const shade = c.createLinearGradient(0, 0, 0, 5)
-  shade.addColorStop(0, '#378dc552')
-  shade.addColorStop(0.49, '#000f2599')
-  shade.addColorStop(0.53, '#000f2560')
-  shade.addColorStop(1, '#398abe28')
-  c.fillStyle = shade
-  c.fillRect(0, 0, 3.2, 5)
-  grain(c, 13)
-}, { roughness: 0.55, roughnessMap: wear, bumpMap: wear, bumpScale: 0.00045 }).rotation.x = -Math.PI / 2
-for (const s of [-1, 1]) {
-  box(0.029, 0.004, 5, white, 1.576 * s, 1.022, 0)
-  box(3.18, 0.004, 0.03, white, 0, 1.022, 2.476 * s)
-}
-box(0.012, 0.004, 5, white, 0, 1.022, 0)
-// ネットの縦糸と横糸を1枚にまとめる。
-const net = surface(3.46, 0.34, 0, 1.195, 0, (c) => {
-  c.fillStyle = '#020a12'
-  for (let i = 0; i < 77; i++) c.fillRect(i * 0.045, 0, 0.007, 0.34)
-  for (let i = 0; i < 8; i++) c.fillRect(0, i * 0.045, 3.46, 0.007)
-})
-net.material.transparent = true
-net.material.alphaTest = 0.12
-net.material.side = T.DoubleSide
-net.material.forceSinglePass = true
-net.castShadow = true
-net.material.depthWrite = false
-box(3.52, 0.028, 0.042, white, 0, 1.38, 0)
 // 台の高さに柄の断面の半対角ぶんを加える。
 const gripFloor = 1.02 + Math.hypot(0.135, 0.105) / 2
 // 表の構えでは相手側（−Z）が赤、手前（+Z）が黒。
@@ -405,9 +230,32 @@ const home = players[0]
 let mode = 'menu'
 let hostReceived, queuedPose, localSwing, guestClock
 let room, guest = false, linked = false, hostTime = 0, localPose
-const ballColor = 0xff8005, ballGlow = 0xb24900
+const ballColor = 0xff8005, ballGlow = 0x4a1c00
 const ball = oval(radius, radius, radius, ballColor, 0, 1.6, -2.35)
 ball.material.emissive.setHex(ballGlow)
+// 球の継ぎ目と刻印。球面の u=0.25 が手前を向く。
+{
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 512
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, 1024, 512)
+  c.fillStyle = '#b9967a'
+  c.fillRect(0, 300, 1024, 2)
+  c.fillStyle = '#3b2412'
+  c.textAlign = 'center'
+  for (const x of [276, 788]) {
+    c.font = 'italic 900 44px Arial'
+    c.fillText('RALLY', x, 236)
+    c.font = '700 20px Arial'
+    c.fillText('★★★  40+', x, 266)
+  }
+  ball.material.map = new T.CanvasTexture(canvas)
+  ball.material.map.colorSpace = T.SRGBColorSpace
+  ball.material.map.anisotropy = 8
+}
+ball.castShadow = true
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const ripple = new T.Mesh(
   new T.RingGeometry(0.84, 1, 48),
@@ -427,6 +275,7 @@ pulse.material.color.setHex(0x82edff)
 cue.add(pulse)
 ball.add(cue)
 court.add(ball, shadow)
+film.unreflected(cue, pulse, ripple, shadow)
 // 光源は常に1個。台すれすれの球と打点付近のラバーだけを暖色で照らす。
 const spill = new T.PointLight(0xff6214, 0.036, 0.82)
 ball.add(spill)
@@ -499,6 +348,7 @@ function ballTrail() {
   }))
   trail.renderOrder = 2
   court.add(trail)
+  film.unreflected(trail)
   const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
   let length = 0, wasSmash = false, lifetime
   function sampleTrail(now, active, smash = false) {
@@ -529,7 +379,7 @@ function ballTrail() {
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
         // 炎は球のすぐ後ろで広がり、赤い尾の先に向かって細くなる。
-        let width = 0.072 * Math.sqrt(strength)
+        let width = 0.056 * Math.sqrt(strength)
         if (smash) {
           const flicker = Math.sin(3 * angle + time / 17)
           const flare = Math.min(1, (1 - strength) * 6)
@@ -541,7 +391,7 @@ function ballTrail() {
         positions.setXYZ(i * sides + j, point.x + vertical.x * y,
           point.y + across.y * x + vertical.y * y, point.z + across.z * x + vertical.z * y)
         if (smash) colors.setXYZW(i * sides + j, tint.r, tint.g, tint.b, 0.9 * Math.sqrt(strength))
-        else colors.setXYZW(i * sides + j, 1, 0.41 + 0.35 * strength, 0.13, 0.78 * strength ** 1.5)
+        else colors.setXYZW(i * sides + j, 1, 0.41 + 0.35 * strength, 0.13, 0.34 * strength ** 1.5)
       }
     }
     geometry.setDrawRange(0, (length - 1) * sides * 6)
@@ -604,7 +454,6 @@ function trackBall(now, dt, state, age, smash, chance) {
   impact.scale.setScalar((smash ? 1.85 : 1.05) * (1 - 0.62 * fade))
   impact.material.opacity = fade
   spill.intensity = ball.material.visible ? 0.036 + (smash ? 0.29 : 0.12) * fade * fade : 0
-  halo.material.opacity = 0.8 + 0.2 * (1 - T.MathUtils.smoothstep(now - cheerAt, 0, 750))
   const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
   sampleTrail(now, flying || state === 'toss', smash)
   pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
@@ -628,7 +477,7 @@ function frameCourt(side, age, serving) {
   const zoom = serving ? closeUp : 0.62 * closeUp
   const aim = serving ? 0.81 * zoom + 0.57 * rise : 1.03 * zoom + 0.68 * rise
   const field = serving ? 4.4 * zoom : 6 * zoom + 1.8 * rise
-  camera.position.set(1.12 * x + 1.48 * zoom, 5.1 - 2.55 * zoom, 10.8 + 1.65 * zoom)
+  camera.position.set(1.12 * x + 1.48 * zoom, 4.45 - 1.95 * zoom, 10.8 + 1.65 * zoom)
   // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
   const lob = age === undefined ? lobLift(ball.position.y) : 0
   camera.lookAt(0.11 * x, 0.82 + aim + 0.55 * lob, 0)
@@ -651,15 +500,8 @@ function frameCourt(side, age, serving) {
   }
 }
 function renderCourt(view) {
-  if (stands.visible) {
-    // 対人戦の左右と試合結果では画角が異なる。描画先だけを再利用する。
-    const height = Math.min(320, Math.ceil(innerHeight / 2.5))
-    backdrop.setSize(Math.max(1, Math.round(height * view.aspect)), height)
-    renderer.setRenderTarget(backdrop)
-    renderer.render(stands, view)
-    renderer.setRenderTarget(null)
-  }
-  renderer.render(scene, view)
+  const split = mode === 'duel' && !room && !finalists.visible
+  film.shoot(view, innerWidth / (split ? 2 : 1), innerHeight, previousFrame)
 }
 function resize() {
   const split = mode === 'duel' && !room
@@ -763,12 +605,12 @@ function announceResult(name) {
 }
 
 let cheerClip, cheerSource
-let cheerAt = -Infinity, spinCrowd = false
+let cheerAt = -Infinity, ovation = false
 loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
   .catch(error => console.warn('歓声を読み込めません', error))
 
 function celebrate(now, streak, smash) {
-  spinCrowd = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
+  ovation = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
   cheerAt = now
   if (!cheerClip || sound.state !== 'running') return
   cheerSource?.stop()
@@ -1028,7 +870,7 @@ function begin(now = performance.now()) {
   closeUp = 1
   sampleTrail(0, false)
   cheerAt = -Infinity
-  spinCrowd = false
+  ovation = false
   cheerSource?.stop()
   cheerSource = undefined
   voiceSource?.stop()
@@ -1956,7 +1798,7 @@ function drawResult(now, leftWon) {
       resultModels.push({ side, body: athlete(side, false, null, gripHeight, blue) })
     }
   }
-  drawCrowd(now, 0, (now - cheerAt) / 1000, spinCrowd)
+  drawCrowd(now, (now - cheerAt) / 1000, ovation)
   const view = resultCamera
   view.aspect = innerWidth / innerHeight
   const stacked = view.aspect <= 1.15
@@ -1980,6 +1822,7 @@ function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
   if (mode === 'menu') return
+  film.pace(now)
   if (!intro.hidden) drawIntro(guest ? hostTime : now)
   if (mode === 'duel') {
     flushPose()
@@ -2035,7 +1878,7 @@ function frame(now) {
     targetX, approach, highBall, tracking: phase === 'in' && bounced,
     pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
   const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
-  drawCrowd(now, ball.position.x, (now - cheerAt) / 1000, spinCrowd)
+  drawCrowd(now, (now - cheerAt) / 1000, ovation)
   const preview = !soloChallenge && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
   trackBall(now, dt, phase, tossAge, smash, chance)
@@ -2363,7 +2206,7 @@ function drawDuel(now, dt) {
     renderer.setViewport(x, 0, width, innerHeight)
     renderer.setScissor(x, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
-    drawCrowd(now, slot ? -ball.position.x : ball.position.x, (now - cheerAt) / 1000, spinCrowd)
+    drawCrowd(now, (now - cheerAt) / 1000, ovation)
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (chance ||
