@@ -219,11 +219,11 @@ function selectVenue(value) {
   document.body.dataset.venue = light ? 'grid' : 'arena'
   settings.querySelector('input[value="' + document.body.dataset.venue + '"]').checked = true
 }
-let savedVenue = 'grid'
+let savedVenue
 try {
   savedVenue = localStorage.getItem(venueKey)
 } catch {
-  // サイトデータが制限されていても白グリッドで開始できる。
+  // サイトデータが制限されていてもアリーナで開始できる。
   $('#storage-note').hidden = false
 }
 selectVenue(savedVenue ?? settings.querySelector('input:checked').value)
