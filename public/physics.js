@@ -170,9 +170,10 @@ export function cpuReceive(level, startX, path, rollStreak = 0, challenge = fals
 
 export function cpuReturn(level, receive, path, challenge, random) {
   const { contact, reachable, stretched, rollDirection } = receive
-  const attack = random >= 0.9 && path.first === undefined && !path.isSmash && path.smashAt === undefined
-  if (!challenge && reachable && !stretched && !rollDirection && !receive.stretch &&
-      (attack || (smashWindow(path, path.catchAt) && contact.y >= smashHeight))) {
+  const expert = level === cpuLevels.expert
+  const attack = !stretched && random >= (expert ? 0.75 : 0.9) && path.first === undefined && !path.isSmash && path.smashAt === undefined
+  const high = smashWindow(path, path.catchAt) && (expert || (!stretched && contact.y >= smashHeight))
+  if (!challenge && reachable && !rollDirection && !receive.stretch && (attack || high)) {
     const smash = flight({ ...contact, z: -contact.z }, path.vx, {
       power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
     }, 0, 'smash')
@@ -407,10 +408,10 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   const center = Math.max(0, 1 - Math.abs(x) / 0.9)
   const edgeAssist = x * sideTilt > 0 ? 0.055 : 0.07 - 0.03 * crossTwist
   const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + 0.018 * center + edgeAssist * edge))
-  const landingX = width * Math.tanh(rawX / width) + 7 * wide * wide * Math.sign(sideTilt)
+  const landingX = width * Math.tanh(rawX / width) + 7.5 * wide * wide * Math.sign(sideTilt)
   // カットは弱い振りでも手首で横にこすれる。着地点を保ち、空中の弧と着台時の進行方向に反映する。
   // 小さなひねりには敏感に、強くひねるほど増加を緩やかにする。
-  const curve = spin + slice * 2.45 * twist / (1 + 1.2 * Math.abs(twist))
+  const curve = 1.1 * (spin + slice * 2.45 * twist / (1 + 1.2 * Math.abs(twist)))
   const horizontal = (t) => {
     const u = t / land
     return x + (landingX - x) * u + curve * u * (u - 1)
