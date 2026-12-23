@@ -8,6 +8,7 @@
 | `stands.webp` / `stands-up.webp` / `stands-down.webp` | 客席。静かなとき、歓声の2コマ | `crowd.py` で観客を造形し、`stadium.py` でレンダリング |
 | `surroundings.webp` | 選手と用具に映り込む会場の全天球画像 | `stadium.py env` |
 | `light-court.webp` / `light-table.webp` | 床と天板のライトマップ | `stadium.py court` / `table` |
+| `guide-*.webp` | スマホの握り、トス、フォア、バック | 制作時のThree.js製の右手モデル（ゲーム本体とは別）を正投影。打球は動作の0・50・100%を並べ、端末の先端軌道を矢印にして1208×604で出力 |
 
 ## 作り直す
 

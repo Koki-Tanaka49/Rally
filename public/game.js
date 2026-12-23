@@ -1,3 +1,4 @@
+import { swingGuide } from './guide.js'
 import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
@@ -1224,7 +1225,7 @@ let shiftHeld = false
 addEventListener('keyup', (e) => { shiftHeld = e.shiftKey })
 addEventListener('blur', () => { shiftHeld = false })
 addEventListener('keydown', (e) => {
-  if (cup.open || settings.open || $('#transfer').open) return
+  if (swingGuide.open || cup.open || settings.open || $('#transfer').open) return
   if (e.code === 'Escape') return menu()
   if (mode === 'menu') return
   if (mode === 'duel') {
@@ -1239,6 +1240,7 @@ addEventListener('keydown', (e) => {
     requestToss()
   }
   if (e.code === 'Space') {
+    if (e.target === $('#open-guide')) return
     e.preventDefault()
     if (!e.repeat && phase !== 'idle')
       swing({
@@ -1339,6 +1341,7 @@ function pairing(now = performance.now()) {
   if (!phoneReady && now < goAt) goAt = undefined
   const preparing = mode === 'duel' || document.body.classList.contains('solo-pairing')
   if (phoneReady && goAt === undefined && preparing && result.hidden) goAt = now + 1000
+  if (swingGuide.open && (phoneReady || !preparing || document.body.classList.contains('offline'))) swingGuide.close()
   if (phoneReady) drawIntro(now)
   else intro.hidden = true
   selectMusic(result.hidden && (phoneReady || (mode === 'solo' && !preparing)))
