@@ -26,6 +26,8 @@ for (const [name, { lo, size, vertices, triangles, at }] of Object.entries(index
   geometry.setIndex(new T.BufferAttribute(read(vertices > 65535 ? Uint32Array : Uint16Array, triangles * 3), 1))
   shapes[name] = geometry
 }
+// 影と映り込みには、同じ部品の軽い形を使う。
+for (const [name, geometry] of Object.entries(shapes)) geometry.userData.lite = shapes[name + '.lite']
 export const shape = name => shapes[name]
 
 const noise = `

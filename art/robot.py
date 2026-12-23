@@ -227,14 +227,20 @@ part('lens', 0.0025,
      (mirror(lambda x, y, z: ellipsoid((0, -0.655, 0), (0.0205, 0.014, 0.052))(x, y, z)), STEEL, (-.03, -.68, -.06), (.03, -.63, .06), 900), reach=0.02)
 
 
-def build(name):
+def build(job):
+    """'部品名' は見える面、'部品名.lite' は影と映り込みに使う軽い形。"""
+    name, _, lite = job.partition('.')
     step, components, reach = parts[name]
-    detail = 1 if name.startswith('table') else 0.42
+    # 広いつや面の多い胴は、粗いと照り返しが波打つ。
+    if lite:
+        detail = 0.05 if name.startswith('table') else 0.03
+    else:
+        detail = 0.3 if name.startswith('table') or name == 'torso' else 0.17
     everything = union(*[c[0] if callable(c[0]) else union(*[box(*b) for b in c[0]]) for c in components])
     out = dict(position=[], normal=[], color=[], surface=[], index=[])
     base = 0
     for f, (color, rough, metal, glow, team), lo, hi, keep in components:
-        v, t, n = mesh(f, lo, hi, step, max(260, int(keep * detail))) if callable(f) else bricks(f, 0.006)
+        v, t, n = mesh(f, lo, hi, step, max(60 if lite else 160, int(keep * detail))) if callable(f) else bricks(f, 0.006)
         ao = occlusion(everything, v, n, reach)
         one = np.ones((len(v), 1), F)
         out['position'].append(v)
@@ -244,7 +250,7 @@ def build(name):
         out['surface'].append(np.hstack([one * rough, one * metal, one * glow, ao[:, None]]))
         out['index'].append(t + base)
         base += len(v)
-    return name, {k: np.concatenate(v) for k, v in out.items()}
+    return job, {k: np.concatenate(v) for k, v in out.items()}
 
 
 if __name__ == '__main__':
@@ -252,12 +258,12 @@ if __name__ == '__main__':
     want = sys.argv[1:]
     done = pickle.loads(cache.read_bytes()) if want and cache.exists() else {}
     with ProcessPoolExecutor(4, multiprocessing.get_context('fork')) as pool:
-        for name, m in pool.map(build, [k for k in parts if not want or k in want]):
+        for name, m in pool.map(build, [k + lite for k in parts if not want or k in want for lite in ('', '.lite')]):
             done[name] = m
             print(name, len(m['position']), len(m['index']), np.round(m['position'].min(0), 3), np.round(m['position'].max(0), 3), flush=True)
     cache.write_bytes(pickle.dumps(done))
     head, chunks, at = {}, [], 0
-    for name in parts:
+    for name in [k + lite for k in parts for lite in ('', '.lite')]:
         if name not in done:
             continue
         m = done[name]

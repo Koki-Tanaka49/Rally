@@ -55,13 +55,15 @@ function drawFace(happy) {
   return texture
 }
 {
-  const { position } = shape('visor').attributes
-  const uv = new Float32Array(position.count * 2)
-  for (let i = 0; i < position.count; i++) {
-    uv[2 * i] = 0.5 + position.getX(i) / 0.36
-    uv[2 * i + 1] = 0.5 + (position.getY(i) + 0.012) / 0.225
+  for (const geometry of [shape('visor'), shape('visor.lite')]) {
+    const { position } = geometry.attributes
+    const uv = new Float32Array(position.count * 2)
+    for (let i = 0; i < position.count; i++) {
+      uv[2 * i] = 0.5 + position.getX(i) / 0.36
+      uv[2 * i + 1] = 0.5 + (position.getY(i) + 0.012) / 0.225
+    }
+    geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
   }
-  shape('visor').setAttribute('uv', new T.BufferAttribute(uv, 2))
 }
 // 背中の装甲に入れる印刷。両脇の点検表示は細かな文字でそれらしく見せる。
 function backPrint(number) {
@@ -131,13 +133,16 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   function focus(camera, ball, foreground) {
     if (foreground) ball.getWorldPosition(target).project(camera)
     for (const mesh of panels) {
-      if (!foreground || (racket && !racket.visible && mesh.userData.striking)) {
-        mesh.material.opacity = 1
-        continue
+      let opacity = 1
+      if (foreground && !(racket && !racket.visible && mesh.userData.striking)) {
+        mesh.getWorldPosition(center).project(camera)
+        const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
+        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.085, 0.23)
       }
-      mesh.getWorldPosition(center).project(camera)
-      const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
-      mesh.material.opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.085, 0.23)
+      mesh.material.opacity = opacity
+      // 奥行きの下描きが要るのは透けている間だけ。
+      mesh.material.depthWrite = opacity === 1
+      mesh.children[0].visible = opacity < 1
     }
   }
   // 手前の選手は部位ごとに透けるので、材質も部位ごとに持つ。

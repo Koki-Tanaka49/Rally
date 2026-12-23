@@ -42,7 +42,7 @@ export function camera(renderer, scene) {
     #include <tonemapping_pars_fragment>
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main() {
-      vec3 color = texture2D(map, at).rgb + texture2D(bloom, at).rgb * mix(.085, .012, studio);
+      vec3 color = texture2D(map, at).rgb + texture2D(bloom, at).rgb * .085 * (1. - studio);
       vec2 off = (at - .5) * vec2(min(aspect, 1.8), 1.);
       color *= mix(1. - .42 * smoothstep(.25, 1.05, length(off)), 1., studio);
       color = studio > .5 ? min(color, 1.) : ACESFilmicToneMapping(color);
@@ -146,12 +146,12 @@ export function camera(renderer, scene) {
           float soft = look.y * (.9 + .2 * worn);
           vec2 span = vec2(.0045, .011) * soft;
           vec3 seen = vec3(0.);
-          for (int i = 0; i < 12; i++) {
-            float a = (float(i) + turn.x) * 2.39996, r = sqrt((float(i) + .5 + turn.y) / 12.);
+          if (on > 0.) for (int i = 0; i < 8; i++) {
+            float a = (float(i) + turn.x) * 2.39996, r = sqrt((float(i) + .5 + turn.y) / 8.);
             vec3 s = textureLod(mirror, uv + vec2(cos(a), sin(a)) * r * span, soft * .85 + .4).rgb;
             seen += min(s, look.w);
           }
-          seen /= 12.;
+          seen /= 8.;
           float shine = clamp(fresnel * look.x * 2.6 * (.88 + .24 * worn), 0., 1.) * on;
           gl_FragColor = vec4(base * bright * (1. - shine) + seen * shine, 1.);
         }`,
@@ -162,22 +162,42 @@ export function camera(renderer, scene) {
     return mesh
   }
 
-  // 重い端末では解像度、鏡像の順に落とす。戻すと画質が行き来するので下げたままにする。
-  const levels = [{ pixels: 2, mirror: 0.5 }, { pixels: 1.5, mirror: 0.5 }, { pixels: 1.1, mirror: 0.35 }, { pixels: 0.8, mirror: 0 }]
+  // 重い端末では解像度と鏡像を段階的に落とす。戻すと画質が行き来するので下げたままにする。
+  const levels = [{ pixels: 1.5, mirror: 0.35 }, { pixels: 1.25, mirror: 0.25 }, { pixels: 1, mirror: 0 }, { pixels: 0.75, mirror: 0 }]
   let level = 0, slow = 0, frames = 0, last = 0
   function pace(now) {
     const dt = now - last
     last = now
     if (dt <= 0 || dt > 250 || document.hidden) return
-    slow += dt
-    if (++frames < 90) return
-    const mean = slow / frames
+    // 毎秒50コマに届かないコマの割合で見る。読み込み中の一度きりの引っかかりには反応しない。
+    if (dt > 20.5) slow++
+    if (++frames < 60) return
+    if (slow > frames / 2) level = Math.min(levels.length - 1, level + 1)
     slow = frames = 0
-    if (mean > 24 && level < levels.length - 1) level++
+  }
+
+  // 影だけを描くときのカメラ。どの面も画角に入らない向きへ置く。
+  const away = new T.PerspectiveCamera(1, 1, 0.1, 0.2)
+  away.position.y = 60
+  away.lookAt(0, 90, 0)
+  away.updateMatrixWorld()
+  const blank = new T.WebGLRenderTarget(1, 1)
+  const swapped = []
+  function lighten() {
+    scene.traverseVisible(mesh => {
+      const full = mesh.geometry
+      if (!full?.userData.lite) return
+      swapped.push(mesh, full)
+      mesh.geometry = full.userData.lite
+    })
+  }
+  function restore() {
+    for (let i = 0; i < swapped.length; i += 2) swapped[i].geometry = swapped[i + 1]
+    swapped.length = 0
   }
 
   const size = new T.Vector2()
-  let bright = false
+  let bright = false, drawn
   const hidden = []
   /** width × height は CSS ピクセル。描画先のビューポートは呼び出し側が設定しておく。 */
   function shoot(source, width, height, now) {
@@ -185,11 +205,19 @@ export function camera(renderer, scene) {
     const ratio = Math.min(pixels, devicePixelRatio)
     size.set(Math.max(2, Math.ceil(width * ratio / 2) * 2), Math.max(2, Math.ceil(height * ratio / 2) * 2))
     film.setSize(size.x, size.y)
-    renderer.shadowMap.needsUpdate = true
+    lighten()
+    // 分割画面の2枚目は、同じ瞬間の影を使い回す。
+    if (now !== drawn) {
+      drawn = now
+      renderer.shadowMap.needsUpdate = true
+      renderer.setRenderTarget(blank)
+      renderer.render(scene, away)
+    }
     for (const item of mirrors) {
       let shown = item.mesh.visible
       item.mesh.traverseAncestors(parent => { shown &&= parent.visible })
-      item.on.value = shown && mirror ? bright ? 0.3 : 1 : 0
+      // 白い背景では映り込みがほとんど見えないので描かない。
+      item.on.value = shown && mirror && !bright ? 1 : 0
       if (!item.on.value) continue
       item.target.setSize(Math.ceil(size.x * mirror), Math.ceil(size.y * mirror))
       item.mesh.visible = false
@@ -198,12 +226,13 @@ export function camera(renderer, scene) {
       for (const mesh of hidden) mesh.layers.enable(0)
       item.mesh.visible = true
     }
+    restore()
     renderer.setRenderTarget(film)
     renderer.render(scene, source)
 
     let from = film
     let w = size.x, h = size.y
-    glow.forEach((target, i) => {
+    if (!bright) glow.forEach((target, i) => {
       w = Math.max(2, w >> 1)
       h = Math.max(2, h >> 1)
       target.setSize(w, h)
@@ -213,7 +242,7 @@ export function camera(renderer, scene) {
       run(shrink, target, true)
       from = target
     })
-    for (let i = glow.length - 1; i > 0; i--) {
+    for (let i = glow.length - 1; i > 0 && !bright; i--) {
       spread.uniforms.map.value = glow[i].texture
       spread.uniforms.texel.value.set(1 / glow[i].width, 1 / glow[i].height)
       run(spread, glow[i - 1], false)
