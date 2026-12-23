@@ -259,7 +259,8 @@ test('中央では少し広く狙え、端から同じ側への強い傾きは�
     const play = (x, tilt) => flight({ ...center, x: x * side }, x * side / 0.54,
       { ...shot, direction: side, sideTilt: tilt * side }).result
     assert.equal(play(0, 0.87), 'イン')
-    assert.equal(play(0, 0.88), 'イン')
+    assert.equal(play(0, 0.875), 'イン')
+    assert.equal(play(0, 0.88), 'アウト')
     assert.equal(play(0, 0.885), 'アウト')
     assert.equal(play(0.9, 0.862), 'アウト')
     assert.equal(play(1.4, 0.905), 'アウト')
@@ -295,11 +296,12 @@ test('端から同じ側を狙うと面の向きでインからアウトへ移�
       const position = safe.at(safe.impact).x * side
       assert.ok(position < previous)
       previous = position
-      assert.equal(outward(0.9).result, 'イン')
+      assert.equal(outward(0.89).result, 'イン')
+      assert.equal(outward(0.9).result, edge === 1.4 ? 'アウト' : 'イン')
       assert.equal(outward(0.99).result, 'アウト')
       for (const aimSide of [-1, 1]) {
         const p = flight(origin, vx, { ...shot, direction: aimSide, sideTilt: aimSide * 0.9, twist: aimSide })
-        assert.equal(p.result, 'イン')
+        assert.equal(p.result, edge === 1.4 && aimSide === side ? 'アウト' : 'イン')
         assert.ok(aimSide * p.at(p.impact).x > 1.3)
       }
     }
@@ -434,10 +436,10 @@ test('同じひねりでも速球だけが大きく曲がり、遅球は弱く�
       const bend = (p.at(t).x / 2 - p.at(t / 2).x) * twist
       assert.equal(p.result, 'イン')
       if (fast) {
-        assert.ok(Math.abs(bend - 0.25) < 0.001)
+        assert.ok(Math.abs(bend - 0.275) < 0.001)
         const half = play(twist / 2)
         const halfBend = (half.at(t).x / 2 - half.at(t / 2).x) * twist
-        assert.ok(Math.abs(halfBend - 0.125) < 0.001)
+        assert.ok(Math.abs(halfBend - 0.1375) < 0.001)
         assert.ok((p.vx - half.vx) * twist > 0)
       } else if (params.power === 0.25) {
         assert.ok(bend > 0 && bend < 0.125)
@@ -503,7 +505,7 @@ test('振り下ろしはすくいより高く、強く切るほど着台時に�
     const p = play(1, side)
     assert.equal(p.result, 'イン')
     const curve = side * (p.at(p.impact).x / 2 - p.at(p.impact / 2).x)
-    assert.ok(curve > 0.4 && curve < 0.44)
+    assert.ok(curve > 0.45 && curve < 0.47)
     assert.ok(side * p.vx > 0)
   }
 })
@@ -841,12 +843,13 @@ test('人は中央から左右の台端へ走り、台外の打点も台端か�
   }
 })
 
-test('CPUは通常ラリーで余裕があるときだけ10%でスマッシュを打つ', () => {
+test('CPUは通常ラリーで余裕があるときだけ最強25%、他は10%でスマッシュを打つ', () => {
   const path = flight(center, 0, shot)
   for (const level of Object.values(cpuLevels)) {
     const receive = cpuReceive(level, 0, path)
-    assert.equal(cpuReturn(level, receive, path, false, 0.8999), undefined)
-    const smash = cpuReturn(level, receive, path, false, 0.9)
+    const threshold = level === cpuLevels.expert ? 0.75 : 0.9
+    assert.equal(cpuReturn(level, receive, path, false, threshold - 0.0001), undefined)
+    const smash = cpuReturn(level, receive, path, false, threshold)
     assert.equal(smash.isSmash, true)
     assert.equal(smash.result, 'イン')
     assert.equal(cpuReturn(level, receive, path, true, 0.95), undefined)
@@ -854,6 +857,19 @@ test('CPUは通常ラリーで余裕があるときだけ10%でスマッシュ�
       assert.ok(!cpuReturn(level, cpuReceive(level, 0, ball), ball, false, 0.95)?.isSmash)
     for (const condition of [{ stretched: true }, { stretch: 1 }, { rollDirection: -1 }, { reachable: false }])
       assert.ok(!cpuReturn(level, { ...receive, ...condition }, path, false, 0.95)?.isSmash)
+  }
+})
+
+test('最強は頂点前の低い打点でも浮き球をスマッシュで台に収める', () => {
+  for (const direction of [-1, 1]) {
+    const path = flight({ ...center, y: 1.9 }, 0, { ...shot, power: 0.15, direction })
+    assert.ok(path.catchAt < path.smashAt)
+    for (const level of [cpuLevels.hard, cpuLevels.expert]) {
+      const receive = cpuReceive(level, 0, path)
+      const reply = cpuReturn(level, receive, path, false, 0)
+      if (level === cpuLevels.hard) assert.equal(reply, undefined)
+      else assert.ok(reply.isSmash && reply.result === 'イン')
+    }
   }
 })
 
@@ -870,7 +886,9 @@ test('CPUは余裕を持って打てる高い浮き球を、ロブの抽選よ�
       assert.equal(cpuReturn(level, receive, path, true, random), undefined)
     }
     for (const conditions of [{ reachable: false }, { stretched: true }, { contact: { ...receive.contact, y: 1.6 } }]) {
-      assert.equal(cpuReturn(level, { ...receive, ...conditions }, path, false, 0), undefined)
+      const reply = cpuReturn(level, { ...receive, ...conditions }, path, false, 0)
+      if (level === cpuLevels.expert && conditions.reachable !== false) assert.ok(reply.isSmash && reply.result === 'イン')
+      else assert.equal(reply, undefined)
     }
     for (const conditions of [{ rollDirection: 1 }, { stretch: 1 }]) {
       assert.equal(cpuReturn(level, { ...receive, ...conditions }, path, false, 0), undefined)
@@ -900,8 +918,10 @@ test('浮き玉は全難易度で逆端でも横転も腕伸ばしもせず、�
       assert.deepEqual([r.rollDirection, r.missRoll, r.stretch, r.rollStreak], [0, 0, 0, 0])
       for (const random of [0, 1]) {
         const reply = cpuReturn(level, r, path, false, random)
-        if (r.reachable && !r.stretched) assert.ok(reply.isSmash)
-        else assert.equal(reply, undefined)
+        if (r.reachable && (level === cpuLevels.expert || !r.stretched)) {
+          assert.ok(reply.isSmash)
+          assert.equal(reply.result, 'イン')
+        } else assert.equal(reply, undefined)
       }
     }
   }
