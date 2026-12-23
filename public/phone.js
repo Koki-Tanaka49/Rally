@@ -1,8 +1,10 @@
+import { swingGuide } from './guide.js'
 import { buttonClick, enableSound, hitBall, previewHit } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
 const guide = document.querySelector('#grip-guide')
+const openGuide = document.querySelector('#open-guide')
 const picker = document.querySelector('#phone-gear')
 picker.onchange = () => {
   if (!picker.hidden && socket.open) socket.send(JSON.stringify({ changeGear: picker.value }))
@@ -73,6 +75,7 @@ async function keepScreenOn(session) {
   }
 }
 function stop(message) {
+  openGuide.hidden = false
   guide.hidden = !['構える', '向きを合わせ直す', 'そのまま動かさずに…', '立てて再試行'].includes(message)
   picker.hidden = appeal.hidden = true
   hitIndicator.hidden = true
@@ -156,6 +159,7 @@ function connect() {
   }, (message, released, retry) => {
     disconnect.hidden = true
     tuning.close()
+    swingGuide.close()
     stop(message)
     button.disabled = !!released
     button.onclick = connect
@@ -176,6 +180,7 @@ async function start() {
     return stop('センサー非対応です')
   const session = detector(() => current.send(JSON.stringify({ toss: true })))
   trySound.hidden = true
+  openGuide.hidden = true
   detect = session
   try {
     const permissions = Promise.all(

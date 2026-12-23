@@ -683,7 +683,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: clamp(10px, 2.3vmin, 24px);
+  gap: clamp(5px, 1.1vh, 14px);
   color: var(--team);
   background: radial-gradient(ellipse at 50% 100%, #1263e619, transparent 70%);
 }
@@ -693,16 +693,16 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 #pairing h2, #solo-card h2, #pairing strong {
   margin: 0;
-  font: italic 1000 clamp(32px, 7vmin, 72px)/1 Arial, sans-serif;
+  font: italic 1000 clamp(24px, 4.5vh, 56px)/1 Arial, sans-serif;
   letter-spacing: -.05em;
 }
 #pairing img, #pairing strong {
-  width: min(36vw, 42vh, 300px);
+  width: var(--pair-size);
   aspect-ratio: 1;
   border-radius: 4%;
 }
 #pairing img, .solo-pairing #qr {
-  padding: 1.4%;
+  padding: 6px;
   background: white;
   box-shadow: 0 12px 48px #14294124, 0 0 0 3px var(--team);
 }
@@ -812,7 +812,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   width: fit-content;
 }
 .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) #qr {
-  width: min(70vw, 42vh, 300px, max(110px, 100vh - 226px));
+  width: var(--pair-size);
   padding: 6px;
   border-radius: 4%;
 }
@@ -1137,8 +1137,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font-size: clamp(12px, 2vmin, 18px);
 }
 
-[data-remote] #pairing article { gap: min(1.6vh, 14px) }
-[data-remote] #pairing img, [data-remote] #pairing strong { width: min(70vw, 38vh, 300px) }
 #ping {
   position: absolute;
   bottom: var(--edge);
@@ -1246,15 +1244,128 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 #match-gear label { flex: 1; display: grid; gap: 6px; margin-top: 12px; font-weight: bold; --team: #115bab }
 #match-gear label + label { --team: #ba2440 }
 #pairing article:has(.cup-gear) h2 { font-size: min(3vw, 5vh) }
-@media (height < 640px) {
-  #pairing article, .solo-pairing #solo-card:has(#qr[src]:not([hidden])) { gap: 6px }
-  #pairing img, #pairing strong, .solo-pairing #solo-card:has(#qr[src]:not([hidden])) #qr {
-    width: min(34vw, 41vh, max(110px, 100vh - 230px));
-  }
-}
 @media (height < 740px) {
   #tournament { padding-block: 16px }
   #rounds section { gap: 5px }
   #rounds section > div { padding-block: 4px }
   #tournament button { margin-top: 12px }
+}
+
+/* 接続画面ではQRの下、操作ボタンの上に4コマ分の場所を取る。 */
+.court {
+  --guide-bottom: calc(var(--edge) + 56px);
+  --guide-height: min(26vh, 250px);
+  --pair-size: min(34vw, 32vh, 300px, max(110px, 100vh - var(--guide-height) - var(--guide-bottom) - 222px));
+}
+.court[data-remote] {
+  --pair-size: min(70vw, 32vh, 300px, max(110px, 100vh - var(--guide-height) - var(--guide-bottom) - 250px));
+}
+.court #open-guide {
+  display: none;
+  z-index: 1;
+  inset: auto 0 var(--guide-bottom);
+  margin: auto;
+  width: min(94vw, 130vh, 1200px);
+  height: var(--guide-height);
+  padding: 0;
+  color: var(--navy);
+  font: 800 clamp(14px, 1.9vh, 19px) system-ui;
+}
+.court #open-guide:active { transform: none }
+.court #open-guide > span:first-child {
+  margin-left: 16px;
+  color: #125bb7;
+  font-size: .85em;
+}
+.solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #open-guide,
+.court:not(.offline):has(#pairing:not([hidden])) #open-guide { display: block }
+.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])),
+.court:not(.offline) #pairing {
+  padding-bottom: calc(var(--guide-height) + var(--guide-bottom));
+}
+@media (min-width: 940px) {
+  .court:not(.offline):is(.solo-pairing:has(#qr[src]:not([hidden])), :has(#pairing:not([hidden]))) #music-level {
+    bottom: var(--edge);
+    right: 50%;
+    translate: 50% 0;
+  }
+  .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #reload { bottom: auto; top: calc(var(--edge) + 62px) }
+}
+.guide-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 6px;
+}
+.guide-card {
+  display: grid;
+  justify-items: center;
+  background: white;
+  padding: 8px 0;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px #14294114;
+  font: bold clamp(12px, 1.55vh, 16px)/1.4 system-ui;
+}
+.guide-card b { font-size: 1.12em }
+.guide-card b span {
+  display: inline-block;
+  background: #155ed1;
+  color: white;
+  width: 1.45em;
+  line-height: 1.45;
+  border-radius: 50%;
+  text-align: center;
+  margin-right: 6px;
+}
+.guide-card img { width: 100%; height: auto }
+#open-guide img { height: min(14vh, 150px); object-fit: contain }
+#open-guide small, .phone #open-guide[hidden] { display: none }
+#open-guide:hover .guide-card { outline: 2px solid #155ed1 }
+.phone #open-guide { background: white; color: var(--navy) }
+#guide {
+  width: min(940px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 0 16px 16px;
+  border: none;
+  border-radius: 20px;
+  background: #edf4fb;
+  color: var(--navy);
+  text-shadow: none;
+  overscroll-behavior: contain;
+}
+#guide::backdrop { background: #071b34b8 }
+#guide header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: inherit;
+  padding: 12px 0;
+}
+#guide h2 { margin: 0; font-size: clamp(16px, 4.4vw, 24px) }
+#guide button {
+  position: static;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--navy);
+  color: white;
+  font: bold 14px system-ui;
+  border-radius: 24px;
+}
+#guide p { margin: 0 0 12px; font-size: 14px; line-height: 1.6 }
+#guide .guide-cards { grid-template-columns: 1fr 1fr }
+#guide .guide-card { font-size: clamp(15px, 2.2vh, 19px); padding: 12px 0 }
+#guide small { font-weight: 500; color: #475e7b; margin-top: 5px }
+#guide .phases { display: flex; justify-content: space-around; width: 100%; grid-row: 3; margin: 0 0 8px }
+#guide .phases span:nth-child(2) { color: #155ed1; font-weight: bold }
+@media (max-width: 700px) {
+  #guide .guide-cards { grid-template-columns: 1fr }
+}
+@media (height < 680px), (width < 940px) {
+  .court { --guide-height: 44px }
+  .court #open-guide { width: min(360px, 94vw); border-radius: 24px; background: white; box-shadow: 0 2px 12px #14294124 }
+  #open-guide .guide-cards { display: none }
 }
