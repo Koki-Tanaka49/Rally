@@ -178,7 +178,7 @@ export function camera(renderer, scene) {
     // 毎秒50コマに届かないコマの割合で見る。読み込み中の一度きりの引っかかりには反応しない。
     if (dt > 20.5) slow++
     if (++frames < 60) return
-    if (slow > frames / 2) level = Math.min(levels.length - 1, level + 1)
+    if (slow > frames / 4) level = Math.min(levels.length - 1, level + 1)
     slow = frames = 0
   }
 
