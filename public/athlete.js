@@ -1,6 +1,7 @@
 import * as T from './three.module.js'
 import { coat, shape } from './models.js'
 import { radius, toss } from './physics.js'
+import { unreflected } from './picture.js'
 
 export const palmHeight = 0.044
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
@@ -299,6 +300,12 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     thumb.add(tip)
     part(thumb, 'thumb')
     part(tip, 'thumbTip')
+    // 指の影と映り込みは手のひらに紛れて見分けがつかない。
+    for (const digit of [fingers[0], thumb]) digit.traverse(mesh => {
+      if (!mesh.isMesh) return
+      mesh.castShadow = false
+      unreflected(mesh)
+    })
     if (side < 0) hand.traverse(mesh => { mesh.userData.striking = true })
     arms.push((target, cross, open, tuck, sleep) => {
       shoulder.set(side * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)

@@ -1,6 +1,6 @@
 import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
-import { camera as filmCamera } from './picture.js'
+import { camera as filmCamera, unreflected } from './picture.js'
 import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
@@ -275,7 +275,7 @@ pulse.material.color.setHex(0x82edff)
 cue.add(pulse)
 ball.add(cue)
 court.add(ball, shadow)
-film.unreflected(cue, pulse, ripple, shadow)
+unreflected(cue, pulse, ripple, shadow)
 // 光源は常に1個。台すれすれの球と打点付近のラバーだけを暖色で照らす。
 const spill = new T.PointLight(0xff6214, 0.036, 0.82)
 ball.add(spill)
@@ -348,7 +348,7 @@ function ballTrail() {
   }))
   trail.renderOrder = 2
   court.add(trail)
-  film.unreflected(trail)
+  unreflected(trail)
   const direction = new T.Vector3(), across = new T.Vector3(), vertical = new T.Vector3()
   let length = 0, wasSmash = false, lifetime
   function sampleTrail(now, active, smash = false) {

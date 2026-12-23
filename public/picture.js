@@ -13,6 +13,10 @@ const pass = (uniforms, fragmentShader, options) => new T.ShaderMaterial({
   vertexShader: cover, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...options,
 })
 
+// 鏡像のカメラには見せない層。
+const direct = 1
+export const unreflected = (...meshes) => { for (const mesh of meshes) mesh.layers.set(direct) }
+
 export function camera(renderer, scene) {
   // 浮動小数点へ描けない環境では8bitに切り替える。白飛びは早まるが、同じ流れで描ける。
   const type = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float'].some(name => renderer.extensions.has(name)) ? T.HalfFloatType : T.UnsignedByteType
@@ -67,7 +71,7 @@ export function camera(renderer, scene) {
   const mirrors = []
   const view = new T.PerspectiveCamera()
   const plane = new T.Plane(), clip = new T.Vector4(), q = new T.Vector4()
-  function reflect(source, { height, target, matrix }) {
+  function reflect(source, height, { target, matrix }) {
     view.position.copy(source.position)
     view.position.y = 2 * height - source.position.y
     const { x, y, z } = source.getWorldDirection(plane.normal)
@@ -76,7 +80,7 @@ export function camera(renderer, scene) {
     view.lookAt(view.position.x + x, view.position.y - y, view.position.z + z)
     view.projectionMatrix.copy(source.projectionMatrix)
     view.updateMatrixWorld()
-    matrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+    matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(view.projectionMatrix).multiply(view.matrixWorldInverse)
     plane.normal.set(0, 1, 0)
     plane.constant = -height - 0.002
@@ -95,13 +99,15 @@ export function camera(renderer, scene) {
 
   /** 照明を焼き込んだ平面。競技中の影と、荒れたつやでぼけた映り込みを重ねる。 */
   function surface(width, depth, { light, paint, gloss, blur, grit, glare = 2.4, height = 0 }) {
-    const target = half({ generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter })
-    const matrix = { value: new T.Matrix4() }
+    // 分割画面では視点ごとに鏡像を持つ。
+    const images = [0, 1].map(() => ({
+      target: half({ generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), matrix: new T.Matrix4(),
+    }))
     const material = new T.ShaderMaterial({
       lights: true,
       uniforms: {
         ...T.UniformsUtils.clone(T.UniformsLib.lights),
-        paint: { value: paint }, lit: { value: light }, mirror: { value: target.texture }, matrix, on: { value: 1 },
+        paint: { value: paint }, lit: { value: light }, mirror: { value: images[0].target.texture }, matrix: { value: images[0].matrix }, on: { value: 1 },
         look: { value: new T.Vector4(gloss, blur, grit, glare) }, area: { value: new T.Vector2(width, depth) },
       },
       vertexShader: `
@@ -158,7 +164,7 @@ export function camera(renderer, scene) {
     })
     const mesh = new T.Mesh(new T.PlaneGeometry(width, depth), material)
     mesh.receiveShadow = true
-    mirrors.push({ mesh, target, matrix, height, on: material.uniforms.on })
+    mirrors.push({ mesh, images, height, uniforms: material.uniforms })
     return mesh
   }
 
@@ -180,6 +186,7 @@ export function camera(renderer, scene) {
   const away = new T.PerspectiveCamera(1, 1, 0.1, 0.2)
   away.position.y = 60
   away.lookAt(0, 90, 0)
+  away.layers.enable(direct)
   away.updateMatrixWorld()
   const blank = new T.WebGLRenderTarget(1, 1)
   const swapped = []
@@ -197,8 +204,7 @@ export function camera(renderer, scene) {
   }
 
   const size = new T.Vector2()
-  let bright = false, drawn
-  const hidden = []
+  let bright = false, drawn, eye = 0, turn = 0
   /** width × height は CSS ピクセル。描画先のビューポートは呼び出し側が設定しておく。 */
   function shoot(source, width, height, now) {
     const { pixels, mirror } = levels[level]
@@ -206,26 +212,34 @@ export function camera(renderer, scene) {
     size.set(Math.max(2, Math.ceil(width * ratio / 2) * 2), Math.max(2, Math.ceil(height * ratio / 2) * 2))
     film.setSize(size.x, size.y)
     lighten()
+    source.layers.enable(direct)
     // 分割画面の2枚目は、同じ瞬間の影を使い回す。
-    if (now !== drawn) {
+    eye = now === drawn ? 1 : 0
+    if (!eye) {
       drawn = now
+      turn++
       renderer.shadowMap.needsUpdate = true
       renderer.setRenderTarget(blank)
       renderer.render(scene, away)
     }
-    for (const item of mirrors) {
-      let shown = item.mesh.visible
-      item.mesh.traverseAncestors(parent => { shown &&= parent.visible })
+    mirrors.forEach(({ mesh, images, height, uniforms }, i) => {
+      let shown = mesh.visible
+      mesh.traverseAncestors(parent => { shown &&= parent.visible })
       // 白い背景では映り込みがほとんど見えないので描かない。
-      item.on.value = shown && mirror && !bright ? 1 : 0
-      if (!item.on.value) continue
-      item.target.setSize(Math.ceil(size.x * mirror), Math.ceil(size.y * mirror))
-      item.mesh.visible = false
-      for (const mesh of hidden) mesh.layers.disable(0)
-      reflect(source, item)
-      for (const mesh of hidden) mesh.layers.enable(0)
-      item.mesh.visible = true
-    }
+      uniforms.on.value = shown && mirror && !bright ? 1 : 0
+      if (!uniforms.on.value) return
+      const image = images[eye]
+      uniforms.mirror.value = image.target.texture
+      uniforms.matrix.value = image.matrix
+      const w = Math.ceil(size.x * mirror), h = Math.ceil(size.y * mirror)
+      const resized = image.target.width !== w || image.target.height !== h
+      // 鏡像は面ごとに1コマおきに描く。撮影時の行列で貼るので、カメラが動いても位置はずれない。
+      if (!resized && (turn + i) % 2) return
+      image.target.setSize(w, h)
+      mesh.visible = false
+      reflect(source, height, image)
+      mesh.visible = true
+    })
     restore()
     renderer.setRenderTarget(film)
     renderer.render(scene, source)
@@ -265,7 +279,5 @@ export function camera(renderer, scene) {
   return {
     surface, shoot, pace, warm,
     set studio(value) { bright = value },
-    /** 鏡像に写さない目印 */
-    unreflected: (...meshes) => hidden.push(...meshes),
   }
 }
