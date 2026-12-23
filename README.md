@@ -17,9 +17,9 @@ Web試用版ではPCとスマホをインターネットにつなぎます。ス
 
 落下防止ストラップを使い、周囲の人や物に腕が当たらないようにスペースを確保してください。
 
-![白グリッドでのCPU戦。奥の赤いCPUが返した球に白い輪が現れ、手前の青い選手がラケットを構えている](docs/images/grid-play.png)
+![アリーナでのCPU戦。満員の客席に囲まれたコートで、手前の青いロボットと奥の赤いCPUが向かい合う](docs/images/arena-play.jpg)
 
-*白グリッドでのCPU戦。オレンジの球に白い輪が出たら、スマホを振って返球します。*
+*アリーナでのCPU戦。オレンジの球に白い輪が出たら、スマホを振って返球します。背景は「設定」で白グリッドにも変えられます。*
 
 | モード | スマホ | 遊び方 |
 | --- | --- | --- |
@@ -93,6 +93,9 @@ npm run build
 | QRの発行、WebRTC接続、相互認証 | [connection.js](web/connection.js) · [proof.js](web/proof.js) |
 | センサーの取得、スイング判定、打球のフィードバック | [phone.js](public/phone.js) · [motion.js](public/motion.js) |
 | 試合の進行、対人戦、ボールの軌道 | [game.js](public/game.js) · [duel.js](public/duel.js) · [physics.js](public/physics.js) |
+| 会場、映り込み、仕上げの描画 | [stage.js](public/stage.js) · [picture.js](public/picture.js) · [models.js](public/models.js) |
+
+会場の画像と3Dモデルは [art/](art/README.md) のスクリプトとBlenderで作っています。描画が重い端末では、解像度と映り込みを自動で下げます。
 
 [音源とクレジット](docs/audio.md)
 

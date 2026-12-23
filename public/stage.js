@@ -104,17 +104,18 @@ export function stage(parent, surface) {
         vec2 uv = vec2(.5 + ray.x / depth / frame.x * .5, (ray.y / depth - frame.y) / (frame.z - frame.y));
         uv = clamp(uv, .001, .999);
         // 観客のいる帯だけを、一人ぶんほどの大きさのむらでゆっくり揺らす。
-        float crowd = smoothstep(.17, .21, uv.y) * (1. - smoothstep(.70, .74, uv.y)) * (1. - still);
+        float crowd = smoothstep(.205, .25, uv.y) * (1. - smoothstep(.70, .74, uv.y)) * (1. - still);
         vec2 cell = uv * vec2(118., 48.);
         float who = field(cell);
         float drift = field(cell * .37 + 11.);
-        vec2 seat = uv + crowd * vec2(sin(time * 1.3 + drift * 15.) * .0005, sin(time * 1.9 + drift * 22.) * .0004);
+        vec2 seat = uv + crowd * vec2(sin(time * 1.3 + drift * 9.) * .0005, sin(time * 1.9 + drift * 11.) * .0004);
         vec3 color = light(calm, seat);
         // 立ち上がる速さと座る速さに個人差をつける。
         float rise = smoothstep(0., .22, age - who * .42) * (1. - smoothstep(0., .5, age - 1.15 - loud * 1.5 - who * .9));
         if (rise > 0.) {
-          float swing = .5 + .5 * sin(age * 10.5 + drift * 24.);
-          vec2 hop = uv - vec2(0., crowd * swing * .0035);
+          float swing = .5 + .5 * sin(age * 9. + who * 5.);
+          // 跳ねる動きは広い範囲でそろえ、像が渦を巻かないようにする。
+          vec2 hop = uv - vec2(0., crowd * abs(sin(age * 6. + field(cell * .07) * 7.)) * .003);
           color = mix(color, mix(light(up, hop), light(down, hop), smoothstep(.25, .75, swing)), rise);
           // 客席で光るカメラのフラッシュ
           vec2 grid = uv * vec2(90., 38.);

@@ -122,7 +122,7 @@ paint.height = 2048
 const paintMap = new T.CanvasTexture(paint)
 paintMap.colorSpace = T.SRGBColorSpace
 paintMap.anisotropy = 16
-const top = film.surface(3.2, 5, { light: picture('light-table.webp'), paint: paintMap, gloss: 0.62, blur: 1.5, grit: 0.35, height: 1.021 })
+const top = film.surface(3.2, 5, { light: picture('light-table.webp'), paint: paintMap, gloss: 0.55, blur: 1.6, grit: 0.35, glare: 0.7, height: 1.021 })
 top.rotation.x = -Math.PI / 2
 top.position.y = 1.021
 scene.add(top)
