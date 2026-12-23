@@ -8,6 +8,10 @@
 | `stands.webp` / `stands-up.webp` / `stands-down.webp` | 客席。静かなとき、歓声の2コマ | `crowd.py` で観客を造形し、`stadium.py` でレンダリング |
 | `surroundings.webp` | 選手と用具に映り込む会場の全天球画像 | `stadium.py env` |
 | `light-court.webp` / `light-table.webp` | 床と天板のライトマップ | `stadium.py court` / `table` |
+| `title.webp` / `versus.webp` / `racket.webp` | トップ、対人戦、スマホ画面の背景 | `poses.json` の構図を `pose.mjs` で姿勢に直し、`keyart.py` でレンダリング |
+| `rally.webp` | ラリーチャレンジの背景 | 以前のトップ画像 `docs/images/matchpoint.jpg` を縮小 |
+| `venue-*.webp` | 設定の背景見本 | 試合画面のスクリーンショット |
+| `ui.woff2` / `display.woff2` | 見出しと得点の書体 | `fonts.py` で使う文字だけを抜き出す |
 | `guide-*.webp` | スマホの握り、トス、フォア、バック | 制作時のThree.js製の右手モデル（ゲーム本体とは別）を正投影。打球は動作の0・50・100%を並べ、端末の先端軌道を矢印にして1208×604で出力 |
 
 ## 作り直す
@@ -27,3 +31,18 @@ sh art/render.sh
 - 会場の寸法、光の強さ、撮影位置は `layout.json` にまとめています。`stand`、`court`、`view` を変えたら `public/stage.js` の冒頭の値もそろえてください。背景の画像は撮影位置から3Dの客席へ投影しています。
 - 明るさは8bitに圧縮しています。シェーダーでは、客席は `16·c³`、全天球は `64·c⁴`、ライトマップは `4·c^2.2` で戻します。
 - 電光表示の文字は Inter Bold（SIL Open Font License 1.1）です。
+- 見出しは LINE Seed JP、得点と英字は Barlow Condensed です。どちらも SIL Open Font License 1.1 で、全文は `OFL-*.txt` にあります。画面の文言に新しい漢字を加えたら `fonts.py` で作り直してください。含まれない字は端末の書体で表示されます。
+
+### キービジュアル
+
+`pose.mjs` には Playwright（Chromium）が要ります。ゲームと同じ骨格で姿勢を決めるので、画面の選手と形がそろいます。
+
+```sh
+.venv/bin/python art/robot.py --full
+node art/pose.mjs
+.venv/bin/python art/stadium.py title art/render 0.93 60
+.venv/bin/python art/stadium.py versus art/render 0.93 60
+.venv/bin/python art/stadium.py racket art/render 0.9 48
+```
+
+4コアのCPUで1枚5〜10分です。できた `art/render/*.png` を品質80前後の WebP にして `public/` に置きます。

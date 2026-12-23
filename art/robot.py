@@ -1,6 +1,7 @@
 """選手ロボット、ラケット、卓球台、フェンスの造形。結果は public/models.bin に書き出す。
 
   python art/robot.py [部品名 ...]   名前を渡すと、その部品だけ作り直す（確認用）
+  python art/robot.py --full         キービジュアル用に、面を減らさない形を full.pkl に書き出す
 """
 import json
 import multiprocessing
@@ -227,12 +228,17 @@ part('lens', 0.0025,
      (mirror(lambda x, y, z: ellipsoid((0, -0.655, 0), (0.0205, 0.014, 0.052))(x, y, z)), STEEL, (-.03, -.68, -.06), (.03, -.63, .06), 900), reach=0.02)
 
 
+full = '--full' in sys.argv
+
+
 def build(job):
     """'部品名' は見える面、'部品名.lite' は影と映り込みに使う軽い形。"""
     name, _, lite = job.partition('.')
     step, components, reach = parts[name]
     # 広いつや面の多い胴は、粗いと照り返しが波打つ。
-    if lite:
+    if full:
+        detail = 1.0
+    elif lite:
         detail = 0.05 if name.startswith('table') else 0.03
     else:
         detail = 0.3 if name.startswith('table') or name == 'torso' else 0.17
@@ -254,6 +260,10 @@ def build(job):
 
 
 if __name__ == '__main__':
+    if full:
+        with ProcessPoolExecutor(4, multiprocessing.get_context('fork')) as pool:
+            (here / 'full.pkl').write_bytes(pickle.dumps(dict(pool.map(build, parts))))
+        sys.exit()
     cache = here / 'cache.pkl'
     want = sys.argv[1:]
     done = pickle.loads(cache.read_bytes()) if want and cache.exists() else {}

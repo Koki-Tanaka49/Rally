@@ -165,7 +165,7 @@ function connect() {
     button.onclick = connect
     canResume = !!retry
     if (retry) resume()
-  }, onFeedback, () => { button.textContent = 'PCで切り替えを許可してください' })
+  }, onFeedback, () => { button.textContent = 'PCで切り替えを\n許可してください' })
   if (!socket) button.textContent = 'QRを読み直す'
 }
 async function start() {
