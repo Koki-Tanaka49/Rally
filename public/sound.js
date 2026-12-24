@@ -1,6 +1,7 @@
 export const sound = new AudioContext()
 const clipLength = 0.2
-const smashOffset = 6 * clipLength
+const strongHitPower = 0.9
+const smashOffset = 8 * clipLength
 const smashLength = 0.42
 let contacts
 export async function loadSound(url) {
@@ -24,7 +25,7 @@ function prepareContacts() {
 }
 prepareContacts()
 
-function contactSound(first) {
+function contactSound(first, count = 3) {
   let next = 0
   return (rate = 1, volume = 1) => {
     // 接触した瞬間だけ発音し、再生許可や読み込みを待った音は後から流さない。
@@ -36,10 +37,11 @@ function contactSound(first) {
     gain.gain.value = volume
     source.connect(gain).connect(sound.destination)
     source.start(sound.currentTime, (first + next) * clipLength, clipLength)
-    next = (next + 1) % 3
+    next = (next + 1) % count
     return source
   }
 }
+const strongHit = contactSound(6, 1)
 export const rubberHit = contactSound(0)
 export const tableHit = contactSound(3)
 // 試聴は毎回同じ打音を使い、重ねる音だけを比べる。
@@ -86,7 +88,10 @@ export function hitBall(power, smash, frequency, gear, play = rubberHit) {
     airSound(3600, 920, 0.002, 1.5 * level, 0.075)
     return chirp(now, 770, 260, 0.09, 0.32 * level)
   }
-  if (!smash) return play(0.97 + power * 0.09, 0.64 + power * 0.36)
+  if (!smash) {
+    const strike = power >= strongHitPower ? strongHit : play
+    return strike(0.97 + power * 0.09, 0.64 + power * 0.36)
+  }
   const source = sound.createBufferSource()
   source.buffer = contacts
   source.connect(sound.destination)
@@ -98,7 +103,7 @@ const air = sound.createBuffer(1, Math.round(sound.sampleRate * 0.42), sound.sam
 const noise = air.getChannelData(0)
 for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1
 
-export const missSound = () => airSound(1600, 320, 0.055, 0.65, 0.19)
+export const missSound = contactSound(7, 1)
 
 function airSound(from, to, attack, peak, duration) {
   if (sound.state !== 'running') return
