@@ -2,7 +2,6 @@
 
   python art/stadium.py title  [出力先] [解像度の倍率] [サンプル数]
   python art/stadium.py versus [出力先] [解像度の倍率] [サンプル数]
-  python art/stadium.py racket [出力先] [解像度の倍率] [サンプル数]
 
 構図は poses.json。node art/pose.mjs がゲームの骨格に姿勢を取らせ、poses/*.json に書き出したものを読む。
 選手の形は robot.py --full の full.pkl を使う。

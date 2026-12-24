@@ -8,7 +8,8 @@
 | `stands.webp` / `stands-up.webp` / `stands-down.webp` | 客席。静かなとき、歓声の2コマ | `crowd.py` で観客を造形し、`stadium.py` でレンダリング |
 | `surroundings.webp` | 選手と用具に映り込む会場の全天球画像 | `stadium.py env` |
 | `light-court.webp` / `light-table.webp` | 床と天板のライトマップ | `stadium.py court` / `table` |
-| `title.webp` / `versus.webp` / `racket.webp` | トップ、対人戦、スマホ画面の背景 | `poses.json` の構図を `pose.mjs` で姿勢に直し、`keyart.py` でレンダリング |
+| `title.webp` / `versus.webp` | トップ、対人戦の背景 | `poses.json` の構図を `pose.mjs` で姿勢に直し、`keyart.py` でレンダリング |
+| `rubber.webp` / `grip.webp` | スマホ画面にするラケットの赤い面と、下端の柄 | `face.py` |
 | `rally.webp` | ラリーチャレンジの背景 | 以前のトップ画像 `docs/images/matchpoint.jpg` を縮小 |
 | `venue-*.webp` | 設定の背景見本 | 試合画面のスクリーンショット |
 | `ui.woff2` / `display.woff2` | 見出しと得点の書体 | `fonts.py` で使う文字だけを抜き出す |
@@ -42,7 +43,15 @@ sh art/render.sh
 node art/pose.mjs
 .venv/bin/python art/stadium.py title art/render 0.93 60
 .venv/bin/python art/stadium.py versus art/render 0.93 60
-.venv/bin/python art/stadium.py racket art/render 0.9 48
 ```
 
 4コアのCPUで1枚5〜10分です。できた `art/render/*.png` を品質80前後の WebP にして `public/` に置きます。
+
+### スマホのラケット面
+
+```sh
+.venv/bin/python art/face.py art/render 48
+cp art/render/rubber.webp art/render/grip.webp public/
+```
+
+4コアのCPUで約3分です。`public/style.css` の `--grip` が、画面の下端に見せる柄の高さです。

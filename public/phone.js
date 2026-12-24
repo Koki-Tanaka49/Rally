@@ -53,6 +53,11 @@ const hitIndicator = document.querySelector('#hit-indicator')
 const hitSwitch = document.querySelector('#hit-switch')
 const useSwitch = typeof navigator.vibrate !== 'function' && hitSwitch.switch
 const hitCounts = document.querySelector('#hit-counts')
+// 丸いボタンに収まるよう、「・」の位置で改行する。
+function label(message) {
+  button.textContent = message.replace('・', '\n')
+  button.classList.toggle('short', message.length < 5)
+}
 let received, sounds, switchFailures
 function showHitCounts() {
   hitCounts.textContent = `打球受信 ${received}・発音処理 ${sounds}` +
@@ -76,8 +81,9 @@ async function keepScreenOn(session) {
 }
 function stop(message) {
   openGuide.hidden = false
-  guide.hidden = !['構える', '向きを合わせ直す', 'そのまま動かさずに…', '立てて再試行'].includes(message)
+  guide.hidden = !['構える', '向きを合わせ直す', 'そのまま\n動かさずに…', '立てて再試行'].includes(message)
   picker.hidden = appeal.hidden = true
+  resetDisconnect()
   hitIndicator.hidden = true
   trySound.hidden = !socket?.open
   clearTimeout(timer)
@@ -86,7 +92,7 @@ function stop(message) {
   screenLock = undefined
   window.removeEventListener('devicemotion', sample)
   window.removeEventListener('deviceorientation', orient)
-  button.textContent = message
+  label(message)
   button.disabled = false
 }
 document.addEventListener('visibilitychange', () => {
@@ -130,12 +136,24 @@ function onFeedback({ power, smash, left, gear }) {
   }
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
-      { boxShadow: 'inset 0 0 42px 8px #ff8124' },
+      { boxShadow: 'inset 0 0 70px 16px #ffe2b4' },
       { boxShadow: 'inset 0 0 0 0 transparent' },
     ], { duration: 150, easing: 'ease-out' })
 }
 const disconnect = document.querySelector('#disconnect')
+let disarm
+function resetDisconnect() {
+  clearTimeout(disarm)
+  disarm = undefined
+  disconnect.textContent = '接続を切る'
+}
 disconnect.onclick = () => {
+  // 握り直した指が触れても試合が切れないよう、操作中は2回押したときだけ切断する。
+  if (!appeal.hidden && !disarm) {
+    disconnect.textContent = 'もう1回押して切断'
+    disarm = setTimeout(resetDisconnect, 3000)
+    return
+  }
   disconnect.hidden = true
   stop('解除中…')
   button.disabled = true
@@ -172,7 +190,7 @@ async function start() {
   const current = socket
   if (!current.open || document.hidden) return
   enableSound()
-  stop('そのまま動かさずに…')
+  stop('そのまま\n動かさずに…')
   stance = leftHanded = undefined
   button.disabled = true
   current.send(JSON.stringify({ ready: false }))
@@ -195,7 +213,7 @@ async function start() {
     const results = await permissions
     if (results.some((permission) => permission !== 'granted')) throw Error()
   } catch {
-    if (detect === session) stop('動作を許可して再試行')
+    if (detect === session) stop('動作を許可して\n再試行')
     return
   }
   if (detect !== session || !current.open || document.hidden) return

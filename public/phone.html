@@ -4,19 +4,23 @@
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   />
-  <meta name="theme-color" content="#050a16" />
+  <meta name="theme-color" content="#c3212b" />
   <title>Rally • コントローラー</title
   ><link rel="preload" href="/ui.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
   <body class="phone">
     <div class="controls">
+      <div class="corners">
+        <select id="phone-gear" class="gear" aria-label="ラケットを変更" hidden>
+          <option value="">ラケット</option>
+          <option value="slipper">スリッパ</option>
+          <option value="pan">フライパン</option>
+          <option value="hand">手</option>
+        </select>
+        <button id="disconnect" hidden>接続を切る</button>
+      </div>
       <p id="grip-guide" hidden>画面を自分に向けて、スマホを立てます</p>
-      <select id="phone-gear" class="gear" aria-label="ラケットを変更" hidden>
-        <option value="">ラケット</option>
-        <option value="slipper">スリッパ</option>
-        <option value="pan">フライパン</option>
-        <option value="hand">手</option>
-      </select>
+      <button id="calibrate" disabled aria-live="polite">接続中…</button>
       <div id="appeal" role="group" aria-label="アピール" hidden>
         <button value="flip" aria-label="バク転" title="バク転">
           <svg viewBox="0 0 36 36" aria-hidden="true">
@@ -45,14 +49,23 @@
           </svg>
         </button>
       </div>
-      <button id="calibrate" disabled aria-live="polite">接続中…</button>
-      <button id="try-sound" hidden>打球音を選ぶ</button>
-      <button id="open-guide" type="button" aria-haspopup="dialog">スマホの持ち方・振り方</button>
-      <button id="disconnect" hidden>接続を切る</button>
+      <div class="extras">
+        <button id="try-sound" hidden>打球音を選ぶ</button>
+        <button id="open-guide" type="button" aria-haspopup="dialog">持ち方・振り方</button>
+      </div>
       <label id="hit-indicator" hidden aria-hidden="true">
         <span id="hit-counts"></span>
         <input id="hit-switch" type="checkbox" switch checked tabindex="-1" />
       </label>
+      <svg class="brand" viewBox="0 0 431 102" aria-hidden="true" fill="currentColor" fill-rule="evenodd">
+        <g transform="translate(23 1) skewX(-13)">
+          <path d="M0 100V0H53Q90 0 90 34Q90 57 68 65L78 100H50L38 70H30V100ZM30 23V47H49Q61 47 61 35T49 23Z"/>
+          <path d="M83 100 120 0H158L191 100H162L157 83H117L111 100ZM125 61H150L138 23Z"/>
+          <path d="M196 0H226V75H266V100H196ZM272 0H302V75H336V100H272Z"/>
+          <path d="M308 0H338L357 37L378 0H411L372 64V100H342V64Z"/>
+        </g>
+        <circle cx="404" cy="86" r="15" fill="#ff992b"/>
+      </svg>
     </div>
     <dialog id="tuning" aria-labelledby="tuning-title">
       <h2 id="tuning-title">打球音を選ぶ</h2>
