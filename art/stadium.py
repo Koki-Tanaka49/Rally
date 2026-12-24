@@ -189,7 +189,7 @@ for key, slots in people.items():
     bodies[key] = me
 
 rng = random.Random(7)
-keyart = job in ('title', 'versus', 'racket')
+keyart = job in ('title', 'versus')
 phase = {'cheer1': 1, 'cheer2': 2, 'title': 1, 'versus': 1}.get(job, 0)
 seats, steps, rails_ = [], [], []
 fans = 0

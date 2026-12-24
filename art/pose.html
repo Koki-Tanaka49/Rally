@@ -36,13 +36,6 @@ window.pose = spec => {
   const renderer = new T.WebGLRenderer({ canvas: document.querySelector('#view') })
   const scene = new T.Scene()
   const holders = spec.robots.map(robot => [robot, player(scene, robot)])
-  if (spec.racket) {
-    const racket = paddle(-2.52)
-    racket.position.fromArray(spec.racket.at)
-    racket.rotation.set(...spec.racket.turn, 'YXZ')
-    scene.add(racket)
-    holders.push([{ blue: true }, racket])
-  }
   renderer.render(scene, new T.PerspectiveCamera())   // 顔とラバーの絵はここで描かれる。
   scene.updateMatrixWorld(true)
   const names = new Map(named.split(' ').map(name => [shape(name), name]))

@@ -1,5 +1,5 @@
 // poses.json の構図をゲームの骨格に取らせ、keyart.py が読む poses/*.json に書き出す。
-//   node art/pose.mjs [title versus racket]
+//   node art/pose.mjs [title versus]
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import { createRequire } from 'node:module'
