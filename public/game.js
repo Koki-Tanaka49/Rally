@@ -596,8 +596,8 @@ volume.onclick = e => {
 }
 // ブラウザによる中断と、音符を押して止めた場合を区別する。
 let musicOn = false
-function selectMusic(match) {
-  const src = match ? './rally.mp3' : './menu.mp3'
+function selectMusic(track) {
+  const src = './' + track + '.mp3'
   if (audio.getAttribute('src') === src) return
   audio.src = src
   music.setAttribute('aria-pressed', 'false')
@@ -776,7 +776,7 @@ function showScore() {
     for (const rig of players) rig.appeal = undefined
     if (!reducedMotion.matches) throwConfetti()
   }
-  if (over) selectMusic(false)
+  if (over) selectMusic('result')
   result.hidden = !over
   finalists.visible = over && !duel.challenge && !soloChallenge
   court.visible = !finalists.visible
@@ -977,7 +977,7 @@ function throwBall(now) {
 }
 function requestToss() {
   if (phase !== 'idle' || !playerServes(score, losses) || performance.now() < goAt) return
-  if (!home.stance) selectMusic(true)
+  if (!home.stance) selectMusic('rally')
   throwBall(performance.now())
 }
 function positionToss(now) {
@@ -1405,7 +1405,8 @@ function pairing(now = performance.now()) {
   if (swingGuide.open && (phoneReady || !preparing || document.body.classList.contains('offline'))) swingGuide.close()
   if (phoneReady) drawIntro(now)
   else intro.hidden = true
-  selectMusic(result.hidden && (phoneReady || (mode === 'solo' && !preparing)))
+  const playing = phoneReady || (mode === 'solo' && !preparing)
+  selectMusic(!result.hidden ? 'result' : playing ? 'rally' : 'menu')
 
   for (const rig of players)
     rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
