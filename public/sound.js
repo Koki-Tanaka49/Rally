@@ -136,6 +136,15 @@ function chirp(start, from, to, duration, volume) {
   return tone
 }
 
+export function beatSound(clap) {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  chirp(now, 165, 48, 0.36, 0.55)
+  chirp(now, 90, 52, 0.46, 0.32)
+  if (clap) airSound(2400, 1050, 0.008, 0.65, 0.18)
+  else airSound(8200, 5600, 0.004, 0.28, 0.065)
+}
+
 export function tossSound() {
   if (sound.state !== 'running') return
   const now = sound.currentTime

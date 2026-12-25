@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { matchStep, matchReceive, cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, playerRoll, rollMiss, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
+import { challengeLevel, challengeEffect, matchStep, matchReceive, cpuReturn, perfectTimeMs, perfectReturn, radius, edgeRoll, playerRoll, rollMiss, stretchLob, reachDirection, contactTime, bounceAt, cpuDrive, cpuAim, cpuLob, smashWindow, smashPreview, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, flight, gameOver, playerServes, serve, toss, withinReach } from './public/physics.js'
 
 const center = { x: 0, y: 1.56, z: 2.4 }
 const shot = { twist: 0, power: 0.6, direction: 1, aim: 0.375, sideTilt: 0, lift: 0 }
@@ -1161,5 +1161,51 @@ test('最強戦の走行は左右とも同速で目標を通り過ぎない', ()
     for (let i = 0; i < fps / 5; i++) x = matchStep(x, 1.4 * d, 1 / fps)
     assert.ok(Math.abs(x - 1.35 * d) < 1e-9)
     assert.equal(matchStep(x, 1.4 * d, 1 / fps), 1.4 * d)
+  }
+})
+
+test('ラリーは15・30・50回で昇格し、50回以降は最強を保つ', () => {
+  const { easy, normal, hard, expert } = cpuLevels
+  for (const [start, end, level] of [[0, 14, easy], [15, 29, normal], [30, 49, hard], [50, 70, expert]]) {
+    assert.equal(challengeLevel(start), level)
+    assert.equal(challengeLevel(end), level)
+  }
+})
+
+test('CPUラリーは初球から25%で演出が始まり、固定の回数や順番に依存しない', () => {
+  const names = ['ビートズーム', '分身・濃いオレンジを打て', 'スマッシュ連打', '左右反転', '上下反転', '照明ダウン']
+  for (const [i, name] of names.entries()) {
+    assert.deepEqual(challengeEffect(1, undefined, () => (i + 0.5) / 24), { name, until: 9 })
+  }
+  assert.equal(challengeEffect(19, undefined, () => 0.24999999999999997).name, '照明ダウン')
+  assert.equal(challengeEffect(10, undefined, () => 0.25), undefined)
+  assert.equal(challengeEffect(50, undefined, () => 0.99), undefined)
+})
+
+test('演出中の8カウントと終了時には再抽選せず、次の返球から同じ演出も出る', () => {
+  const first = challengeEffect(4, undefined, () => 0)
+  assert.equal(first.name, 'ビートズーム')
+  const noDraw = () => assert.fail('演出の途中で再抽選した')
+  for (let i = 5; i < 12; i++) assert.equal(challengeEffect(i, first, noDraw), first)
+  const ended = challengeEffect(12, first, noDraw)
+  assert.equal(ended, undefined)
+  assert.equal(challengeEffect(13, ended, () => 0).name, first.name)
+})
+
+test('スマッシュ連打中は低い球や飛び込みでも届けばスマッシュだけを返す', () => {
+  for (const level of Object.values(cpuLevels)) for (const brush of [-1, 0, 1]) {
+    const path = flight(center, 0, { ...shot, brush })
+    const receive = cpuReceive(level, 0, path, 0, true)
+    assert.ok(receive.reachable)
+    for (const start of [0, -1.9, 1.9]) {
+      const attempt = cpuReceive(level, start, path, 0, true)
+      const reply = cpuReturn(level, attempt, path, true, 0, true)
+      if (!attempt.reachable) assert.equal(reply, undefined)
+      else {
+        assert.ok(reply.isSmash)
+        assert.equal(reply.result, 'イン')
+        assert.deepEqual(reply.at(0), { ...attempt.contact, z: -attempt.contact.z })
+      }
+    }
   }
 })
