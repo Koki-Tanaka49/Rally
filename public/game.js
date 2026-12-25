@@ -743,21 +743,25 @@ function feed(now, origin, trajectory) {
   impact.position.copy(origin)
   if (trajectory?.isSmash) hitBall(1, true)
   else rubberHit(0.98, 0.78)
-  receiverX = path?.at(0).x ?? 0
+  const lastX = path?.at(0).x ?? 0
+  receiverX = lastX
   if (expertMatch() && path)
     receiverX = cpuRecoveryX(cpuLevel, receiverX, path.catchAt, homeRollStreak)
-  path = undefined
   cpuPath = trajectory
   startZ = origin.z
   startY = origin.y
   from = origin.x
   cpuPoint.copy(origin)
-  if (trajectory) to = trajectory.at(trajectory.impact).x
-  else {
-    const drive = cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random())
+  if (trajectory) {
+    driveDuration = undefined
+    to = trajectory.at(trajectory.impact).x
+  } else {
+    const drive = cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random(),
+      { lastX, lastDuration: driveDuration, counter: path?.isSmash, rolled: home.rollDirection })
     driveDuration = drive.duration
     to = drive.x
   }
+  path = undefined
   since = now
 }
 let soloChallenge, soloStreak, soloEffect
@@ -875,6 +879,7 @@ function readyForServe(now) {
   if (windup) showSwing(home, windup.shot, '受付外')
   phase = 'idle'
   soloStreak = 0
+  driveDuration = undefined
   since = now
   homeRollStreak = 0
   path = cpuPath = windup = receive = undefined
@@ -1270,7 +1275,7 @@ function outgoing(now, seconds) {
     }
     if (receive.closeSave) celebrate(now)
     const smashOnly = soloEffect?.name === 'スマッシュ連打'
-    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random(), smashOnly))
+    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random(), smashOnly, home.rollDirection))
   }
 }
 function positionIncoming(elapsed) {
