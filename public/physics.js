@@ -185,18 +185,28 @@ export function cpuReceive(level, startX, path, rollStreak = 0, challenge = fals
   }
 }
 
-export function cpuReturn(level, receive, path, challenge, random, smashOnly = false) {
+export function cpuReturn(level, receive, path, challenge, random, smashOnly = false, rolled = false) {
   const { contact, reachable, stretched, rollDirection } = receive
   const expert = level === cpuLevels.expert
-  const attack = !stretched && random >= (expert ? 0.75 : 0.9) && path.first === undefined && !path.isSmash && path.smashAt === undefined
+  const attacking = expert || (challenge && level === cpuLevels.hard)
+  const loose = attacking && contact.y >= 1.8 && Math.abs(contact.x) < 0.85
+  const attack = !stretched && path.first === undefined && !path.isSmash && path.smashAt === undefined &&
+    (loose || (expert && rolled) || random >= (expert ? 0.75 : 0.9))
   const high = smashWindow(path, path.catchAt) && (expert || (!stretched && contact.y >= smashHeight))
-  if (reachable && (smashOnly || (!challenge && !rollDirection && !receive.stretch && (attack || high)))) {
-    const smash = flight({ ...contact, z: -contact.z }, path.vx, {
-      power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
+  const ready = !rollDirection && !receive.stretch
+  if (reachable && (smashOnly || (ready && (!challenge || attacking) && (attack || high)))) {
+    // 相手が中央に戻っても直前の打点を覚えておき、空いた側へ打ち込む。
+    const side = attacking ? Math.sign(path.at(0).x) : 0
+    const direction = -side || (contact.x > 0 ? -1 : 1)
+    const smash = sideTilt => flight({ ...contact, z: -contact.z }, path.vx, {
+      power: 1, direction, aim: 0.5, brush: 0, lift: 0, sideTilt, twist: 0,
     }, 0, 'smash')
-    if (smashOnly || !attack || smash.result === 'イン') return smash
+    const aimed = smash(attacking ? direction * (expert ? 0.43 : 0.29) : 0)
+    if (aimed.result === 'イン') return aimed
+    if (smashOnly || high) return smash(0)
   }
   if (path.smashAt !== undefined) return
+  if (expert && ready && !stretched && !path.isSmash && path.first === undefined) return
   return cpuLob(level, receive, challenge, random, path.isSmash)
 }
 
@@ -234,14 +244,26 @@ export function smashPreview(path, seconds, margin = 0) {
 }
 
 // 通常返球は打つ瞬間にコースと到達時刻を一度だけ決める。
-export function cpuDrive(level, from, receiverX, challenge, aim, pace, corner) {
+export function cpuDrive(level, from, receiverX, challenge, aim, pace, corner, { lastX = receiverX, lastDuration, counter, rolled } = {}) {
+  const expert = level === cpuLevels.expert
+  const tactical = expert || (challenge && level === cpuLevels.hard)
   let duration = level.duration
-  if (level.cornerRate && !challenge) {
-    if (pace < 0.4) duration = level.fast
+  if (level.cornerRate) {
+    // 緩い球で待たせた後や、相手のスマッシュ・横転の直後は速い返球を優先する。
+    const press = tactical && (lastDuration === level.slow || rolled || counter)
+    if (press || pace < 0.4) duration = level.fast
     else if (pace >= 0.7) duration = level.slow
-    if (receiverX !== 0 && corner < level.cornerRate) {
+    if (press) corner = 0
+  }
+  const position = tactical ? receiverX || lastX : receiverX
+  const rate = level.cornerRate ?? (challenge && level === cpuLevels.normal ? 0.32 : 0)
+  if (rate && (position || tactical)) {
+    // 戻り始めた相手には、ときどき直前と同じ側を突く。
+    const repeat = expert && Math.abs(lastX) > 0.8 && (challenge || Math.abs(receiverX) < Math.abs(lastX)) && corner >= rate
+    if (corner < rate || repeat) {
+      const right = repeat ? lastX > 0 : position ? position < 0 : aim >= 0.5
       const inset = aim * 0.14
-      aim = receiverX > 0 ? inset : 1 - inset
+      aim = right ? 1 - inset : inset
     }
   }
   return { duration, x: cpuAim(level, from, aim) }

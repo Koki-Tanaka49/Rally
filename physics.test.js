@@ -852,7 +852,9 @@ test('CPUは通常ラリーで余裕があるときだけ最強25%、他は10%�
     const smash = cpuReturn(level, receive, path, false, threshold)
     assert.equal(smash.isSmash, true)
     assert.equal(smash.result, 'イン')
-    assert.equal(cpuReturn(level, receive, path, true, 0.95), undefined)
+    const rally = cpuReturn(level, receive, path, true, 0.95)
+    if (level.cornerRate) assert.ok(rally.isSmash && rally.result === 'イン')
+    else assert.equal(rally, undefined)
     for (const ball of [serve(1.6, shot), smash])
       assert.ok(!cpuReturn(level, cpuReceive(level, 0, ball), ball, false, 0.95)?.isSmash)
     for (const condition of [{ stretched: true }, { stretch: 1 }, { rollDirection: -1 }, { reachable: false }])
@@ -883,7 +885,9 @@ test('CPUは余裕を持って打てる高い浮き球を、ロブの抽選よ�
       assert.equal(smash.result, 'イン')
       assert.ok(smash.receiveAt < 0.5)
       assert.deepEqual(smash.at(0), { ...receive.contact, z: -receive.contact.z })
-      assert.equal(cpuReturn(level, receive, path, true, random), undefined)
+      const rally = cpuReturn(level, receive, path, true, random)
+      if (level.cornerRate) assert.ok(rally.isSmash && rally.result === 'イン')
+      else assert.equal(rally, undefined)
     }
     for (const conditions of [{ reachable: false }, { stretched: true }, { contact: { ...receive.contact, y: 1.6 } }]) {
       const reply = cpuReturn(level, { ...receive, ...conditions }, path, false, 0)
@@ -1068,7 +1072,13 @@ test('強・最強の通常返球だけ緩急があり、直前の打点の逆�
   ]) for (const d of [-1, 1]) for (const from of [-2.5, 0, 2.5]) {
     for (const [i, pace] of [0, 0.4, 0.7].entries()) {
       const drive = cpuDrive(level, from, d, false, 0.5, pace, Math.max(0, rate - 0.01))
-      assert.deepEqual(cpuDrive(level, from, d, true, 0.5, pace, 0), { duration: level.duration, x: 0 })
+      const rally = cpuDrive(level, from, d, true, 0.5, pace, 0)
+      if (level === cpuLevels.easy) assert.deepEqual(rally, { duration: level.duration, x: 0 })
+      else {
+        assert.ok(rally.x * d < -1.2)
+        assert.equal(rally.duration, rate ? durations[i] : level.duration)
+        assert.ok(Math.abs(from * (1 - bounceAt) + rally.x * bounceAt) <= 1.551)
+      }
       if (!rate) assert.deepEqual(drive, { duration: level.duration, x: 0 })
       else {
         assert.equal(drive.duration, durations[i])
@@ -1208,4 +1218,45 @@ test('スマッシュ連打中は低い球や飛び込みでも届けばスマ�
       }
     }
   }
+})
+
+test('最強は中央へ戻る相手の逆角と同じ側を使い分け、遅球・横転・スマッシュの後は速攻する', () => {
+  const { expert, hard, normal } = cpuLevels
+  for (const challenge of [true, false]) for (const d of [-1, 1]) {
+    const lastX = d * 1.5
+    const drive = (corner, context) => cpuDrive(expert, 0, challenge ? lastX : 0, challenge, 0.5, 0.9, corner, { lastX, ...context })
+    const slow = drive(0.2)
+    assert.equal(slow.duration, 0.76)
+    assert.ok(slow.x * d < -1.6)
+    assert.ok(drive(0.95).x * d > 1.6)
+    for (const situation of [{ lastDuration: slow.duration }, { counter: true }, { rolled: true }]) {
+      const next = drive(0.95, situation)
+      assert.equal(next.duration, 0.46)
+      assert.ok(next.x * d < -1.6)
+    }
+  }
+  assert.equal(cpuDrive(normal, 0, 1, true, 0.5, 0, 0.4).x, 0)
+  for (const challenge of [false, true])
+    assert.equal(cpuDrive(hard, 0, 1, challenge, 0.5, 0.9, 0.5, { lastDuration: 0.79 }).duration, challenge ? 0.5 : 0.79)
+})
+
+test('最強は中央に甘く浮いた球と横転直後の返球を相手の逆側に打ち込む', () => {
+  for (const challenge of [false, true]) for (const d of [-1, 1]) for (const rolled of [false, true]) {
+    const path = flight({ ...center, x: d * 1.4 }, 0, { ...shot, brush: rolled ? 0 : 0.6, direction: -d })
+    const receive = cpuReceive(cpuLevels.expert, 0, path, 0, challenge)
+    const reply = cpuReturn(cpuLevels.expert, receive, path, challenge, 0.5, false, rolled)
+    assert.ok(reply.isSmash)
+    assert.equal(reply.result, 'イン')
+    assert.ok(reply.at(reply.impact).x * d < -1)
+  }
+})
+
+test('最強は余裕のある通常球を浮かせず攻め、サーブや苦しい打点ではロブを残す', () => {
+  const level = cpuLevels.expert
+  const path = flight(center, 0, shot)
+  const receive = cpuReceive(level, 0, path)
+  assert.equal(cpuReturn(level, receive, path, false, 0.2), undefined)
+  assert.ok(cpuReturn(level, { ...receive, stretched: true }, path, false, 0.2).smashAt)
+  const service = serve(1.6, shot)
+  assert.ok(cpuReturn(level, cpuReceive(level, 0, service), service, false, 0.2).smashAt)
 })
