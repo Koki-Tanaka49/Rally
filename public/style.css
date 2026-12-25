@@ -974,7 +974,7 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   }
   @keyframes point-out { to { opacity: 0 } }
 }
-#difficulty {
+#challenge-level, #difficulty {
   position: absolute;
   bottom: var(--edge);
   left: var(--edge);
@@ -988,6 +988,12 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   box-shadow: inset 0 0 0 1px var(--edge-line);
   color: var(--mute);
   font: 800 15px var(--ui);
+}
+#challenge-level {
+  padding: 9px 16px;
+  color: var(--ice);
+  border-left: 4px solid currentColor;
+  font-size: clamp(16px, 2.4vmin, 24px);
 }
 #difficulty span { margin: 0 12px; color: white; font: 800 20px/1 var(--display) }
 #difficulty label {
@@ -1159,21 +1165,23 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
     padding: 8dvh 0 11dvh;
   }
 }
-#confetti {
+#beat-confetti, #confetti {
   position: absolute;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
 }
-#confetti i {
+#beat-confetti { z-index: 0 }
+#beat-confetti i, #confetti i {
   position: absolute;
   left: 0;
   bottom: 0;
   font: normal clamp(24px, 5.8vmin, 76px)/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   translate: -50% 50%;
 }
-#confetti i:empty {
+#beat-confetti i { font-size: clamp(16px, 3.8vmin, 42px) }
+#beat-confetti i:empty, #confetti i:empty {
   width: .16em;
   height: .28em;
   border-radius: .05em;

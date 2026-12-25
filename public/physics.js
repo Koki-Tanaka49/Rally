@@ -94,6 +94,23 @@ export const cpuLevels = {
   expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.99, lobRate: 0.25,
     cornerRate: 0.85, fast: 0.46, slow: 0.76, diveReach: 2.05, smashDrive: 0.90, rollSmashDrive: 0.75 },
 }
+export function challengeLevel(streak) {
+  if (streak < 15) return cpuLevels.easy
+  if (streak < 30) return cpuLevels.normal
+  if (streak < 50) return cpuLevels.hard
+  return cpuLevels.expert
+}
+
+const challengeEffects = ['ビートズーム', '分身・濃いオレンジを打て', 'スマッシュ連打', '左右反転', '上下反転', '照明ダウン']
+export function challengeEffect(streak, active, random = Math.random) {
+  // 終了した1球は通常に戻し、その次の返球から抽選を再開する。
+  if (active) return streak < active.until ? active : undefined
+  const roll = random()
+  if (roll >= 0.25) return
+  const index = Math.floor(roll / 0.25 * challengeEffects.length)
+  return { name: challengeEffects[index], until: streak + 8 }
+}
+
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
 
@@ -168,16 +185,16 @@ export function cpuReceive(level, startX, path, rollStreak = 0, challenge = fals
   }
 }
 
-export function cpuReturn(level, receive, path, challenge, random) {
+export function cpuReturn(level, receive, path, challenge, random, smashOnly = false) {
   const { contact, reachable, stretched, rollDirection } = receive
   const expert = level === cpuLevels.expert
   const attack = !stretched && random >= (expert ? 0.75 : 0.9) && path.first === undefined && !path.isSmash && path.smashAt === undefined
   const high = smashWindow(path, path.catchAt) && (expert || (!stretched && contact.y >= smashHeight))
-  if (!challenge && reachable && !rollDirection && !receive.stretch && (attack || high)) {
+  if (reachable && (smashOnly || (!challenge && !rollDirection && !receive.stretch && (attack || high)))) {
     const smash = flight({ ...contact, z: -contact.z }, path.vx, {
       power: 1, direction: contact.x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0, sideTilt: 0, twist: 0,
     }, 0, 'smash')
-    if (!attack || smash.result === 'イン') return smash
+    if (smashOnly || !attack || smash.result === 'イン') return smash
   }
   if (path.smashAt !== undefined) return
   return cpuLob(level, receive, challenge, random, path.isSmash)

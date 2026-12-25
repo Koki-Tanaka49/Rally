@@ -1,5 +1,5 @@
 import { swingGuide } from './guide.js'
-import { sound, loadSound, buttonClick, enableSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
 import { stage, surroundings, picture } from './stage.js'
@@ -9,7 +9,7 @@ import { Duel } from './duel.js'
 import { athlete, palmHeight } from './athlete.js'
 import * as T from './three.module.js'
 import {
-  handZ, nearHand, matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  handZ, nearHand, matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, challengeEffect, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -294,6 +294,14 @@ ball.material.emissive.setHex(ballGlow)
   ball.material.map.anisotropy = 8
 }
 ball.castShadow = true
+const decoys = Array.from({ length: 6 }, () => {
+  const copy = new T.Mesh(ball.geometry, new T.MeshBasicMaterial({
+    color: 0xffbc78, transparent: true, opacity: 0.65, depthWrite: false,
+  }))
+  copy.visible = false
+  scene.add(copy)
+  return copy
+})
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const ripple = new T.Mesh(
   new T.RingGeometry(0.84, 1, 48),
@@ -506,7 +514,24 @@ function lobLift(height) {
   if (excess >= width) return excess
   return (excess + width) ** 2 / (4 * width)
 }
-function frameCourt(side, age, serving) {
+let beatStart, lastBeat
+function beatZoom(now) {
+  if (document.body.dataset.effect !== 'ビートズーム' || reducedMotion.matches) return 0
+  beatStart ??= now
+  const time = (now - beatStart) / 560
+  const beat = Math.floor(time)
+  if (beat !== lastBeat) {
+    lastBeat = beat
+    beatSound(beat % 2 === 1)
+    throwConfetti(true)
+  }
+  const progress = time - beat
+  // 低音の立ち上がりで大きく傾き、短い揺り戻しを重ねて中央へ戻す。
+  const pulse = 1 - T.MathUtils.smoothstep(progress, 0, 0.92)
+  const shake = Math.cos(progress * Math.PI * 6) * (1 - progress) ** 3
+  return (beat % 2 ? 1 : -1) * (0.68 * pulse + 0.32 * shake)
+}
+function frameCourt(side, age, serving, beat = 0) {
   // 対戦は両視点で同じ打点に戻す。CPUのトスだけは1秒で打つ。
   const contact = mode === 'duel' || serving ? toss.reach : 1
   const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age / contact)) ** 2
@@ -518,14 +543,26 @@ function frameCourt(side, age, serving) {
   camera.position.set(1.12 * x + 1.48 * zoom, 4.45 - 1.95 * zoom, 10.8 + 1.65 * zoom)
   // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
   const lob = age === undefined ? lobLift(ball.position.y) : 0
-  camera.lookAt(0.11 * x, 0.82 + aim + 0.55 * lob, 0)
+  camera.lookAt(0.11 * x + 0.52 * beat, 0.82 + 0.24 * Math.abs(beat) + aim + 0.55 * lob, 0)
   camera.fov = Math.max(30 - 8.4 * zoom + field + 3 * lob, 2 * Math.atan((0.30 - 0.084 * zoom) / camera.aspect) * 180 / Math.PI)
+  camera.zoom = 1 + 0.25 * Math.abs(beat) * Math.min(1, camera.aspect)
+  if (beat) camera.rotateZ(0.26 * beat)
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
   const size = depthSize(side, ball.position.z)
   drawTrail(side)
   ball.scale.setScalar(radius * size)
+  if (decoys[0].visible) {
+    const spread = 0.32 + 0.35 * Math.cos(ball.position.z * 0.62) ** 2
+    decoys.forEach((copy, i) => {
+      copy.scale.copy(ball.scale)
+      copy.position.copy(ball.position)
+      const rank = Math.floor(i / 2) + 1
+      copy.position.x += (i % 2 ? 1 : -1) * rank * spread
+      copy.position.y += (rank === 2 ? 0.85 : 0.24) * spread
+    })
+  }
   const height = Math.max(0, ball.position.y - 1.02 - radius)
   shadow.material.opacity = 0.88 / (1 + 0.85 * height)
   shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
@@ -576,7 +613,13 @@ const result = $('#result')
 const restart = $('#restart')
 for (const button of document.querySelectorAll('button')) button.addEventListener('click', buttonClick)
 const difficulty = $('#difficulty')
-const selectedLevel = () => cpuLevels[difficulty.querySelector(':checked').value]
+const levelBadge = $('#challenge-level')
+function showLevel(streak) {
+  const level = challengeLevel(streak)
+  const input = [...difficulty.querySelectorAll('input')].find(input => cpuLevels[input.value] === level)
+  levelBadge.textContent = 'CPU ' + input.labels[0].textContent
+}
+const selectedLevel = (streak = soloStreak) => soloChallenge ? challengeLevel(streak) : cpuLevels[difficulty.querySelector(':checked').value]
 // クリック後はすぐに↑とスペースで打てる。Tabで選択中はラジオボタンのキー操作を優先。
 difficulty.onclick = e => {
   if (e.detail && e.target.matches('input')) e.target.blur()
@@ -717,7 +760,7 @@ function feed(now, origin, trajectory) {
   }
   since = now
 }
-let soloChallenge, soloStreak
+let soloChallenge, soloStreak, soloEffect
 function soloOver() {
   return !soloChallenge ? gameOver(score, losses) : score + losses > 0
 }
@@ -726,6 +769,10 @@ const projectedBall = new T.Vector3()
 const effects = ['左右反転', '上下反転', '照明ダウン']
 let lastEffect
 function showEffect(effect) {
+  if (!effect) soloEffect = undefined
+  for (const copy of decoys) copy.visible = effect === '分身・濃いオレンジを打て'
+  beatStart = lastBeat = undefined
+  beatConfetti.replaceChildren()
   if (effect) document.body.dataset.effect = effect
   else delete document.body.dataset.effect
   $('#score small').textContent = effect ?? ''
@@ -741,7 +788,14 @@ function challengeCount(streak) {
 }
 function countReturn() {
   soloStreak++
-  if (soloChallenge) challengeCount(soloStreak)
+  if (!soloChallenge) return
+  $('#score b').textContent = soloStreak
+  if (challengeLevel(soloStreak) !== challengeLevel(soloStreak - 1)) showLevel(soloStreak)
+  const next = challengeEffect(soloStreak, soloEffect)
+  if (next !== soloEffect) {
+    soloEffect = next
+    showEffect(next?.name)
+  }
 }
 let matchRequest
 async function updateMatchTotal(method) {
@@ -789,6 +843,7 @@ function showScore() {
   if (duel.challenge || soloChallenge) {
     const streak = vs ? duel.streak : soloStreak
     $('#score b').textContent = streak
+    if (soloChallenge) showLevel(streak)
     points.dataset.server = points.dataset.winner = ''
     points.setAttribute('aria-label', '連続返球数・やり直し')
     if (over) {
@@ -838,18 +893,20 @@ function readyForServe(now) {
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
 const confetti = $('#confetti')
-function throwConfetti() {
+const beatConfetti = $('#beat-confetti')
+function throwConfetti(beat = false) {
+  const layer = beat ? beatConfetti : confetti
   const stamps = ['🏓', '🏆', '🥇', '🔥', '👏']
   const colors = ['#ff5278', '#3fbdff', '#ffbd25', '#945cff', '#12d5ae']
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < (beat ? 22 : 160); i++) {
       const piece = document.createElement('i')
       const stamp = i % 5 === 0
       if (stamp) piece.textContent = stamps[(i / 5) % stamps.length]
       else piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)]
-      confetti.append(piece)
+      layer.append(piece)
       // 絵文字は反対側の中央寄りに、細かい紙は端まで散らす。
-      const travel = stamp ? 55 + Math.random() * 21 : 54 + Math.random() * 40
+      const travel = beat ? 14 + Math.random() * 29 : stamp ? 55 + Math.random() * 21 : 54 + Math.random() * 40
       const drift = Math.random()
       const height = 48 + Math.random() * 57
       const spin = (Math.random() - 0.5) * (stamp ? 180 : 1080)
@@ -864,7 +921,8 @@ function throwConfetti() {
         return { transform: `translate(${x}vw, ${y}dvh) rotate(${spin * (t - 0.25)}deg) scale(${size})` }
       })
       const flight = piece.animate(frames, {
-        delay: Math.random() * 520, duration: 1550 + Math.random() * 950, fill: 'backwards',
+        delay: Math.random() * (beat ? 45 : 520),
+        duration: beat ? 560 + Math.random() * 240 : 1550 + Math.random() * 950, fill: 'backwards',
       })
       flight.onfinish = () => piece.remove()
     }
@@ -1167,7 +1225,8 @@ function returnBall(now, shot, defense) {
   from = ball.position.x
   // ここから次に自分が打つまで、途中で強さを変更しても球速や守備範囲を変えない。
   const previousLevel = cpuLevel
-  cpuLevel = selectedLevel()
+  // 返球は着台時にカウントされるため、CPUはその時点の強さで迎えに行く。
+  cpuLevel = selectedLevel(path.first === undefined ? soloStreak + 1 : soloStreak)
   if (!expertMatch()) homeRollStreak = 0
   cpuStart.copy(cpuPoint)
   startFront = cpuFront
@@ -1210,7 +1269,8 @@ function outgoing(now, seconds) {
       return point(now, 'player')
     }
     if (receive.closeSave) celebrate(now)
-    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random()))
+    const smashOnly = soloEffect?.name === 'スマッシュ連打'
+    feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random(), smashOnly))
   }
 }
 function positionIncoming(elapsed) {
@@ -1449,7 +1509,8 @@ function choose(next, challenge = false) {
   $('#menu').hidden = next !== 'menu'
   $('#navigation').hidden = next === 'menu'
   points.hidden = next === 'menu'
-  difficulty.hidden = next !== 'solo'
+  difficulty.hidden = next !== 'solo' || challenge
+  levelBadge.hidden = !soloChallenge
   $('#hits-label').textContent = match?.pair[0].name ?? (split ? '1P' : '自分')
   $('#misses-label').textContent = match?.pair[1].name ?? (split ? '2P' : 'CPU')
   if (!room) cards.forEach((card, i) => {
@@ -1996,7 +2057,7 @@ function frame(now) {
   cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, expertMatch() ? cpuStanceX : undefined, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs))
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
     (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
-  frameCourt(1, tossAge, mine)
+  frameCourt(1, tossAge, mine, beatZoom(now))
 }
 const rollMs = 720
 const rollContact = 0.28
