@@ -145,6 +145,24 @@ export function beatSound(clap) {
   else airSound(8200, 5600, 0.004, 0.28, 0.065)
 }
 
+// 結果画面の場面転換、名前が出る衝撃、成績が並ぶ音。
+export function wipeSound() {
+  airSound(500, 5200, 0.26, 0.5, 0.42)
+}
+export function slamSound() {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  chirp(now, 190, 38, 0.6, 0.75)
+  chirp(now, 96, 46, 0.8, 0.45)
+  airSound(1900, 260, 0.004, 1.1, 0.36)
+}
+export function rowSound(step) {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  airSound(2600, 900, 0.006, 0.4, 0.12)
+  chirp(now, 620 * 1.26 ** step, 640 * 1.26 ** step, 0.16, 0.12)
+}
+
 export function tossSound() {
   if (sound.state !== 'running') return
   const now = sound.currentTime

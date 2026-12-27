@@ -916,7 +916,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   background: #050a16;
   pointer-events: none;
 }
-.court:has(#pairing:not([hidden]))::after, .court:has(#result:not([hidden]))::after { display: none }
+.court:has(#pairing:not([hidden]))::after, .court:has(#result[data-act]:not([data-act="board"]))::after { display: none }
 
 /* 放送のスコア表示にならい、名前と得点を左右対称に並べる。 */
 #points {
@@ -1018,7 +1018,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #point-board b { display: block; position: relative; font: inherit; padding-right: .06em; color: #93a5c4 }
 #point-board .scored b { color: white }
 #point-board .scored { background: linear-gradient(0deg, transparent, color-mix(in srgb, var(--team) 45%, transparent)) }
-#result:has(~ #point-board:not([hidden])) > :not(#confetti) { visibility: hidden }
 @keyframes point-board { from, to { opacity: 1 } }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes point-board {
@@ -1174,88 +1173,194 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   to { scale: .94; opacity: 0 }
 }
 
-/* ---- 結果 ---- */
+/* ---- 結果 ----
+   勝者を3Dの会場に立たせ、右の段に名前、順位、試合の記録を並べる。 */
+.court:has(#result:not([hidden])) > canvas {
+  position: relative;
+  z-index: 2;
+}
 #result:not([hidden]) {
-  --win: var(--board);
+  --team: #1f5af0;
+  --deep: #0a2f9e;
   position: absolute;
   inset: 0;
   z-index: 2;
+  overflow: hidden;
+}
+#result[data-side="red"] { --team: #e8323f; --deep: #8d0d1b }
+#result[data-side="gold"] { --team: #f0a21c; --deep: #9a5200 }
+/* 名前と表の下だけ会場を沈め、文字を読みやすくする。 */
+#result::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(270deg, #040916d9, #04091699 42%, transparent 64%);
+  opacity: 0;
+  transition: opacity .5s;
+}
+#result:is([data-act="table"], [data-act="done"])::before { opacity: 1 }
+#sheet {
+  --sheet: min(47vw, 1180px);
+  position: absolute;
+  top: 50%;
+  right: calc(var(--edge) * 1.4);
+  width: var(--sheet);
+  translate: 0 -50%;
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: clamp(14px, 4vmin, 38px);
-  text-align: center;
-  background: linear-gradient(90deg, #040916e6, #040916a0 45%, transparent 75%), url(/rally.webp) 60% 40% / cover;
+  gap: clamp(10px, 2.2vmin, 22px);
 }
-/* 対戦コートと得点表示を覆い、3Dの選手の間に結果を置く。 */
-.court:has(#result:not([hidden]) #final-score:not([hidden])) > canvas {
+#result:is([data-act="board"], [data-act="pose"]) #sheet { visibility: hidden }
+#result[data-act="name"] #sheet > :not(#headline) { visibility: hidden }
+#headline {
   position: relative;
-  z-index: 2;
+  width: fit-content;
+  transform-origin: center;
+  margin-bottom: clamp(4px, 1.4vmin, 14px);
 }
-#result:not([hidden]):has(#final-score:not([hidden])) { background: linear-gradient(0deg, #040916b8, transparent 40%) }
-#result:not([hidden]):has(~ #points[data-winner="cpu"]) { --win: linear-gradient(100deg, #f04450, #b3121f) }
+#kicker {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  margin-left: .5em;
+  padding: .12em .9em .16em .8em;
+  background: #f5f8ff;
+  color: var(--deep);
+  clip-path: polygon(.45em 0, 100% 0, calc(100% - .45em) 100%, 0 100%);
+  font: 800 clamp(15px, 3.1vmin, 46px)/1.25 var(--display);
+  letter-spacing: .04em;
+}
 #outcome {
   position: relative;
   display: block;
-  /* 斜体の字面が帯の中央に来るよう、右を広く取る。 */
-  padding: 0 .34em .02em .26em;
-  font: 800 min(15vw, 27vh, 300px)/.95 var(--display);
-  white-space: nowrap;
+  width: fit-content;
+  margin-top: -.06em;
+  padding: .04em .32em .08em .24em;
+  font: 800 min(calc(var(--sheet) / var(--length)), 25vh, 340px)/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  color: white;
+  text-shadow: 0 .03em 0 #0005, 0 .06em .18em #0006;
 }
+/* 名前の後ろの帯。登場のあいだは画面の端から端まで伸ばす。 */
 #outcome::before {
   content: '';
   position: absolute;
-  inset: .09em 0 0;
+  inset: 0;
   z-index: -1;
   transform: skewX(-12deg);
-  background: var(--win);
+  background: linear-gradient(180deg, #ffffff40, transparent 46%), linear-gradient(100deg, var(--team), var(--deep));
+  box-shadow: 0 .05em 0 #0006;
+  transition: transform .5s cubic-bezier(.6, 0, .15, 1);
 }
-.court[data-mode="duel"] #outcome { font-size: min(11vw, 23vh, 230px) }
-.court:has(#cup:not([hidden])) #result #outcome { font-size: min(6vw, 10vh) }
+#result[data-act="name"] #outcome::before { transform: skewX(-12deg) scaleX(16); transition: none }
+#outcome span { display: inline-block; white-space: pre }
 #final-score {
-  display: inline-block;
-  margin-top: .3em;
-  white-space: pre;
-  font: 800 clamp(38px, 9vmin, 100px)/1 var(--display);
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 3px 22px #000b;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 /* ラリーチャレンジは回数だけを大きく見せる。 */
-#result:not(:has(#final-score:not([hidden]))) #outcome { font-size: min(34vw, 50vh, 560px) }
-#result:not(:has(#final-score:not([hidden]))) #outcome::before { display: none }
-#result:not(:has(#final-score:not([hidden]))) [role="status"]::before {
-  content: '連続ラリー';
-  display: block;
-  font: 800 clamp(20px, 4vmin, 42px)/1.2 var(--ui);
+#result[data-kind="rally"] #outcome { font-size: min(calc(var(--sheet) / 2.6), 38vh, 520px) }
+
+#standings { display: grid; gap: clamp(6px, 1.2vmin, 12px); margin: 0; padding: 0; list-style: none }
+#standings li {
+  --row: #1f5af0;
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.7em minmax(0, 1fr) 5.8em 7em 3.4em;
+  align-items: center;
+  height: clamp(52px, 9.4vmin, 130px);
+  padding-right: 1.1em;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--row) 62%, #071022), #071022f2 58%);
+  border-left: .4em solid var(--row);
+  border-radius: 4px;
+  font-size: clamp(12px, min(2.3vmin, 1.32vw), 34px);
 }
+#standings li[data-side="red"] { --row: #e8323f }
+#standings b, #standings em, #standings span { font: 800 2em/1 var(--display); font-variant-numeric: tabular-nums; text-align: center }
+#standings small { font: 800 max(11px, .8em)/1.2 var(--ui) }
+#standings b { font-size: 2.5em }
+#standings b small { font-size: .36em; margin-left: .15em }
+#standings strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 800 1.5em/1.3 var(--ui) }
+#standings strong small { margin-left: .8em; padding: .2em .6em; border-radius: 3px; background: #ffffff26; vertical-align: .2em; font-size: .5em }
+#standings span { display: grid; gap: .16em; justify-items: center; font-size: 1.6em }
+#standings span small { font-size: max(11px, .5em); color: var(--mute) }
+#standings em { font-size: 3em; text-align: right }
+#standings li + li { height: clamp(46px, 7.8vmin, 108px) }
+#standings li + li em, #standings li + li b { color: #a9b8d2 }
+#record { display: flex; gap: clamp(8px, 1.4vmin, 14px); margin: 0 }
+#record div {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .8em;
+  padding: .55em 1em;
+  border-radius: 4px;
+  background: #071022e0;
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+}
+#record dt { font: 800 clamp(12px, 2vmin, 28px)/1.4 var(--ui); color: var(--mute); white-space: nowrap }
+#record dd small { margin-left: .15em; font: 800 .6em/1 var(--ui) }
+#record dd { margin: 0; font: 800 clamp(20px, 3.4vmin, 48px)/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap }
+
+/* 場面を切り替える3枚の帯 */
+#wipe { position: absolute; inset: 0; overflow: hidden }
+#wipe i { position: absolute; inset: 0 -30vh; transform: translateX(0) skewX(-14deg); background: #050a16 }
+#wipe i:nth-child(1) { background: var(--orange) }
+#wipe i:nth-child(2) { background: #f5f8ff }
+#wipe i:nth-child(3) { background: linear-gradient(100deg, var(--team), var(--deep)) }
+#wipe b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font: 800 min(19vw, 40vh)/1 var(--display);
+  padding-right: .06em;
+  white-space: nowrap;
+}
+#burst { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 40%, white, color-mix(in srgb, var(--team) 60%, white) 40%, transparent 78%) }
+
+/* 縦長の窓では勝者を上、成績を下に置く。 */
 @media (max-aspect-ratio: 23/20) {
-  #result:not([hidden]):has(#final-score:not([hidden])) {
-    align-content: space-between;
-    padding: 8dvh 0 11dvh;
-  }
+  #result::before { background: linear-gradient(0deg, #040916f0 30%, #040916a0 52%, transparent 66%) }
+  #sheet { --sheet: min(calc(100vw - 2 * var(--edge)), 760px); right: auto; left: 50%; top: auto; bottom: calc(var(--edge) + 60px); translate: -50% 0 }
+  #outcome { font-size: min(calc(var(--sheet) / var(--length)), 15vh) }
+  #result[data-kind="rally"] #outcome { font-size: 22vh }
+}
+@media (width < 700px) {
+  #standings li { grid-template-columns: 2.4em minmax(0, 1fr) 4.6em 5.6em 2.4em; padding-right: .7em }
+  #standings strong { font-size: 1.15em }
+}
+/* 低い窓では行を詰め、名前と操作を残す。 */
+@media (height < 560px) and (min-aspect-ratio: 23/20) {
+  #sheet { gap: 8px }
+  #standings li, #standings li + li { height: 44px }
 }
 #beat-confetti, #confetti {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   overflow: hidden;
   pointer-events: none;
 }
-#beat-confetti { z-index: 0 }
 #beat-confetti i, #confetti i {
   position: absolute;
   left: 0;
   bottom: 0;
-  font: normal clamp(24px, 5.8vmin, 76px)/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  font: normal clamp(16px, 3.8vmin, 42px)/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   translate: -50% 50%;
 }
-#beat-confetti i { font-size: clamp(16px, 3.8vmin, 42px) }
+#confetti i { font-size: clamp(24px, 5.8vmin, 76px) }
 #beat-confetti i:empty, #confetti i:empty {
   width: .16em;
   height: .28em;
   border-radius: .05em;
 }
-#after { display: flex; gap: 12px }
+#after { display: flex; gap: 12px; margin-top: clamp(2px, .8vmin, 8px) }
 #restart { display: flex; align-items: center; gap: .6em }
 #restart svg {
   width: 1.2em;
@@ -1268,9 +1373,36 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #quit { background: var(--solid) !important; color: white !important }
 #quit:hover { background: #23365c !important }
 @media (prefers-reduced-motion: no-preference) {
-  #result:not([hidden]):not(:has(~ #point-board:not([hidden]))) > :not(#confetti) { animation: reveal .28s ease-out }
-  @keyframes reveal { from { opacity: 0; transform: translateY(12px) } }
+  #wipe i { animation: wipe 1.12s cubic-bezier(.7, 0, .3, 1) both }
+  #wipe i:nth-child(2) { animation-delay: .06s; animation-duration: 1.02s }
+  #wipe i:nth-child(3) { animation-delay: .12s; animation-duration: .9s }
+  #wipe b { animation: wipe-word 1.02s both }
+  #result[data-act="name"] #burst { animation: burst .5s ease-out }
+  #result[data-act="name"] #outcome span { animation: slam .3s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 28ms) }
+  #result[data-act="name"] #outcome::before { animation: band .22s ease-out }
+  #result[data-act="name"] #kicker { animation: kicker .32s .26s cubic-bezier(.2, .9, .3, 1) both }
+  #result:is([data-act="table"], [data-act="done"]) :is(#standings li, #record div, #after) { animation: row .42s cubic-bezier(.15, .9, .25, 1) both; animation-delay: calc(var(--late, 0) * 130ms + 300ms) }
+  #standings li + li { --late: 1 }
+  #record div { --late: 2 }
+  #record div + div { --late: 2.6 }
+  #after { --late: 4 }
 }
+@keyframes wipe {
+  0% { transform: translateX(-140%) skewX(-14deg) }
+  38%, 62% { transform: translateX(0) skewX(-14deg) }
+  100% { transform: translateX(140%) skewX(-14deg) }
+}
+@keyframes wipe-word {
+  0%, 24% { opacity: 0; transform: scale(1.7) }
+  40% { opacity: 1; transform: scale(1) }
+  64% { opacity: 1; transform: scale(.97) }
+  78%, 100% { opacity: 0; transform: translateX(40vw) scale(.97) }
+}
+@keyframes burst { from { opacity: .55 } }
+@keyframes band { from { transform: skewX(-12deg) scale(16, 0) } }
+@keyframes slam { from { opacity: 0; transform: translateY(-.12em) scale(2.4) } }
+@keyframes kicker { from { opacity: 0; transform: translateX(-1.6em) } }
+@keyframes row { from { opacity: 0; transform: translateX(9vw) } }
 
 /* ---- プレイ前のお願い ---- */
 #safety {

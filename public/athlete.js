@@ -216,6 +216,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       hinge.copy(axis)
       upper(start, mid, hinge)
       lower(mid, end, hinge)
+      return mid
     }
   }
   const armLength = 0.92, legLength = 1.04
@@ -307,19 +308,72 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       unreflected(mesh)
     })
     if (side < 0) hand.traverse(mesh => { mesh.userData.striking = true })
-    arms.push((target, cross, open, tuck, sleep) => {
+    // 表彰の手。前腕の延長に手首を置き、棒を持つ手は手のひらと指のあいだに棒を通す。
+    function grasp({ palm, reach, rod, radius = 0, flat }) {
+      const mid = arm(shoulder, hand.position, bend)
+      reachOut.subVectors(hand.position, mid).normalize()
+      if (reach) reachOut.lerp(delta.set(...reach), 0.7).normalize()
+      palmSide.set(...palm)
+      if (rod) {
+        shaft.copy(rod)
+        palmSide.addScaledVector(shaft, -palmSide.dot(shaft)).normalize()
+        // 親指が棒の先を向く握り。棒と前腕の角度は、斜めに握る分と手首の曲げで分け合う。
+        delta.crossVectors(palmSide, shaft).multiplyScalar(-side)
+        const slant = T.MathUtils.clamp(0.5 * Math.atan2(reachOut.dot(shaft), Math.max(0, reachOut.dot(delta))), -0.4, 0.4)
+        if (flat) reachOut.lerp(shaft, 0.5).addScaledVector(palmSide, -palmSide.dot(reachOut)).normalize()
+        else reachOut.copy(delta).multiplyScalar(Math.cos(slant)).addScaledVector(shaft, Math.sin(slant))
+      } else palmSide.addScaledVector(reachOut, -palmSide.dot(reachOut)).normalize()
+      shaft.crossVectors(palmSide, reachOut)
+      hand.quaternion.setFromRotationMatrix(basis.makeBasis(shaft, palmSide, reachOut))
+      // 手の部品は左右が逆に作られているので、親指が正しい側へ来るよう鏡映する。
+      hand.scale.x = -1
+      // 前の試合の握りを残さない。
+      fingers[0].position.y = 0
+      fingers[2].scale.z = thumb.scale.z = tip.scale.z = 1
+      thumb.position.set(-side * 0.058, 0.002, 0.004)
+      // 握るほど、親指を外側から指の上へ寄せる。
+      thumb.rotation.y -= side * 0.86 * thumb.rotation.x
+      if (!rod) return
+      if (flat) {
+        // 幅の広いスリッパは、かかとを4本の指と親指で挟む。
+        hand.position.addScaledVector(palmSide, -0.037).addScaledVector(reachOut, -0.22)
+        fingers[0].rotation.x = 0.04
+        fingers[1].rotation.x = fingers[2].rotation.x = -0.04
+        thumb.position.set(-side * 0.036, 0.05, 0.03)
+        thumb.scale.z = 1.3
+        thumb.rotation.set(-1.2, side * 0.1, 0)
+        tip.rotation.x = 1.15
+        return
+      }
+      const thick = radius > 0.03
+      if (thick) hand.position.addScaledVector(rod, 0.06)
+      hand.position.addScaledVector(palmSide, thick ? -0.06 : -0.03 - radius).addScaledVector(reachOut, thick ? -0.016 : -0.045)
+      if (!thick) return
+      // 太い柄は、指の付け根を起こして側面を越え、指先と親指を正面へ回す。
+      fingers[0].position.y = 0.014
+      fingers[0].rotation.x = -1.25
+      fingers[1].rotation.x = -0.25
+      fingers[2].rotation.x = -1.55
+      fingers[2].scale.z = 1.35
+      thumb.position.set(-side * 0.056, 0.048, -0.037)
+      thumb.rotation.set(-1.45, 0, 0)
+      tip.rotation.x = 1.3
+      tip.scale.z = 1.35
+    }
+    arms.push((target, cross, open, tuck, sleep, hold) => {
+      const armed = side < 0 && racket && !hold
       shoulder.set(side * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
       bend.set(side * 0.72, -1, -0.35 + cross * 1.32)
       if (tuck) bend.lerp(delta.set(side, -0.55, -0.2).applyQuaternion(body.quaternion), tuck)
       if (sleep) bend.lerp(delta.set(sleepSide, 0.08, 0.58), sleep)
-      const curl = side < 0 && racket ? 1 - open : 0.6 * (1 - open)
+      const curl = armed || hold ? 1 - open : 0.6 * (1 - open)
       fingers[0].rotation.x = -0.12 - 1.05 * curl
       fingers[1].rotation.x = -0.10 - 1.42 * curl
       fingers[2].rotation.x = -0.08 - 0.92 * curl
       thumb.rotation.set(-0.95 * curl, -side * (0.72 - 0.30 * curl), 0)
       tip.rotation.x = -0.12 - 0.85 * curl
       hand.position.copy(target)
-      if (side < 0 && racket) {
+      if (armed) {
         hand.quaternion.copy(racket.quaternion)
         if (near) hand.quaternion.premultiply(root.quaternion)
         if (racket.visible) {
@@ -332,9 +386,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
           hand.quaternion.setFromRotationMatrix(basis.makeBasis(shaft, palmSide, reachOut))
           hand.position.addScaledVector(palmSide, -0.069).addScaledVector(reachOut, -0.078)
         } else hand.rotateX(-Math.PI / 2)
-      } else hand.rotation.x = 0.52 * (1 - open)
+      } else if (hold) grasp(hold)
+      else hand.rotation.set(0.52 * (1 - open), 0, 0)
       wristEnd.set(0, 0, -0.082).applyQuaternion(hand.quaternion).add(hand.position)
-      arm(shoulder, racket && side < 0 && !racket.visible ? target : wristEnd, bend)
+      arm(shoulder, armed && !racket.visible ? target : wristEnd, bend)
     })
     const hip = new T.Vector3(), leg = chain(legLength / 2, ['thigh', 'hip'], ['shin', 'knee'])
     const shoe = new T.Group(), foot = shoe.position
@@ -587,27 +642,42 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       legs[i](liftFoot, foldLeg, sleep)
     }
   }
-  // 試合後は正面を向き、勝者は外側の拳を上げ、敗者は肩を落とす。
-  function finishPose(won, breath, time, appeal) {
+  // 表彰の姿勢。手の位置は胴からの相対、足は原点からの位置で受け取り、アピールの動きを重ねる。
+  const rod = new T.Vector3()
+  function strike(p, time, appeal) {
     const pose = poseAt(time, appeal)
-    const side = blue ? -1 : 1
-    express(won)
-    body.position.set(0, (won ? 1.58 : 1.43) + breath * 0.016, 0)
-    body.rotation.set(won ? -0.08 : 0.32, -side * 0.22, won ? -side * 0.08 : 0)
+    const tuck = Math.max(pose.tuck, p.tuck)
+    express(p.won)
+    body.position.set(...p.body)
+    body.rotation.set(...p.lean, 'YXZ')
+    if (racket) racket.rotation.set(...p.racket, 'YXZ')
     moveBody(pose, time)
     head.position.copy(headPivot).applyQuaternion(body.quaternion).add(body.position)
-    head.rotation.set(won ? -0.055 : 0.24 + breath * 0.04, -side * 0.12, side * 0.09)
+    head.rotation.set(...p.head, 'YXZ')
     moveHead(pose, time)
     for (const [i, arm] of arms.entries()) {
       const dir = i * 2 - 1
-      plants[i].set(dir * (won ? 0.31 : 0.22), 0, 0)
-      legs[i](0, pose.tuck, pose.sleep)
-      if (won && dir === side) grip.set(dir * 0.56, 2.27 + breath * 0.045, 0.22)
-      else if (won) grip.set(dir * 0.33, 1.17, 0.18)
-      else grip.set(dir * 0.42, 0.65, 0.34)
-      moveHand(grip, dir, pose)
-      arm(grip, 0, pose.shrug, pose.tuck, pose.sleep)
+      const foot = i ? p.footL : p.footR
+      plants[i].set(foot[0], 0, foot[1])
+      legs[i](0, tuck, pose.sleep)
+      free.set(dir * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
+      grip.set(...(i ? p.left : p.right)).add(body.position)
+      // 宙返りの登場では、ラケットが頭にかからないよう腕を開いたまま回る。
+      if (!i && appeal?.wide) grip.lerp(delta.set(...p.right).applyQuaternion(body.quaternion).add(body.position), pose.tuck)
+      else moveHand(grip, dir, pose)
+      // 腕が伸び切る手前で止め、手首が前腕から離れないようにする。
+      grip.sub(free).clampLength(0, armLength + (p.stowed ? 0.11 : 0.05)).add(free)
+      if (!i && racket) racket.position.copy(grip)
+      const armed = !i && racket && !p.stowed
+      let hold = i ? p.holdL : p.holdR
+      if (armed) {
+        const palm = delta.set(0, 0, -1).applyQuaternion(racket.quaternion).toArray()
+        rod.set(0, 1, 0).applyQuaternion(racket.quaternion)
+        // 素手では、ラケットの面と同じ向きに手を開く。
+        hold = racket.visible ? { palm, rod, radius: 0.036, flat: p.flat } : { palm, reach: rod.toArray() }
+      }
+      arm(grip, 0, armed ? (racket.visible ? 0 : 1) : Math.max(pose.shrug, p.open), pose.tuck, pose.sleep, hold)
     }
   }
-  return { update, reset, focus, servePose, express, finishPose }
+  return { update, reset, focus, servePose, express, strike }
 }

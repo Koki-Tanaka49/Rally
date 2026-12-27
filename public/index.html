@@ -206,20 +206,27 @@
     </section>
     <div id="beat-confetti" aria-hidden="true"></div>
     <section id="result" hidden aria-label="試合結果">
+      <div id="burst" aria-hidden="true"></div>
       <div id="confetti" aria-hidden="true"></div>
-      <div role="status">
-        <strong id="outcome"></strong>
-        <span id="final-score"></span>
+      <div id="sheet">
+        <div id="headline" role="status">
+          <span id="kicker"></span>
+          <strong id="outcome"></strong>
+          <span id="final-score"></span>
+        </div>
+        <ol id="standings"></ol>
+        <dl id="record"></dl>
+        <div id="after">
+          <button id="restart" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 .4 5.2" />
+            </svg>
+            <span>リスタート</span>
+          </button>
+          <button id="quit" type="button">トップへ</button>
+        </div>
       </div>
-      <div id="after">
-        <button id="restart" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 4v6h6M4 10a8.4 8.4 0 1 1 .4 5.2" />
-          </svg>
-          <span>リスタート</span>
-        </button>
-        <button id="quit" type="button">トップへ</button>
-      </div>
+      <div id="wipe" aria-hidden="true" hidden><i></i><i></i><i></i><b>GAME SET</b></div>
     </section>
     <span id="hits-label" hidden>自分</span>
     <span id="misses-label" hidden>CPU</span>
