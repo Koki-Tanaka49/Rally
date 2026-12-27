@@ -107,7 +107,7 @@ export function camera(renderer, scene) {
       lights: true,
       uniforms: {
         ...T.UniformsUtils.clone(T.UniformsLib.lights),
-        paint: { value: paint }, lit: { value: light }, mirror: { value: images[0].target.texture }, matrix: { value: images[0].matrix }, on: { value: 1 },
+        paint: { value: paint }, lit: { value: light }, mirror: { value: images[0].target.texture }, matrix: { value: images[0].matrix }, on: { value: 1 }, gain: { value: 1 },
         look: { value: new T.Vector4(gloss, blur, grit, glare) }, area: { value: new T.Vector2(width, depth) },
       },
       vertexShader: `
@@ -131,7 +131,7 @@ export function camera(renderer, scene) {
         #include <shadowmap_pars_fragment>
         #include <shadowmask_pars_fragment>
         varying vec2 at; varying vec3 spot;
-        uniform sampler2D paint, lit, mirror; uniform mat4 matrix; uniform vec4 look; uniform vec2 area; uniform float on;
+        uniform sampler2D paint, lit, mirror; uniform mat4 matrix; uniform vec4 look; uniform vec2 area; uniform float on, gain;
         float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float field(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(cell(i), cell(i + vec2(1,0)), f.x), mix(cell(i + vec2(0,1)), cell(i + vec2(1,1)), f.x), f.y); }
@@ -159,7 +159,7 @@ export function camera(renderer, scene) {
           }
           seen /= 8.;
           float shine = clamp(fresnel * look.x * 2.6 * (.88 + .24 * worn), 0., 1.) * on;
-          gl_FragColor = vec4(base * bright * (1. - shine) + seen * shine, 1.);
+          gl_FragColor = vec4(base * bright * gain * (1. - shine) + seen * shine, 1.);
         }`,
     })
     const mesh = new T.Mesh(new T.PlaneGeometry(width, depth), material)

@@ -276,6 +276,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const fold = new T.Euler(0, 0, 0, 'YXZ')
   let yaw = 0, pitch = 0, turnY = 0, stanceHeight = 0
   const arms = [], legs = []
+  let stowed = false
   const shaft = new T.Vector3(), reachOut = new T.Vector3(), palmSide = new T.Vector3(), wristEnd = new T.Vector3()
   const sleepSide = blue && !near ? 1 : -1
   for (const side of [-1, 1]) {
@@ -307,19 +308,20 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       unreflected(mesh)
     })
     if (side < 0) hand.traverse(mesh => { mesh.userData.striking = true })
-    arms.push((target, cross, open, tuck, sleep) => {
+    arms.push((target, cross, open, tuck, sleep, turn) => {
+      const armed = side < 0 && racket && !stowed
       shoulder.set(side * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
       bend.set(side * 0.72, -1, -0.35 + cross * 1.32)
       if (tuck) bend.lerp(delta.set(side, -0.55, -0.2).applyQuaternion(body.quaternion), tuck)
       if (sleep) bend.lerp(delta.set(sleepSide, 0.08, 0.58), sleep)
-      const curl = side < 0 && racket ? 1 - open : 0.6 * (1 - open)
+      const curl = armed || turn ? 1 - open : 0.6 * (1 - open)
       fingers[0].rotation.x = -0.12 - 1.05 * curl
       fingers[1].rotation.x = -0.10 - 1.42 * curl
       fingers[2].rotation.x = -0.08 - 0.92 * curl
       thumb.rotation.set(-0.95 * curl, -side * (0.72 - 0.30 * curl), 0)
       tip.rotation.x = -0.12 - 0.85 * curl
       hand.position.copy(target)
-      if (side < 0 && racket) {
+      if (armed) {
         hand.quaternion.copy(racket.quaternion)
         if (near) hand.quaternion.premultiply(root.quaternion)
         if (racket.visible) {
@@ -332,9 +334,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
           hand.quaternion.setFromRotationMatrix(basis.makeBasis(shaft, palmSide, reachOut))
           hand.position.addScaledVector(palmSide, -0.069).addScaledVector(reachOut, -0.078)
         } else hand.rotateX(-Math.PI / 2)
-      } else hand.rotation.x = 0.52 * (1 - open)
+      } else if (turn) hand.rotation.set(...turn)
+      else hand.rotation.set(0.52 * (1 - open), 0, 0)
       wristEnd.set(0, 0, -0.082).applyQuaternion(hand.quaternion).add(hand.position)
-      arm(shoulder, racket && side < 0 && !racket.visible ? target : wristEnd, bend)
+      arm(shoulder, armed && !racket.visible ? target : wristEnd, bend)
     })
     const hip = new T.Vector3(), leg = chain(legLength / 2, ['thigh', 'hip'], ['shin', 'knee'])
     const shoe = new T.Group(), foot = shoe.position
@@ -587,27 +590,33 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       legs[i](liftFoot, foldLeg, sleep)
     }
   }
-  // 試合後は正面を向き、勝者は外側の拳を上げ、敗者は肩を落とす。
-  function finishPose(won, breath, time, appeal) {
+  // 表彰の姿勢。手の位置は胴からの相対、足は原点からの位置で受け取り、アピールの動きを重ねる。
+  function strike(p, time, appeal) {
     const pose = poseAt(time, appeal)
-    const side = blue ? -1 : 1
-    express(won)
-    body.position.set(0, (won ? 1.58 : 1.43) + breath * 0.016, 0)
-    body.rotation.set(won ? -0.08 : 0.32, -side * 0.22, won ? -side * 0.08 : 0)
+    const tuck = Math.max(pose.tuck, p.tuck)
+    stowed = !!p.stowed
+    express(p.won)
+    body.position.set(...p.body)
+    body.rotation.set(...p.lean, 'YXZ')
+    if (racket) racket.rotation.set(...p.racket, 'YXZ')
     moveBody(pose, time)
     head.position.copy(headPivot).applyQuaternion(body.quaternion).add(body.position)
-    head.rotation.set(won ? -0.055 : 0.24 + breath * 0.04, -side * 0.12, side * 0.09)
+    head.rotation.set(...p.head, 'YXZ')
     moveHead(pose, time)
     for (const [i, arm] of arms.entries()) {
       const dir = i * 2 - 1
-      plants[i].set(dir * (won ? 0.31 : 0.22), 0, 0)
-      legs[i](0, pose.tuck, pose.sleep)
-      if (won && dir === side) grip.set(dir * 0.56, 2.27 + breath * 0.045, 0.22)
-      else if (won) grip.set(dir * 0.33, 1.17, 0.18)
-      else grip.set(dir * 0.42, 0.65, 0.34)
+      const foot = i ? p.footL : p.footR
+      plants[i].set(foot[0], 0, foot[1])
+      legs[i](0, tuck, pose.sleep)
+      free.set(dir * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
+      grip.set(...(i ? p.left : p.right)).add(body.position)
       moveHand(grip, dir, pose)
-      arm(grip, 0, pose.shrug, pose.tuck, pose.sleep)
+      // 腕が伸び切る手前で止め、手首が前腕から離れないようにする。
+      grip.sub(free).clampLength(0, armLength + 0.05).add(free)
+      if (!i && racket) racket.position.copy(grip)
+      const open = Math.max(pose.shrug, i || stowed ? p.open : racket?.visible ? 0 : 1)
+      arm(grip, 0, open, pose.tuck, pose.sleep, i || stowed ? (i ? p.turnL : p.turnR) : undefined)
     }
   }
-  return { update, reset, focus, servePose, express, finishPose }
+  return { update, reset, focus, servePose, express, strike }
 }

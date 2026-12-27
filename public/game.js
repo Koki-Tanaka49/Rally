@@ -1,5 +1,5 @@
 import { swingGuide } from './guide.js'
-import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
 import { stage, surroundings, picture } from './stage.js'
@@ -7,6 +7,7 @@ import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
 import { athlete, palmHeight } from './athlete.js'
+import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import * as T from './three.module.js'
 import {
   handZ, nearHand, matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, challengeEffect, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
@@ -202,7 +203,7 @@ function ask({ title, text, ok = 'OK', cancel, copy }) {
 
 const settings = $('#settings')
 const venueKey = 'rally.venue'
-function selectVenue(value) {
+function dressVenue(value) {
   const light = value !== 'arena'
   stadium.visible = !light
   studio.visible = light
@@ -216,7 +217,11 @@ function selectVenue(value) {
   fill.intensity = light ? 0.9 : 0.22
   sun.intensity = light ? 1.7 : 2.5
   rim.intensity = light ? 0.5 : 1.7
-  document.body.dataset.venue = light ? 'grid' : 'arena'
+  rim.color.setHex(0xa9d2ff)
+}
+function selectVenue(value) {
+  dressVenue(value)
+  document.body.dataset.venue = value === 'arena' ? 'arena' : 'grid'
   settings.querySelector('input[value="' + document.body.dataset.venue + '"]').checked = true
 }
 let savedVenue
@@ -523,7 +528,7 @@ function beatZoom(now) {
   if (beat !== lastBeat) {
     lastBeat = beat
     beatSound(beat % 2 === 1)
-    throwConfetti(true)
+    throwConfetti()
   }
   const progress = time - beat
   // 低音の立ち上がりで大きく傾き、短い揺り戻しを重ねて中央へ戻す。
@@ -614,10 +619,9 @@ const restart = $('#restart')
 for (const button of document.querySelectorAll('button')) button.addEventListener('click', buttonClick)
 const difficulty = $('#difficulty')
 const levelBadge = $('#challenge-level')
+const levelName = level => [...difficulty.querySelectorAll('input')].find(input => cpuLevels[input.value] === level).labels[0].textContent
 function showLevel(streak) {
-  const level = challengeLevel(streak)
-  const input = [...difficulty.querySelectorAll('input')].find(input => cpuLevels[input.value] === level)
-  levelBadge.textContent = 'CPU ' + input.labels[0].textContent
+  levelBadge.textContent = 'CPU ' + levelName(challengeLevel(streak))
 }
 const selectedLevel = (streak = soloStreak) => soloChallenge ? challengeLevel(streak) : cpuLevels[difficulty.querySelector(':checked').value]
 // クリック後はすぐに↑とスペースで打てる。Tabで選択中はラジオボタンのキー操作を優先。
@@ -702,15 +706,32 @@ loadSound('/cheer.mp3').then(buffer => { cheerClip = buffer })
 function celebrate(now, streak, smash) {
   ovation = !soloChallenge && !duel.challenge && (streak >= 10 || !!smash)
   cheerAt = now
+  cheerSound()
+}
+function cheerSound(volume = 0.72) {
   if (!cheerClip || sound.state !== 'running') return
   cheerSource?.stop()
   cheerSource = sound.createBufferSource()
   cheerSource.buffer = cheerClip
   cheerSource.playbackRate.value = 0.96 + Math.random() * 0.08
   const gain = sound.createGain()
-  gain.gain.value = 0.72
+  gain.gain.value = volume
   cheerSource.connect(gain).connect(sound.destination)
   cheerSource.start(sound.currentTime + 0.07)
+}
+
+// 結果画面に並べる成績。席ごとの値は 1P・自分が先。
+let tally
+function resetTally() {
+  tally = { from: undefined, longest: 0, smashes: [0, 0], runs: [0, 0], run: 0, last: undefined }
+}
+resetTally()
+function record(winner, streak, smash) {
+  tally.longest = Math.max(tally.longest, streak)
+  if (smash) tally.smashes[winner]++
+  tally.run = tally.last === winner ? tally.run + 1 : 1
+  tally.last = winner
+  tally.runs[winner] = Math.max(tally.runs[winner], tally.run)
 }
 
 let score = 0,
@@ -832,18 +853,10 @@ function showScore() {
     if (match) advance(rounds, match, a > b ? 0 : 1)
     if (countMatches && !guest && !soloChallenge && !duel.challenge) updateMatchTotal('POST')
     for (const rig of players) rig.appeal = undefined
-    if (!reducedMotion.matches) throwConfetti()
+    startFinale(a, b)
   }
-  if (over) selectMusic('result')
   result.hidden = !over
-  finalists.visible = over && !duel.challenge && !soloChallenge
-  court.visible = !finalists.visible
-  cpuSide.visible = !vs && court.visible
-  // 球を隠しても点光源の数を変えず、切替時のシェーダー再生成を避ける。
-  if (finalists.visible) {
-    finalists.add(spill)
-    spill.intensity = 0
-  } else if (spill.parent !== ball) ball.add(spill)
+  if (!over) stopFinale()
   if (duel.challenge || soloChallenge) {
     const streak = vs ? duel.streak : soloStreak
     $('#score b').textContent = streak
@@ -852,7 +865,6 @@ function showScore() {
     points.setAttribute('aria-label', '連続返球数・やり直し')
     if (over) {
       showEffect()
-      $('#outcome').textContent = streak
     }
     return
   }
@@ -861,15 +873,10 @@ function showScore() {
   points.dataset.server = over ? '' : mine ? 'player' : 'cpu'
   points.dataset.winner = !over ? '' : a > b ? 'player' : 'cpu'
   if (over) {
-    $('#outcome').textContent = vs ? (a > b ? '1P WIN' : '2P WIN') : (a > b ? 'WIN' : 'LOSE')
-    if (match) {
-      $('#outcome').textContent = match.winner.name + (rounds.at(-1)[0].winner ? ' 優勝' : ' 勝利')
-      $('#restart span').textContent = rounds.at(-1)[0].winner ? '最終結果' : '次の試合へ'
-    }
-    $('#final-score').textContent = a + '  –  ' + b
+    if (match) $('#restart span').textContent = rounds.at(-1)[0].winner ? '最終結果' : '次の試合へ'
   }
   const server = vs ? (mine ? '1P' : '2P') : (mine ? '自分' : 'CPU')
-  const status = over ? $('#outcome').textContent : server + 'のサーブ'
+  const status = over ? $('#headline').textContent : server + 'のサーブ'
   points.setAttribute('aria-label', status + '・やり直し')
 }
 function readyForServe(now) {
@@ -897,26 +904,23 @@ function readyForServe(now) {
   cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, mine ? 1.23 : 1.55, -toss.z)
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
-const confetti = $('#confetti')
 const beatConfetti = $('#beat-confetti')
-function throwConfetti(beat = false) {
-  const layer = beat ? beatConfetti : confetti
+function throwConfetti() {
   const stamps = ['🏓', '🏆', '🥇', '🔥', '👏']
   const colors = ['#ff5278', '#3fbdff', '#ffbd25', '#945cff', '#12d5ae']
   for (const side of [-1, 1]) {
-    for (let i = 0; i < (beat ? 22 : 160); i++) {
+    for (let i = 0; i < 22; i++) {
       const piece = document.createElement('i')
       const stamp = i % 5 === 0
       if (stamp) piece.textContent = stamps[(i / 5) % stamps.length]
       else piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)]
-      layer.append(piece)
-      // 絵文字は反対側の中央寄りに、細かい紙は端まで散らす。
-      const travel = beat ? 14 + Math.random() * 29 : stamp ? 55 + Math.random() * 21 : 54 + Math.random() * 40
+      beatConfetti.append(piece)
+      const travel = 14 + Math.random() * 29
       const drift = Math.random()
       const height = 48 + Math.random() * 57
       const spin = (Math.random() - 0.5) * (stamp ? 180 : 1080)
       const size = 0.68 + Math.random() * 0.64
-      // 左右の下隅から上がり、頂点で減速して中央を越えた位置に落ちる。
+      // 左右の下隅から上がり、頂点で減速して中央寄りに落ちる。
       const frames = Array.from({ length: 17 }, (_, step) => {
         const t = step / 16
         // 真上に近い軌道と、最初から中央へ飛ぶ軌道の間に散らす。
@@ -926,8 +930,7 @@ function throwConfetti(beat = false) {
         return { transform: `translate(${x}vw, ${y}dvh) rotate(${spin * (t - 0.25)}deg) scale(${size})` }
       })
       const flight = piece.animate(frames, {
-        delay: Math.random() * (beat ? 45 : 520),
-        duration: beat ? 560 + Math.random() * 240 : 1550 + Math.random() * 950, fill: 'backwards',
+        delay: Math.random() * 45, duration: 560 + Math.random() * 240, fill: 'backwards',
       })
       flight.onfinish = () => piece.remove()
     }
@@ -946,10 +949,7 @@ function reactToPoint(left) {
     number.textContent = totals[i]
   }
   pointBoard.hidden = false
-  if (!result.hidden) {
-    announceResult(mode === 'duel' ? (left ? 'p1' : 'p2') : (left ? 'win' : 'lose'))
-    return
-  }
+  if (!result.hidden) return
   home.body.express(left)
   const opponent = mode === 'duel' ? players[1].body : cpuBody
   opponent.express(!left)
@@ -973,7 +973,6 @@ function begin(now = performance.now()) {
   lastEffect = undefined
   showEffect()
   document.body.classList.toggle('solo-pairing', mode === 'solo')
-  confetti.replaceChildren()
   $('#score-announcement').textContent = ''
   localSwing = undefined
   pan = 0
@@ -992,6 +991,7 @@ function begin(now = performance.now()) {
     rig.body.reset()
     rig.readout.lastElementChild.textContent = 'スイング待ち'
   }
+  resetTally()
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0
@@ -1026,11 +1026,13 @@ function point(now, winner) {
   pointAt = now
   if (winner === 'player') score++
   if (winner === 'cpu') losses++
+  if (winner !== 'let') record(winner === 'player' ? 0 : 1, soloStreak, winner === 'player' ? path?.isSmash : cpuPath?.isSmash)
   if (winner !== 'let') celebrate(now, soloStreak, winner === 'player' ? path?.isSmash : cpuPath?.isSmash)
   showScore()
   if (winner !== 'let') reactToPoint(winner === 'player')
 }
 function throwBall(now) {
+  tally.from ??= performance.now()
   tossSound()
   document.body.classList.remove('solo-pairing')
   if (!playerServes(score, losses)) cpuLevel = selectedLevel()
@@ -1388,7 +1390,10 @@ const right = new T.Vector3()
 const head = new T.Vector3()
 const up = new T.Vector3(0, 1, 0)
 const duel = new Duel({
-  toss: tossSound,
+  toss() {
+    tally.from ??= performance.now()
+    tossSound()
+  },
   hit(slot, shot, pos, now, rollDirection, cut, closeSave, stretch) {
     players[slot].cut = cut
     impact.position.copy(duel.position(0))
@@ -1412,6 +1417,7 @@ const duel = new Duel({
   point(winner, now) {
     if (winner === duel.source && duel.path?.result === 'イン')
       finishDive(players[1 - winner], -duel.path.at(duel.path.receiveAt).x, now)
+    if (winner !== null) record(winner, duel.streak, winner === duel.source && duel.path?.isSmash)
     if (winner !== null) celebrate(now, duel.streak, winner === duel.source && duel.path?.isSmash)
     showScore()
     if (winner !== null) reactToPoint(winner === 0)
@@ -1462,6 +1468,12 @@ function setHand(rig, left) {
 hands.forEach((hand, slot) => {
   hand.onchange = e => setHand(players[guest ? 1 : slot], e.target.value === 'left')
 })
+function musicTrack() {
+  // 決着の1球を見せる間は試合の曲を続け、勝者が映る瞬間に切り替える。
+  if (finalists.visible) return 'result'
+  const ready = mode === 'solo' ? home.stance || !document.body.classList.contains('solo-pairing') : mode === 'duel' && bothReady()
+  return ready || !result.hidden ? 'rally' : 'menu'
+}
 function pairing(now = performance.now()) {
   const phoneReady = mode === 'solo' ? home.stance : mode === 'duel' && bothReady()
   if (!phoneReady && now < goAt) goAt = undefined
@@ -1470,8 +1482,7 @@ function pairing(now = performance.now()) {
   if (swingGuide.open && (phoneReady || !preparing || document.body.classList.contains('offline'))) swingGuide.close()
   if (phoneReady) drawIntro(now)
   else intro.hidden = true
-  const playing = phoneReady || (mode === 'solo' && !preparing)
-  selectMusic(!result.hidden ? 'result' : playing ? 'rally' : 'menu')
+  selectMusic(musicTrack())
 
   for (const rig of players)
     rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
@@ -1490,7 +1501,7 @@ function pairing(now = performance.now()) {
 function choose(next, challenge = false) {
   duel.challenge = next === 'duel' && challenge
   soloChallenge = next === 'solo' && challenge
-  $('#losses').hidden = $('#final-score').hidden = challenge
+  $('#losses').hidden = challenge
   points.setAttribute('aria-describedby', challenge ? 'score' : 'hits-label score misses-label losses')
   mode = next
   // CPU戦と対人戦の1台目は同じスマホを使う。
@@ -1872,7 +1883,7 @@ function receiveInput(msg, now = performance.now(), lag) {
   if (msg.appeal) {
     const playing = mode === 'solo' ? rig === home && rig.stance : mode === 'duel' && bothReady()
     const current = rig.appeal
-    if (playing && (result.hidden || finalists.visible) && now >= (goAt ?? 0) && (!current || now >= current.start + current.duration))
+    if (playing && (result.hidden || result.dataset.act === 'done') && now >= (goAt ?? 0) && (!current || now >= current.start + current.duration))
       rig.appeal = { kind: msg.appeal, start: now, duration: appealDuration[msg.appeal], weight: finalists.visible ? 1 : 0 }
     return
   }
@@ -1935,37 +1946,178 @@ function swingArc(t) {
   return Math.sin(Math.PI * (t + recovery ** 2 * (1 - t)))
 }
 
-// 試合をした会場で台の手前に並ぶ。対戦中の分割比率は試合用カメラに残す。
-const resultCamera = new T.PerspectiveCamera()
+// 決着から結果までの流れ。得点板、画面の切り替わり、勝者の決めポーズ、名前、成績と進む。
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const resultModels = []
-function drawResult(now, leftWon) {
-  if (!resultModels.length) {
-    for (const blue of [true, false]) {
-      const side = new T.Group()
-      finalists.add(side)
-      resultModels.push({ side, body: athlete(side, false, null, gripHeight, blue) })
-    }
+const wipe = $('#wipe'), headline = $('#headline'), outcome = $('#outcome')
+const wipeFor = 420, nameAt = slamAt - 0.14
+let stageShow, show
+function gearOf({ player }) {
+  if (!player.visible) return 'hand'
+  return player.children[0].children.find(part => part.visible).name
+}
+function clock(ms) {
+  const seconds = Math.round(ms / 1000)
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+}
+function startFinale(a, b) {
+  const vs = mode === 'duel', rally = duel.challenge || soloChallenge
+  const winner = rally || a > b ? 0 : 1
+  const cup = !!match && !!rounds.at(-1)[0].winner
+  const kind = rally ? 'rally' : cup ? 'cup' : !vs && winner ? 'lose' : 'win'
+  const streak = vs ? duel.streak : soloStreak
+  const names = ['#hits-label', '#misses-label'].map(label => $(label).textContent)
+  show = {
+    winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, glad: !rally || streak >= 5,
+    gear: [gearOf(home), vs ? gearOf(players[1]) : ''],
+    left: [home.side.scale.x < 0, vs && players[1].side.scale.x < 0],
+    voice: rally ? undefined : vs ? (winner ? 'p2' : 'p1') : (winner ? 'lose' : 'win'),
+    // 得点板が消えるのに合わせて切り替える。ラリーチャレンジには得点板がない。
+    cutAt: previousFrame + (rally ? 450 : 950) + wipeFor,
   }
-  drawCrowd(now, (now - cheerAt) / 1000, ovation)
-  const view = resultCamera
-  view.aspect = innerWidth / innerHeight
-  const stacked = view.aspect <= 1.15
-  const height = stacked ? Math.max(5.1, 3.3 / view.aspect) : Math.max(3.2, 4.15 / view.aspect)
-  const aimY = height * (stacked ? 0.22 : 0.36)
-  view.position.set(0, aimY + 1.8, finalists.position.z + 8)
-  view.lookAt(0, aimY, finalists.position.z)
-  view.fov = T.MathUtils.radToDeg(2 * Math.atan(height / 16))
-  view.updateProjectionMatrix()
-  const breath = reducedMotion.matches ? 0 : Math.sin(now * 0.003)
-  resultModels.forEach(({ side, body }, i) => {
-    side.position.x = (i ? 1 : -1) * height * view.aspect * (stacked ? 0.225 : 0.28)
-    body.finishPose(leftWon === (i === 0), breath, now, players[i].appeal)
-  })
+  stageShow ??= finale(finalists, reducedMotion.matches)
+  stageShow.start(show)
+  film.warm(stageShow.camera)
+
+  result.dataset.act = 'board'
+  result.dataset.kind = kind
+  result.dataset.side = cup ? 'gold' : winner ? 'red' : 'blue'
+  $('#kicker').textContent = rally ? '連続ラリー' : cup ? '優勝' : vs ? 'WINNER' : `CPU ${levelName(cpuLevel ?? selectedLevel())} ${winner ? 'の勝ち' : 'に勝利'}`
+  const title = rally ? String(streak) : match ? match.winner.name : vs ? names[winner] + ' WIN' : winner ? 'YOU LOSE' : 'YOU WIN'
+  outcome.replaceChildren(...Array.from(title, (letter, i) => {
+    const span = document.createElement('span')
+    span.textContent = letter
+    span.style.setProperty('--i', i)
+    return span
+  }))
+  // 和文は1文字を1、欧文と数字は半分ほどの幅として、段に収まる大きさを決める。
+  const length = Array.from(title).reduce((sum, letter) => sum + (letter > '\u00ff' ? 1.02 : letter === ' ' ? 0.24 : letter === 'W' ? 0.66 : 0.47), 0)
+  outcome.style.setProperty('--length', Math.max(1.6, length + 0.5))
+  $('#final-score').textContent = rally ? '' : a + '対' + b
+  headline.style.transform = ''
+
+  const standings = $('#standings')
+  standings.hidden = rally
+  standings.replaceChildren(...(rally ? [] : [winner, 1 - winner]).map((slot, rank) => {
+    const row = document.createElement('li')
+    row.dataset.side = slot ? 'red' : 'blue'
+    const add = (tag, text, parent = row) => {
+      const cell = document.createElement(tag)
+      cell.textContent = text
+      parent.append(cell)
+      return cell
+    }
+    add('small', '位', add('b', rank + 1))
+    const name = add('strong', names[slot])
+    if (room && slot === Number(guest)) add('small', 'あなた', name)
+    for (const [label, value] of [['スマッシュ', tally.smashes[slot]], ['最大連続得点', tally.runs[slot]]]) {
+      const cell = add('span', '')
+      add('small', label, cell)
+      cell.append(value)
+    }
+    add('em', slot ? b : a)
+    return row
+  }))
+  const time = clock(performance.now() - (tally.from ?? performance.now()))
+  const facts = !rally ? [['最長ラリー', tally.longest, '回'], ['試合時間', time]]
+    : [...(vs ? [] : [['到達した強さ', levelBadge.textContent]]), ['続いた時間', time]]
+  $('#record').replaceChildren(...facts.map(([label, value, unit]) => {
+    const pair = document.createElement('div')
+    const term = document.createElement('dt'), detail = document.createElement('dd')
+    term.textContent = label
+    detail.textContent = value
+    if (unit) detail.append(Object.assign(document.createElement('small'), { textContent: unit }))
+    pair.append(term, detail)
+    return pair
+  }))
+}
+function stopFinale() {
+  show = undefined
+  delete result.dataset.act
+  wipe.hidden = true
+  showStage(false)
+}
+function showStage(on) {
+  finalists.visible = on
+  court.visible = !on
+  cpuSide.visible = !on && mode !== 'duel'
+  // 球を隠しても点光源の数を変えず、切替時のシェーダー再生成を避ける。
+  if (on) {
+    finalists.add(spill)
+    spill.intensity = 0
+  } else ball.add(spill)
+  // 表彰は背景の設定によらず、照明を落としたアリーナで行う。
+  dressVenue(on ? 'arena' : document.body.dataset.venue)
+  if (!on) return
+  rim.color.set({ blue: 0x4c94ff, red: 0xff5a48, gold: 0xffc161 }[result.dataset.side])
+  rim.intensity = 5
+  sun.intensity = 2.3
+  scene.environmentIntensity = 0.75
+}
+// 名前は成績の段に置いたまま、登場のあいだだけ画面の下寄りへ大きく移す。
+function enlargeHeadline() {
+  const { left, top, width, height } = headline.getBoundingClientRect()
+  const scale = Math.min(innerWidth * 0.86 / width, innerHeight * 0.29 / height)
+  const x = innerWidth / 2 - left - width / 2, y = innerHeight * 0.8 - top - height / 2
+  headline.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+}
+function enterAct(act, live) {
+  const last = result.dataset.act
+  if (act === last) return
+  if (act === 'name') enlargeHeadline()
+  result.dataset.act = act
+  if (act === 'name' && live) {
+    slamSound()
+    if (show.glad) cheerSound(show.kind === 'cup' ? 1 : 0.85)
+    if (show.voice) announceResult(show.voice)
+  }
+  if (act !== 'table' && act !== 'done') return
+  if (last === 'name' && !reducedMotion.matches)
+    headline.animate([{ transform: headline.style.transform }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.6, 0, .15, 1)' })
+  headline.style.transform = ''
+  if (act === 'table' && live) for (let i = 0; i < $('#standings').children.length; i++)
+    setTimeout(() => { if (result.dataset.act) rowSound(i) }, 320 + i * 130)
+}
+/** 結果の画を描いたら true。得点板を見せている間は、試合の画を描き続ける。 */
+function drawFinale(now) {
+  if (!show) return false
+  const local = previousFrame
+  if (wipe.hidden && !reducedMotion.matches && local >= show.cutAt - wipeFor && local < show.cutAt) {
+    wipe.hidden = false
+    wipeSound()
+  }
+  if (local < show.cutAt) return false
+  if (!finalists.visible) {
+    showStage(true)
+    selectMusic('result')
+  }
+  if (!wipe.hidden && local > show.cutAt + 700) wipe.hidden = true
+  const s = reducedMotion.matches ? doneAt + 1 : (local - show.cutAt) / 1000
+  enterAct(s >= doneAt ? 'done' : s >= tableAt ? 'table' : s >= nameAt ? 'name' : 'pose', s < doneAt)
+  if (show.kind === 'rally') countUp(s)
+
+  // 勝者が決まった直後と名前が出る瞬間に客席を沸かせ、その後も波を続ける。
+  const wave = show.glad && show.kind !== 'lose' ? (s < slamAt ? s + 0.4 : (s - slamAt) % 4.4) : 9
+  drawCrowd(now, wave, true, 0.42)
+  const view = stageShow.draw(s, now, innerWidth / innerHeight, innerHeight, players.map(rig => rig.appeal))
   renderer.setViewport(0, 0, innerWidth, innerHeight)
   renderer.setScissor(0, 0, innerWidth, innerHeight)
   renderCourt(view)
+  return true
 }
+function countUp(s) {
+  const t = T.MathUtils.clamp((s - nameAt) / 0.9, 0, 1)
+  const digits = String(Math.round(show.streak * (1 - (1 - t) ** 3))).padStart(outcome.children.length, ' ')
+  Array.from(outcome.children).forEach((span, i) => { if (span.textContent !== digits[i]) span.textContent = digits[i] })
+}
+// 演出は1回押すと成績まで進む。
+function skipFinale() {
+  if (!show || !finalists.visible) return
+  show.cutAt = Math.min(show.cutAt, previousFrame - tableAt * 1000)
+}
+result.addEventListener('pointerdown', event => { if (!event.target.closest('button')) skipFinale() })
+addEventListener('keydown', event => {
+  if (event.code === 'Enter' && !event.repeat && !document.querySelector('dialog[open]')) skipFinale()
+})
 
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
@@ -1996,7 +2148,7 @@ function frame(now) {
   } else {
     incoming(now, elapsed)
   }
-  if (finalists.visible) return drawResult(now, score > losses)
+  if (drawFinale(now)) return
   const mine = playerServes(score, losses)
   // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
   const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
@@ -2308,7 +2460,7 @@ function drawDuel(now, dt) {
     room?.send(undefined, now)
     duel.advance(now)
   }
-  if (finalists.visible) return drawResult(now, duel.score[0] > duel.score[1])
+  if (drawFinale(now)) return
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))

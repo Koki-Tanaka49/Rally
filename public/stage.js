@@ -86,14 +86,14 @@ export function stage(parent, surface) {
   const uniforms = {
     calm: { value: picture('stands.webp') }, up: { value: picture('stands-up.webp') }, down: { value: picture('stands-down.webp') },
     eye: { value: eye }, frame: { value: new T.Vector3(half, low, high) },
-    time: { value: 0 }, age: { value: -1 }, loud: { value: 0 }, still: { value: 0 },
+    time: { value: 0 }, age: { value: -1 }, loud: { value: 0 }, still: { value: 0 }, dim: { value: 1 },
   }
   const stands = new T.Mesh(bowl(), new T.ShaderMaterial({
     uniforms, side: T.DoubleSide, toneMapped: false,
     vertexShader: `varying vec3 spot; void main() { spot = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `
       varying vec3 spot;
-      uniform sampler2D calm, up, down; uniform vec3 eye, frame; uniform float time, age, loud, still;
+      uniform sampler2D calm, up, down; uniform vec3 eye, frame; uniform float time, age, loud, still, dim;
       float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float field(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
@@ -125,6 +125,7 @@ export function stage(parent, surface) {
           color += crowd * lucky * smoothstep(.17, .11, length(at)) * exp(-fract(time * 7.) * 5.) * vec3(9., 10., 12.);
         }
         // 天井灯に照らされた空気のかすみ
+        color *= dim;
         color += vec3(.0035, .0060, .0125) * (.5 + smoothstep(.15, .6, uv.y));
         gl_FragColor = vec4(color, 1.);
       }`,
@@ -176,7 +177,8 @@ export function stage(parent, surface) {
   for (const side of [-1, 1]) fence(court.near - court.far, side * court.x, (court.near + court.far) / 2, -side * Math.PI / 2)
 
   const quiet = matchMedia('(prefers-reduced-motion: reduce)')
-  return (now, elapsed, loud) => {
+  return (now, elapsed, loud, dim = 1) => {
+    uniforms.dim.value = floor.material.uniforms.gain.value = dim
     uniforms.time.value = now / 1000 % 3600
     uniforms.age.value = elapsed < 8 ? elapsed : -1
     uniforms.loud.value = loud ? 1 : 0

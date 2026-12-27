@@ -11,7 +11,7 @@ for (const file of [
   'index.html', 'safety.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
-  'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
+  'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
   'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
   'menu.mp3', 'rally.mp3', 'result.mp3', 'cheer.mp3', 'contacts.wav',
