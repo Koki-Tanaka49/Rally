@@ -49,7 +49,8 @@ function backdrop(uniforms, body) {
     fragmentShader: `varying vec3 dir; uniform float time, dim; uniform sampler2D waves; uniform vec3 sun, sunlight, zenith; uniform vec4 wave[4]; uniform float pixel; ${noise} ${distant} void main() { ${body} gl_FragColor = vec4(color * dim, 1.); }`,
   }))
   mesh.frustumCulled = false
-  mesh.renderOrder = -10
+  // 台や床に隠れる所を塗らずに済むよう、最後に描く。
+  mesh.renderOrder = 5
   return mesh
 }
 
@@ -521,7 +522,7 @@ export function nature(name, { film, renderer, ready }) {
   waiting++
   surroundings(renderer, map => {
     light = map
-    if (dropped) map.dispose()
+    if (dropped) map?.dispose()
     arrive()
   }, name + '-env.webp')
 

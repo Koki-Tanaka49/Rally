@@ -228,7 +228,7 @@ function courtPaint() {
 
 // 会場の全天球画像から、映り込みと環境光を作る。
 export function surroundings(renderer, ready, file = 'surroundings.webp') {
-  if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) return
+  if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) return ready()
   const map = picture(file, () => {
     const room = new T.Scene()
     const sphere = new T.Mesh(new T.SphereGeometry(10, 64, 32), new T.ShaderMaterial({
@@ -244,7 +244,10 @@ export function surroundings(renderer, ready, file = 'surroundings.webp') {
     }))
     room.add(sphere)
     const generator = new T.PMREMGenerator(renderer)
-    ready(generator.fromScene(room, 0, 0.1, 20, { size: 256 }).texture)
+    const target = generator.fromScene(room, 0, 0.1, 20, { size: 256 })
+    // 受け取った側は画像だけを捨てればよい。
+    target.texture.addEventListener('dispose', () => target.dispose())
+    ready(target.texture)
     generator.dispose()
     sphere.geometry.dispose()
     sphere.material.dispose()

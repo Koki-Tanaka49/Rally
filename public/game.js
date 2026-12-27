@@ -28,7 +28,7 @@ scene.add(stadium)
 let indoors
 surroundings(renderer, map => {
   indoors = map
-  if (!outdoors) scene.environment = map
+  if (!outdoors) scene.environment = map ?? null
   film.warm(camera)
 })
 renderer.shadowMap.enabled = true
