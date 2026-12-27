@@ -151,6 +151,12 @@ def calm(px, reach=13, soft=.0006):
     return np.exp(out)
 
 
+def airy(px, rays):
+    """水平線近くのかすみに、晴れた日の青みを足す。"""
+    tint = np.array(layout[name]['sky'].get('haze', (1, 1, 1)))
+    return px * tint ** np.exp(-np.maximum(rays[..., 1:2], 0) / .16)
+
+
 def paint_back(out, scale, passes):
     low = layout[name].get('low', layout['view']['low'])
     width, height = int(3072 * scale), int(3072 * scale * (high - low) / (2 * half))
@@ -163,6 +169,7 @@ def paint_back(out, scale, passes):
         rays = rays / -rays[..., 2:3] + np.array([a * dx, b * dy, 0])
         return backdrop(rays / np.linalg.norm(rays, axis=-1, keepdims=True), out, i + 1)
     px = calm(smoothed(once, passes), max(3, round(13 * scale)))
+    px = airy(px, clouds.view_rays(width, height, half, low, high))
     np.save(out / (name + '-back.npy'), px.astype('f4'))
     encode(px, out / (name + '-back.webp'), 16, 3, layout['quality'])
     preview(px, out / (name + '-back.jpg'))

@@ -277,7 +277,7 @@ const swimming = `
 function sea(uniforms, place) {
   Object.assign(uniforms, {
     waves: { value: ripples() }, sun: { value: place.at }, sunlight: { value: place.sun }, zenith: { value: color(0.13, 0.25, 0.46) },
-    pixel: { value: 0.0006 },
+    pixel: { value: 0.0008 },
     // くり返しの幅、流れる速さ、傾きの強さ、向き。長い波ほど速い。
     wave: { value: [[46, 0.052, 0.050, 2.2], [15, 0.092, 0.062, 1.75], [4.7, 0.165, 0.066, 2.6], [1.5, 0.29, 0.060, 1.5]].map(w => new T.Vector4(...w)) },
   })
