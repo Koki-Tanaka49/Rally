@@ -11,7 +11,7 @@ function toward(azimuth, elevation) {
 }
 const color = (r, g, b) => new T.Color().setRGB(r, g, b, T.LinearSRGBColorSpace)
 
-/** 場所ごとの光。sun は日なたの白い面の明るさ、sky は空だけに照らされた白い面の明るさ。table は天板を見やすくする倍率。 */
+/** 場所ごとの光。sun は日なたの白い面の明るさ、sky は空だけに照らされた白い面の明るさ。table は天板、ambient は選手と用具を見やすくする倍率。 */
 export const places = {
   sky: {
     sun: color(1.75, 1.08, 0.58), at: toward(-52, 19), sky: color(0.19, 0.22, 0.29), shade: [1.34, 0.70, 0.26],
@@ -23,7 +23,7 @@ export const places = {
   },
   forest: {
     sun: color(2.1, 1.75, 1.2), at: toward(-38, 50), sky: color(0.34, 0.38, 0.29), shade: [1.1, 1.0, 0.9],
-    exposure: 1.25, backdrop: color(0.10, 0.14, 0.07), floorTop: -0.075, wide: 11.5, far: -17, leaves: true, table: 1.4,
+    exposure: 1.25, backdrop: color(0.10, 0.14, 0.07), floorTop: -0.075, wide: 11.5, far: -17, leaves: true, table: 1.5, ambient: 1.35,
   },
 }
 

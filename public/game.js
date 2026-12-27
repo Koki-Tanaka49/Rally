@@ -243,7 +243,7 @@ function dressVenue(value) {
   film.studio = light
   // アリーナの床には台の影が焼き込んである。
   for (const part of tableParts) part.castShadow = value !== 'arena'
-  scene.environmentIntensity = place ? 1 : light ? 0.75 : 0.95
+  scene.environmentIntensity = place ? place.ambient ?? 1 : light ? 0.75 : 0.95
   renderer.toneMappingExposure = place ? place.exposure : light ? 1 : 1.24
   fill.intensity = place ? 0 : light ? 0.9 : 0.22
   sun.intensity = place ? Math.PI : light ? 1.7 : 2.5
