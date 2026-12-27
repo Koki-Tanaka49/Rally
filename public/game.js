@@ -1483,6 +1483,8 @@ function pairing(now = performance.now()) {
     if (guest) slot = 1
     card.querySelector('img').hidden = !!players[slot].stance
     card.querySelector('strong').hidden = !players[slot].stance
+    const picker = card.querySelector('.cup-gear')
+    if (picker) picker.disabled = !!players[slot].stance
   })
 }
 function choose(next, challenge = false) {
