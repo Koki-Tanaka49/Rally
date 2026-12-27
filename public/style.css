@@ -210,25 +210,28 @@ body {
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
 }
 /* ---- ステージ選択 ----
-   対戦画面の見本を横1列に並べ、狭い窓では3枚ずつ、2枚ずつに折り返す。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
+   対戦画面の見本を横1列に並べ、狭い窓では3枚ずつに折り返す。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
 #stages {
   --row: 5;
   --card: min(17.4vw, 46vh, 400px);
   position: absolute;
   inset: 0;
   margin: auto;
-  width: fit-content;
+  --gap: clamp(12px, 1.2vw, 24px);
+  width: calc(var(--row) * (var(--card) + var(--gap)) - var(--gap) + 1px);
   height: fit-content;
-  display: grid;
-  grid-template-columns: repeat(var(--row), var(--card));
-  gap: clamp(12px, 1.2vw, 24px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
 }
 .court:has(#stages:not([hidden])) .scene::after { background: #040916c4 }
-#stages :is(p, h2) { grid-column: 1 / -1; margin: 0; text-align: center }
+#stages :is(p, h2) { flex-basis: 100%; margin: 0; text-align: center }
 #stages p { color: #ffb066; font: 800 clamp(14px, 2.1vmin, 23px)/1.4 var(--ui) }
 #stages p { margin-bottom: -.5em }
 #stages h2 { margin-bottom: clamp(8px, 2.6vh, 28px); font: 800 clamp(24px, 4.6vmin, 52px)/1.35 var(--ui) }
 #stages button {
+  width: var(--card);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -1347,7 +1350,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   #result[data-kind="rally"] #outcome { font-size: 22vh }
 }
 @media (width < 700px) {
-  #stages { --row: 2; --card: min(44vw, 26vh, 300px) }
   #stages button small { display: none }
   #standings li { grid-template-columns: 2.4em minmax(0, 1fr) 4.6em 5.6em 2.4em; padding-right: .7em }
   #standings strong { font-size: 1.15em }

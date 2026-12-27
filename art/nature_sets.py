@@ -268,7 +268,7 @@ def sea(stage):
     slabs(stage, 'end', [(-edge + .115, edge - .115, far - .11, far + .11)], cross.m, .012, thick=.30, seed=9)
     hidden = []
     for x, z in piles():
-        stage.bpy.ops.mesh.primitive_cylinder_add(radius=.15, depth=1.6, location=G(x, -.2, z), vertices=32)
+        stage.bpy.ops.mesh.primitive_cylinder_add(radius=.142, depth=1.6, location=G(x, -.2, z), vertices=32)
         hidden.append(stage.bpy.context.object)
     for o in hidden:
         o.data.materials.append(dark)
@@ -489,6 +489,10 @@ def forest(stage):
         if rng.random() < clear * .92:
             continue
         strew(litter[rng.randrange(12)], x, z, size=rng.uniform(.7, 1.2), y=rise(x, z), tilt=rng.uniform(-.25, .25), layer='floor')
+    for _ in range(26000):
+        side = rng.choice((-1, 1))
+        x, z = side * rng.uniform(6, 15), rng.uniform(-9, 9.5)
+        strew(litter[rng.randrange(12)], x, z, size=rng.uniform(.8, 1.35), y=rise(x, z), tilt=rng.uniform(-.25, .25), layer='floor')
     for _ in range(9000):
         x, z = rng.uniform(-22, 22), rng.uniform(-32, -8)
         strew(litter[rng.randrange(12)], x, z, size=rng.uniform(.9, 1.5), y=rise(x, z), tilt=rng.uniform(-.3, .3), layer='floor' if z > -9 else None)
@@ -508,8 +512,8 @@ def forest(stage):
     a, b = s.noise(at, 2.2, 9, .65), s.noise(at, 30, 6, .7)
     top = s.node('SeparateXYZ')
     s.link(s.node('NewGeometry').outputs['Normal'], top.inputs[0])
-    mossy = s.ramp(s.math('ADD', s.math('MULTIPLY', top.outputs[2], .55), s.math('MULTIPLY', a, .8)), (.55, 0.), (.75, 1.))
-    color = s.mix(s.mix((.030, .029, .026), (.105, .100, .090), b), s.mix((.022, .034, .008), (.070, .092, .022), b), mossy)
+    mossy = s.ramp(s.math('ADD', s.math('MULTIPLY', top.outputs[2], .55), s.math('MULTIPLY', a, .8)), (.42, 0.), (.62, 1.))
+    color = s.mix(s.mix((.020, .020, .017), (.066, .064, .056), b), s.mix((.022, .034, .008), (.070, .092, .022), b), mossy)
     s.finish(color, None, s.bump(b, .7, .03, s.bump(a, .8, .12)))
     for x, z, size in ((7.0, -7.9, .62), (8.1, -8.6, .95), (-6.6, 1.4, .42), (6.7, .6, .5), (-6.3, -8.4, .5), (3.1, -9.6, .45), (-1.9, -10.6, .6)):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1)

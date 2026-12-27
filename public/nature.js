@@ -73,7 +73,7 @@ function grove(map, uniforms, { side, back, near, round, cut }) {
   geometry.setIndex(indices)
   const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
     uniforms: { ...uniforms, map: { value: map }, eye: { value: eye } },
-    side: T.DoubleSide, transparent: cut, depthWrite: false, toneMapped: false,
+    side: T.DoubleSide, transparent: !!cut, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec3 spot; void main() { spot = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec3 spot; uniform sampler2D map; uniform vec3 eye, frame; uniform float time, dim; ${noise}
       void main() {

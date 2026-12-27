@@ -239,12 +239,25 @@ class Set:
         return self.mesh(title, v, f, material)
 
     def table(self):
-        """影だけを落とす卓球台。天板と脚の位置はゲームとそろえる。"""
+        """影だけを落とす卓球台。ゲームと同じ形を models.bin から読み、脚の接地を合わせる。"""
         dark = self.material('table', (.02, .03, .05), .5)
-        parts = [((0, .99, 0), (1.6, .035, 2.5))] + [((x, .5, z), (.10, .5, .16)) for x in (-1.05, 1.05) for z in (-1.35, 1.35)] \
-            + [((x, .05, z), (.12, .05, .42)) for x in (-1.05, 1.05) for z in (-1.35, 1.35)]
-        o = self.boxes('table', parts, dark)
+        data = (here.parent / 'public/models.bin').read_bytes()
+        head = int.from_bytes(data[:4], 'little')
+        index = json.loads(data[4:4 + head])
+        v, f = [], []
+        for part in ('tableRim', 'tableLegs', 'tablePosts'):
+            shape = index[part]
+            n, at = shape['vertices'], 4 + head + shape['at']
+            points = np.frombuffer(data, '<u2', n * 3, at).reshape(-1, 3) / 65535 * shape['size'] + shape['lo']
+            at += -(-n * 6 // 4) * 4 + -(-n * 3 // 4) * 4 + n * 8
+            faces = np.frombuffer(data, '<u4' if n > 65535 else '<u2', shape['triangles'] * 3, at).reshape(-1, 3)
+            f += (faces.astype(int) + len(v)).tolist()
+            v += [G(*p) for p in points]
+        frame = self.mesh('frame', v, f, dark)
+        frame.visible_camera = False
+        o = self.boxes('table', [((0, .99, 0), (1.6, .03, 2.5))], dark)
         o.visible_camera = False
+        frame.parent = o
         return o
 
     def camera(self, width, height, bottom, top):
@@ -285,7 +298,8 @@ def paint_floor(out, scale, samples):
     height = int(width * (top - low) / (2 * half))
     stage.camera(width, height, low, top)
     shade = stage.render(width, height, out / 'floor-sky.exr', samples, 1, False)
-    table.hide_render = True
+    for o in (table, *table.children):
+        o.hide_render = True
     lit = stage.render(width, height, out / 'floor-sun.exr', max(16, samples // 2), 0, True)
     mask = shade[..., 3:4]
     whole = (shade[..., :3] + lit[..., :3]) / np.maximum(mask, 1e-3)
@@ -339,7 +353,6 @@ def paint_woods(out, scale, samples, parts):
             for o in members(key):
                 o.visible_camera = key in keys or key in cut
                 o.is_holdout = key in cut
-    fog = np.array(look['fog'])
 
     def distance(width, height, path):
         flat = bpy.data.materials.new('distance')
@@ -360,7 +373,6 @@ def paint_woods(out, scale, samples, parts):
         layer.material_override, scene.cycles.max_bounces = None, bounces
         return px[..., 0] / np.maximum(px[..., 3], 1e-3)
 
-    sun = clouds.direction(look['sky']['azimuth'], look['sky']['elevation'])
     for part, wide, cut in (('far', 2048, ()), ('mid', 2560, ('floor', 'near')), ('near', 3072, ('floor',))):
         if part not in parts:
             continue
@@ -373,17 +385,7 @@ def paint_woods(out, scale, samples, parts):
         far = distance(width, height, out / 'distance.exr')
         alpha = np.clip(px[..., 3:4], 0, 1)
         color = px[..., :3] / np.maximum(alpha, 1e-3) * gain
-        view = clouds.view_rays(width, height, half, low, high)
-        # 日の差す側ほど、もやが明るい。
-        toward = clouds.smooth(.45, 1.0, view @ sun)[..., None]
-        mist = fog * (1 + 1.5 * toward)
-        thick = 1 - np.exp(-np.maximum(far - 13, 0) / look['reach'])[..., None]
-        color = color * (1 - thick) + mist * thick
-        if part == 'far':
-            color = color * alpha + mist * (1 - alpha)
-        else:
-            color = spread(color, alpha)
-        np.save(out / f'forest-{part}.npy', np.concatenate([color, alpha], -1).astype('f4'))
+        np.save(out / f'forest-{part}.npy', np.concatenate([color, alpha, far[..., None]], -1).astype('f4'))
         finish_woods(out, part)
         print(part, round(time.time() - began), 's', flush=True)
 
@@ -410,7 +412,8 @@ def paint_woods(out, scale, samples, parts):
         height = int(width * (top - low) / (2 * half))
         stage.camera(width, height, low, top)
         shade = stage.render(width, height, out / 'floor-sky.exr', samples, boost, False)
-        table.hide_render = True
+        for o in (table, *table.children):
+            o.hide_render = True
         lit = stage.render(width, height, out / 'floor-sun.exr', max(24, samples // 2), 0, True)
         mask = np.maximum(shade[..., 3:4], 1e-3)
         np.save(out / 'forest-floor.npy', np.concatenate([(shade[..., :3] + lit[..., :3]) / mask * gain, shade[..., :3] / mask * gain, mask], -1).astype('f4'))
@@ -438,7 +441,18 @@ def paint_woods(out, scale, samples, parts):
 
 
 def finish_woods(out, part):
+    """奥行きに合わせてもやをかけ、書き出す。描き直さずに濃さだけを変えられる。"""
+    look = layout['forest']
     px = np.load(out / f'forest-{part}.npy')
+    color, alpha, far = px[..., :3], px[..., 3:4], px[..., 4:5]
+    view = clouds.view_rays(px.shape[1], px.shape[0], half, low, high)
+    # 日の差す側ほど、もやが明るい。
+    toward = clouds.smooth(.45, 1.0, view @ clouds.direction(look['sky']['azimuth'], look['sky']['elevation']))[..., None]
+    mist = np.array(look['fog']) * (1 + 1.5 * toward)
+    thick = 1 - np.exp(-np.maximum(far - 13, 0) / look['reach'])
+    color = color * (1 - thick) + mist * thick
+    color = color * alpha + mist * (1 - alpha) if part == 'far' else spread(color, alpha[..., 0])
+    px = np.concatenate([color, alpha], -1).astype('f4')
     code = np.clip(px[..., :3] / 16, 0, 1) ** (1 / 3)
     noise = np.random.default_rng(1).random(code.shape, 'f') - .5
     rgb = np.clip(np.round(code * 255 + noise * .8), 0, 255).astype('u1')
@@ -468,6 +482,10 @@ if __name__ == '__main__':
     began = time.time()
     if job in ('dome', 'all') or not (out / (name + '-dome.npy')).exists():
         dome(layout[name]['sky'], out)
+    if name == 'forest' and job == 'grade':
+        for part in ('far', 'mid', 'near'):
+            finish_woods(out, part)
+        sys.exit()
     if name == 'forest':
         paint_woods(out, scale, samples, ('far', 'mid', 'near', 'env', 'floor', 'leaves') if job == 'all' else job.split(','))
         sys.exit()

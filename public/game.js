@@ -7,7 +7,7 @@ import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
-import { athlete, palmHeight } from './athlete.js'
+import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import * as T from './three.module.js'
 import {
@@ -256,6 +256,7 @@ function dressVenue(value) {
   sun.shadow.camera.updateProjectionMatrix()
   rim.intensity = place ? 0 : light ? 0.5 : 1.7
   rim.color.setHex(0xa9d2ff)
+  shadeAround(place ? 0.5 : 0)
   const { lit, gain, shade, leaves, slant } = top.material.uniforms
   const dappled = place && outdoors.leaves
   if (!!dappled !== ('LEAVES' in top.material.defines)) {

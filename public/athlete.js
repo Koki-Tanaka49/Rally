@@ -104,6 +104,13 @@ gradient.addColorStop(1, 'transparent')
 brush.fillStyle = gradient
 brush.fillRect(0, 0, 64, 64)
 const footShadow = new T.CanvasTexture(shade)
+// 屋外では、体が空の光をさえぎるぶんだけ、足元の広い範囲をやわらかく暗くする。
+const around = new T.PlaneGeometry(2.5, 2.1).rotateX(-Math.PI / 2)
+const veil = new T.MeshBasicMaterial({ map: footShadow, transparent: true, depthWrite: false, visible: false })
+export function shadeAround(strength) {
+  veil.opacity = strength
+  veil.visible = strength > 0
+}
 const sleepMark = document.createElement('canvas')
 sleepMark.width = 160
 sleepMark.height = 96
@@ -420,6 +427,8 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       map: footShadow, transparent: true, depthWrite: false,
     }))
     root.add(contact)
+    const hull = index ? undefined : new T.Mesh(around, veil)
+    if (hull) root.add(hull)
     part(shoe, 'shoe')
     legs.push((lift, tuck, sleep) => {
       const plant = plants[index]
@@ -446,6 +455,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       if (tuck) shoe.quaternion.slerp(body.quaternion, tuck)
       contact.position.set(foot.x, 0.004 - scene.position.y, foot.z + 0.055)
       contact.material.opacity = (1 - tuck) * (0.9 - 0.45 * rise)
+      hull?.position.set(body.position.x, 0.003 - scene.position.y, body.position.z)
       bend.set(side * 0.36 * (1 - sleep), 0, 1)
       if (tuck) bend.lerp(delta.copy(bend).applyQuaternion(body.quaternion), tuck)
       leg(hip, foot, bend)
