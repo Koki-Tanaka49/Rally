@@ -1,4 +1,5 @@
 import { swingGuide } from './guide.js'
+import { say, label, language, setLanguage } from './i18n.js'
 import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
@@ -182,15 +183,15 @@ let answer
 notice.onclose = () => {
   if (!notice.open) answer?.(notice.returnValue === 'ok')
 }
-/** ゲーム内の確認画面。cancel を省くと知らせるだけになる。 */
+/** ゲーム内の確認画面。文言は日本語の原文で渡す。cancel を省くと知らせるだけになる。 */
 function ask({ title, text, ok = 'OK', cancel, copy }) {
   answer?.(false)
-  $('#notice-title').textContent = title
-  $('#notice-text').textContent = text
+  say($('#notice-title'), title)
+  say($('#notice-text'), text)
   const [no, yes] = notice.querySelectorAll('button')
   no.hidden = !cancel
-  no.textContent = cancel ?? ''
-  yes.textContent = ok
+  say(no, cancel ?? '')
+  say(yes, ok)
   const field = $('#notice-copy')
   field.hidden = !copy
   field.value = copy ?? ''
@@ -202,7 +203,21 @@ function ask({ title, text, ok = 'OK', cancel, copy }) {
 }
 
 const settings = $('#settings')
-const venueKey = 'rally.venue'
+function recall(name) {
+  try {
+    return localStorage.getItem('rally.' + name)
+  } catch {
+    // サイトデータが制限されていても初期設定で遊べる。
+    $('#storage-note').hidden = false
+  }
+}
+function remember(name, value) {
+  try {
+    localStorage.setItem('rally.' + name, value)
+  } catch {
+    $('#storage-note').hidden = false
+  }
+}
 function dressVenue(value) {
   const light = value !== 'arena'
   stadium.visible = !light
@@ -222,25 +237,8 @@ function dressVenue(value) {
 function selectVenue(value) {
   dressVenue(value)
   document.body.dataset.venue = value === 'arena' ? 'arena' : 'grid'
-  settings.querySelector('input[value="' + document.body.dataset.venue + '"]').checked = true
 }
-let savedVenue
-try {
-  savedVenue = localStorage.getItem(venueKey)
-} catch {
-  // サイトデータが制限されていてもアリーナで開始できる。
-  $('#storage-note').hidden = false
-}
-selectVenue(savedVenue ?? settings.querySelector('input:checked').value)
-$('#open-settings').onclick = () => settings.showModal()
-settings.onchange = event => {
-  selectVenue(event.target.value)
-  try {
-    localStorage.setItem(venueKey, event.target.value)
-  } catch {
-    $('#storage-note').hidden = false
-  }
-}
+selectVenue(recall('venue') ?? 'arena')
 
 // 台の高さに柄の断面の半対角ぶんを加える。
 const gripFloor = 1.02 + Math.hypot(0.135, 0.105) / 2
@@ -619,35 +617,33 @@ const restart = $('#restart')
 for (const button of document.querySelectorAll('button')) button.addEventListener('click', buttonClick)
 const difficulty = $('#difficulty')
 const levelBadge = $('#challenge-level')
-const levelName = level => [...difficulty.querySelectorAll('input')].find(input => cpuLevels[input.value] === level).labels[0].textContent
+const levelNames = { easy: '弱', normal: '中', hard: '強', expert: '最強' }
+const levelName = level => [levelNames[Object.keys(levelNames).find(name => cpuLevels[name] === level)]]
 function showLevel(streak) {
-  levelBadge.textContent = 'CPU ' + levelName(challengeLevel(streak))
+  say(levelBadge, 'CPU {0}', levelName(challengeLevel(streak)))
 }
 const selectedLevel = (streak = soloStreak) => soloChallenge ? challengeLevel(streak) : cpuLevels[difficulty.querySelector(':checked').value]
 // クリック後はすぐに↑とスペースで打てる。Tabで選択中はラジオボタンのキー操作を優先。
 difficulty.onclick = e => {
   if (e.detail && e.target.matches('input')) e.target.blur()
 }
-const music = $('#music')
 const audio = $('audio')
 const volume = $('#volume')
 const level = $('#music-level output')
 function setVolume() {
   audio.volume = volume.valueAsNumber / 100
   level.value = volume.value + '%'
+  volume.style.setProperty('--level', volume.value + '%')
 }
+volume.value = recall('volume') ?? volume.value
 setVolume()
 volume.oninput = setVolume
-volume.onclick = e => {
-  if (e.detail) volume.blur()
-}
-// ブラウザによる中断と、音符を押して止めた場合を区別する。
-let musicOn = false
+// ブラウザによる中断と、設定で止めた場合を区別する。
+let musicOn = recall('music') === 'on'
 function selectMusic(track) {
   const src = './' + track + '.mp3'
   if (audio.getAttribute('src') === src) return
   audio.src = src
-  music.setAttribute('aria-pressed', 'false')
   if (musicOn && !document.hidden) playMusic()
 }
 async function playMusic() {
@@ -655,24 +651,46 @@ async function playMusic() {
   try {
     await audio.play()
   } catch (error) {
-    if (error.name !== 'AbortError') console.error('BGMを再生できません', error)
+    // 前回オンにしていた場合は、ページを開いて最初の操作から鳴らす。
+    if (!['AbortError', 'NotAllowedError'].includes(error.name)) console.error('BGMを再生できません', error)
   }
 }
-music.onclick = () => {
-  musicOn = audio.paused || !!audio.error
+let hitsFrom = recall('hits') === 'screen' ? 'screen' : 'phone'
+settings.querySelector(`[name="hits"][value="${hitsFrom}"]`).checked = true
+function showMusic() {
+  settings.querySelector(`[name="music"][value="${musicOn ? 'on' : 'off'}"]`).checked = true
+  volume.disabled = !musicOn
+}
+showMusic()
+settings.querySelector(`[name="language"][value="${language}"]`).checked = true
+$('#open-settings').onclick = () => settings.showModal()
+settings.onclose = () => {
+  // 試合中のスペースキーで、設定がまた開かないようにする。
+  if (mode !== 'menu') $('#open-settings').blur()
+}
+settings.onchange = ({ target }) => {
+  if (target.name === 'language') return setLanguage(target.value)
+  if (target === volume) return remember('volume', volume.value)
+  if (target.name === 'hits') {
+    hitsFrom = target.value
+    remember('hits', hitsFrom)
+    if (hitsFrom === 'screen') hitBall(0.8, false, undefined, true)
+    return
+  }
+  musicOn = target.value === 'on'
+  remember('music', target.value)
+  showMusic()
   if (musicOn) {
     enableSound()
     playMusic()
   } else audio.pause()
 }
-audio.onplaying = () => music.setAttribute('aria-pressed', 'true')
-audio.onpause = audio.onerror = () => music.setAttribute('aria-pressed', 'false')
 
 function restoreMusic() {
   if (musicOn && !document.hidden && audio.paused && !audio.error) playMusic()
 }
 function restoreAudio(event) {
-  if (document.hidden || event.composedPath().includes(music)) return
+  if (document.hidden) return
   enableSound()
   restoreMusic()
 }
@@ -800,7 +818,7 @@ function showEffect(effect) {
   beatConfetti.replaceChildren()
   if (effect) document.body.dataset.effect = effect
   else delete document.body.dataset.effect
-  $('#score small').textContent = effect ?? ''
+  say($('#score small'), effect ?? '')
 }
 function challengeCount(streak) {
   $('#score b').textContent = streak
@@ -862,7 +880,7 @@ function showScore() {
     $('#score b').textContent = streak
     if (soloChallenge) showLevel(streak)
     points.dataset.server = points.dataset.winner = ''
-    points.setAttribute('aria-label', '連続返球数・やり直し')
+    label(points, 'aria-label', '連続返球数・やり直し')
     if (over) {
       showEffect()
     }
@@ -873,11 +891,10 @@ function showScore() {
   points.dataset.server = over ? '' : mine ? 'player' : 'cpu'
   points.dataset.winner = !over ? '' : a > b ? 'player' : 'cpu'
   if (over) {
-    if (match) $('#restart span').textContent = rounds.at(-1)[0].winner ? '最終結果' : '次の試合へ'
+    if (match) say($('#restart span'), rounds.at(-1)[0].winner ? '最終結果' : '次の試合へ')
   }
-  const server = vs ? (mine ? '1P' : '2P') : (mine ? '自分' : 'CPU')
-  const status = over ? $('#headline').textContent : server + 'のサーブ'
-  points.setAttribute('aria-label', status + '・やり直し')
+  if (over) label(points, 'aria-label', '{0}・やり直し', $('#headline').textContent)
+  else label(points, 'aria-label', '{0}のサーブ・やり直し', vs ? (mine ? '1P' : '2P') : [mine ? '自分' : 'CPU'])
 }
 function readyForServe(now) {
   pointBoard.hidden = true
@@ -947,7 +964,7 @@ function reactToPoint(left) {
   for (const [i, side] of Array.from(pointBoard.children).entries()) {
     const scored = i === (left ? 0 : 1)
     side.classList.toggle('scored', scored)
-    side.querySelector('span').textContent = $(i ? '#misses-label' : '#hits-label').textContent
+    say(side.querySelector('span'), ...sideName(i))
     const number = side.querySelector('b')
     number.dataset.previous = totals[i] - Number(scored)
     number.textContent = totals[i]
@@ -957,8 +974,7 @@ function reactToPoint(left) {
   home.body.express(left)
   const opponent = mode === 'duel' ? players[1].body : cpuBody
   opponent.express(!left)
-  $('#score-announcement').textContent =
-    `${$('#hits-label').textContent} ${$('#score').textContent} – ${$('#misses-label').textContent} ${$('#losses').textContent}`
+  say($('#score-announcement'), '{0} {1} – {2} {3}', sideName(0), totals[0], sideName(1), totals[1])
 }
 const intro = $('#intro')
 // 遠隔対戦では両画面ともホストが入力に付けた時刻で開始を判定する。
@@ -977,7 +993,7 @@ function begin(now = performance.now()) {
   lastEffect = undefined
   showEffect()
   document.body.classList.toggle('solo-pairing', mode === 'solo')
-  $('#score-announcement').textContent = ''
+  say($('#score-announcement'), '')
   localSwing = undefined
   pan = 0
   closeUp = 1
@@ -993,7 +1009,7 @@ function begin(now = performance.now()) {
   for (const rig of players) {
     rig.appeal = undefined
     rig.body.reset()
-    rig.readout.lastElementChild.textContent = 'スイング待ち'
+    say(rig.readout.lastElementChild, 'スイング待ち')
   }
   resetTally()
   if (mode === 'duel') duel.restart()
@@ -1227,8 +1243,8 @@ function returnBall(now, shot, defense) {
       : flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
   }
   impact.position.copy(ball.position)
-  if (shot.slot === undefined) hitBall(shot.power, path.isSmash, undefined, selectedGear(0))
-  else sendFeedback({ slot: shot.slot, power: shot.power, gear: selectedGear(0), smash: !!path.isSmash })
+  if (shot.slot === undefined) hitBall(shot.power, path.isSmash, selectedGear(0))
+  else phoneHit(shot.slot, shot.power, !!path.isSmash)
   firstBounce = false
   cpuPath = undefined
   since = now
@@ -1340,12 +1356,12 @@ function incoming(now, elapsed) {
   if (earlyReturn && bounced && now >= earlyReturn.contact)
     strike(now, earlyReturn.shot, earlyReturn.rotation)
 }
-const menuItems = [...document.querySelectorAll('#menu button')]
+const menuItems = [...document.querySelectorAll('#menu button, #stages button')]
 function moveSelection(event) {
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.code]
+  const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[event.code]
   if (!step) return
   event.preventDefault()
-  const shown = menuItems.filter(button => !button.hidden)
+  const shown = menuItems.filter(button => button.checkVisibility())
   const at = shown.indexOf(document.activeElement)
   shown.at(at < 0 ? 0 : (at + step) % shown.length).focus()
 }
@@ -1368,7 +1384,7 @@ addEventListener('keydown', (e) => {
   }
   shiftHeld = e.shiftKey
   if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) begin()
-  if (e.target.tagName === 'SELECT' || e.target.type === 'radio' || e.target === volume || e.target === restart) return
+  if (e.target.tagName === 'SELECT' || e.target.type === 'radio' || e.target === restart) return
   if (e.code === 'ArrowUp' && !e.repeat) {
     e.preventDefault()
     requestToss()
@@ -1409,7 +1425,7 @@ const duel = new Duel({
     if (rollDirection) rollSound()
     if (closeSave) celebrate(now)
     if (!room || slot === Number(guest))
-      sendFeedback({ slot: room ? 0 : slot, power: shot.power, gear: selectedGear(room ? 0 : slot), smash: !!duel.path.isSmash })
+      phoneHit(room ? 0 : slot, shot.power, !!duel.path.isSmash)
   },
   miss(slot, shot, now, direction = 0, landingX) {
     const rig = players[slot]
@@ -1442,16 +1458,19 @@ const duel = new Duel({
 const bothReady = () => players.every(rig => rig.stance)
 const cards = document.querySelectorAll('#pairing article')
 const hands = [...document.querySelectorAll('.hand')]
-function gearPicker(label, value, change) {
+function gearPicker(owner, value, change) {
   const select = document.createElement('select')
   select.className = 'gear'
-  select.setAttribute('aria-label', label + 'のラケット')
-  for (const [id, name] of Object.entries({ '': 'ラケット', slipper: 'スリッパ', pan: 'フライパン', hand: '手' }))
-    select.add(new Option(name, id))
+  label(select, 'aria-label', '{0}のラケット', owner)
+  for (const [id, name] of Object.entries({ '': 'ラケット', slipper: 'スリッパ', pan: 'フライパン', hand: '手' })) {
+    const option = new Option('', id)
+    say(option, name)
+    select.add(option)
+  }
   select.value = value
   select.onchange = () => {
     change(select.value)
-    hitBall(0.8, false, undefined, select.value || undefined)
+    hitBall(0.8, false, select.value || undefined)
   }
   return select
 }
@@ -1494,7 +1513,7 @@ function pairing(now = performance.now()) {
     rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
   $('#qr').hidden = mode !== 'solo' || !!home.stance
   $('#pairing').hidden = mode !== 'duel' || bothReady() || duel.over
-  if (linked) $('#match-status').textContent = players[guest ? 0 : 1].stance ? '相手は準備完了です' : '相手の準備を待っています'
+  if (linked) say($('#match-status'), players[guest ? 0 : 1].stance ? '相手は準備完了です' : '相手の準備を待っています')
   cards.forEach((card, slot) => {
     if (room && slot === 1) return
     if (guest) slot = 1
@@ -1503,6 +1522,12 @@ function pairing(now = performance.now()) {
     const picker = card.querySelector('.cup-gear')
     if (picker) picker.disabled = !!players[slot].stance
   })
+}
+/** 得点板などに出す名前。say に渡す形で返す。 */
+function sideName(slot) {
+  if (match) return ['{0}', match.pair[slot].name]
+  if (mode === 'duel') return [slot ? '2P' : '1P']
+  return [slot ? 'CPU' : '自分']
 }
 function choose(next, challenge = false) {
   duel.challenge = next === 'duel' && challenge
@@ -1514,7 +1539,7 @@ function choose(next, challenge = false) {
   const first = next === 'solo' ? $('#solo-card') : cards[0]
   first.querySelector('.paired').after(hands[0], gearPickers[0])
   hands[1].after(gearPickers[1])
-  gearPickers[0].setAttribute('aria-label', guest ? '2Pのラケット' : '1Pのラケット')
+  label(gearPickers[0], 'aria-label', '{0}のラケット', guest ? '2P' : '1P')
   players.forEach((rig, slot) => {
     const value = room ? (slot === Number(guest) ? selectedGear(0) : undefined) : selectedGear(slot)
     selectPaddle(rig.player, value ?? '')
@@ -1523,7 +1548,7 @@ function choose(next, challenge = false) {
     localPose.gear = selectedGear(0)
     localPose.left = match ? match.pair[0].left : leftSelected(hands[0])
   }
-  hands[0].setAttribute('aria-label', guest ? '2Pの利き手' : '1Pの利き手')
+  label(hands[0], 'aria-label', guest ? '2Pの利き手' : '1Pの利き手')
   if (!room) hands.forEach((hand, slot) => setHand(players[slot], match ? match.pair[slot].left : leftSelected(hand)))
   else setHand(players[Number(guest)], leftSelected(hands[0]))
   serverTag.hidden = true
@@ -1531,15 +1556,17 @@ function choose(next, challenge = false) {
   if (next !== 'menu') showScene(next === 'duel' ? 'versus' : challenge ? 'rally' : 'title')
   const split = next === 'duel'
   $('#menu').hidden = next !== 'menu'
+  stages.hidden = true
   $('#navigation').hidden = next === 'menu'
   points.hidden = next === 'menu'
   difficulty.hidden = next !== 'solo' || challenge
   levelBadge.hidden = !soloChallenge
-  $('#hits-label').textContent = match?.pair[0].name ?? (split ? '1P' : '自分')
-  $('#misses-label').textContent = match?.pair[1].name ?? (split ? '2P' : 'CPU')
+  say($('#hits-label'), ...sideName(0))
+  say($('#misses-label'), ...sideName(1))
   if (!room) cards.forEach((card, i) => {
     const player = match?.pair[i]
-    card.querySelector('h2').textContent = (i + 1) + 'P' + (player ? '　' + player.name + (player.left ? '（左）' : '（右）') : '')
+    if (player) say(card.querySelector('h2'), '{0}P　{1}（{2}）', i + 1, player.name, [player.left ? '左' : '右'])
+    else say(card.querySelector('h2'), i ? '2P' : '1P')
     hands[i].hidden = gearPickers[i].hidden = !!player
     card.querySelector('.cup-gear')?.remove()
     if (player) {
@@ -1552,9 +1579,7 @@ function choose(next, challenge = false) {
       hands[i].after(picker)
     }
   })
-  ;['#hits-label', '#misses-label'].forEach((label, i) => {
-    points.children[i].dataset.name = challenge ? '' : $(label).textContent
-  })
+  for (const i of [0, 1]) label(points.children[i], 'data-name', ...(challenge ? [''] : sideName(i)))
   players[1].side.visible = split
   court.rotation.y = 0
   ball.material.roughness = split ? 0.26 : 0.38
@@ -1570,24 +1595,27 @@ let rounds, match
 for (let i = 1; i <= 8; i++) {
   const row = document.createElement('div')
   const name = document.createElement('input')
-  name.placeholder = '選手' + i
-  name.setAttribute('aria-label', name.placeholder)
+  label(name, 'placeholder', '選手{0}', i)
+  label(name, 'aria-label', '選手{0}', i)
   name.maxLength = 8
   name.autocomplete = 'off'
   const hand = document.createElement('select')
-  hand.setAttribute('aria-label', name.placeholder + 'の利き手')
-  hand.add(new Option('右', 'right'))
-  hand.add(new Option('左', 'left'))
+  label(hand, 'aria-label', '{0}の利き手', ['選手{0}', i])
+  for (const [value, side] of [['right', '右'], ['left', '左']]) {
+    const option = new Option('', value)
+    say(option, side)
+    hand.add(option)
+  }
   row.append(name, hand)
   entries.append(row)
 }
-$('#cup').onclick = () => {
+function openCup() {
   register.reset()
   register.hidden = false
   $('#bracket').hidden = true
-  $('#cup-title').textContent = 'トーナメント'
-  $('#entry-error').textContent = ''
-  $('#leave-cup').textContent = '戻る'
+  say($('#cup-title'), 'トーナメント')
+  say($('#entry-error'), '')
+  say($('#leave-cup'), '戻る')
   cup.classList.remove('finished')
   cup.showModal()
 }
@@ -1598,7 +1626,7 @@ register.onsubmit = event => {
   })).filter(p => p.name)
   rounds = draw(players)
   if (!rounds) {
-    $('#entry-error').textContent = '異なる名前を2人分以上入力してください（各8文字まで）。'
+    say($('#entry-error'), '異なる名前を2人分以上入力してください（各8文字まで）。')
     return
   }
   showBracket()
@@ -1613,7 +1641,7 @@ function showBracket() {
   rounds.forEach((row, index) => {
     const column = document.createElement('section')
     const title = document.createElement('h3')
-    title.textContent = ['決勝', '準決勝', '1回戦'][rounds.length - index - 1]
+    say(title, ['決勝', '準決勝', '1回戦'][rounds.length - index - 1])
     column.append(title)
     for (const game of row) {
       const cell = document.createElement('div')
@@ -1621,7 +1649,8 @@ function showBracket() {
       for (const slot of [0, 1]) {
         const player = game.pair[slot]
         const line = document.createElement('span')
-        line.textContent = player?.name ?? (index ? '―' : '不戦勝')
+        if (player) say(line, '{0}', player.name)
+        else say(line, index ? '―' : '不戦勝')
         if (player && player === game.winner) line.className = 'won'
         cell.append(line)
       }
@@ -1629,19 +1658,19 @@ function showBracket() {
     }
     board.append(column)
   })
-  $('#cup-title').textContent = next ? '対戦表' : '優勝　' + rounds.at(-1)[0].winner.name
+  if (next) say($('#cup-title'), '対戦表')
+  else say($('#cup-title'), '優勝　{0}', rounds.at(-1)[0].winner.name)
   cup.classList.toggle('finished', !next)
-  $('#next-pair').textContent = next ? '次の選手にスマホを渡し、ラケットを選んでください。' : '全試合終了'
+  say($('#next-pair'), next ? '次の選手にスマホを渡し、ラケットを選んでください。' : '全試合終了')
   const choices = $('#match-gear')
   choices.replaceChildren()
   next?.pair.forEach((player, slot) => {
-    const label = document.createElement('label')
-    label.textContent = (slot + 1) + 'P　' + player.name
-    label.append(gearPicker(player.name, player.gear ?? '', value => { player.gear = value }))
-    choices.append(label)
+    const choice = document.createElement('label')
+    choice.append((slot + 1) + 'P　' + player.name, gearPicker(player.name, player.gear ?? '', value => { player.gear = value }))
+    choices.append(choice)
   })
   $('#play-match').hidden = !next
-  $('#leave-cup').textContent = next ? '大会を終了' : 'トップに戻る'
+  say($('#leave-cup'), next ? '大会を終了' : 'トップに戻る')
   $('#play-match').onclick = () => {
     match = next
     cup.close()
@@ -1663,53 +1692,88 @@ cup.oncancel = event => {
   leaveCup()
 }
 
+// モードを決めた後に、試合をするステージを選ぶ。戻るときも同じ選択に戻れるよう覚えておく。
+const stages = $('#stages')
+const stageCards = [...stages.querySelectorAll('button')]
+let stagePick
+function showStages(pick) {
+  stagePick = pick
+  say($('#stage-mode'), pick.title)
+  $('#menu').hidden = true
+  stages.hidden = $('#navigation').hidden = false
+  showKeys('←', '→')
+  stageCards.find(card => card.value === (recall('venue') ?? 'arena'))?.focus({ preventScroll: true })
+}
+for (const card of stageCards) card.onclick = () => {
+  selectVenue(card.value)
+  remember('venue', card.value)
+  stagePick.start()
+}
+function showKeys(...keys) {
+  $('#keys').querySelectorAll('kbd').forEach((cap, i) => { if (i < 2) cap.textContent = keys[i] })
+}
+function showMenu() {
+  stages.hidden = true
+  $('#menu').hidden = false
+  showKeys('↑', '↓')
+}
 function showOpponents(challenge) {
+  showMenu()
   $('#single').hidden = $('#cup').hidden = true
   $('#near').hidden = $('#far').hidden = true
   $('#solo').hidden = $('#versus').hidden = false
-  $('#challenge-title').textContent = 'ラリーチャレンジ'
+  say($('#challenge-title'), 'ラリーチャレンジ')
   $('#challenge-title').hidden = !challenge
   $('#challenge').hidden = challenge
-  $('#solo span').textContent = challenge ? 'CPU' : 'CPU戦'
-  $('#versus span').textContent = challenge ? '対人' : '対人戦'
-  $('#solo').onclick = () => choose('solo', challenge)
-  $('#versus').onclick = challenge ? () => choose('duel', true) : () => showVersus()
-  $('#solo small').textContent = challenge ? 'スマホ1台でCPUとつなぐ' : '4段階の強さから相手を選ぶ'
-  $('#versus small').textContent = challenge ? 'スマホ2台で力を合わせる' : '近くでも、遠くでも。大会も開ける'
+  say($('#solo span'), challenge ? 'CPU' : 'CPU戦')
+  say($('#versus span'), challenge ? '対人' : '対人戦')
+  const title = challenge ? 'ラリーチャレンジ' : 'CPU戦'
+  const back = challenge ? showChallenge : menu
+  $('#solo').onclick = () => showStages({ title, start: () => choose('solo', challenge), back })
+  $('#versus').onclick = challenge ? () => showStages({ title, start: () => choose('duel', true), back }) : () => showVersus()
+  say($('#solo small'), challenge ? 'スマホ1台でCPUとつなぐ' : '4段階の強さから相手を選ぶ')
+  say($('#versus small'), challenge ? 'スマホ2台で力を合わせる' : '近くでも、遠くでも。大会も開ける')
   $('#navigation').hidden = !challenge
   showScene(challenge ? 'rally' : 'title')
 }
 function showVersus(single = false) {
+  showMenu()
   showScene('versus')
   $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
-  $('#challenge-title').textContent = single ? '1回勝負' : '対人戦'
+  say($('#challenge-title'), single ? '1回勝負' : '対人戦')
   $('#challenge-title').hidden = $('#navigation').hidden = false
   $('#single').hidden = $('#cup').hidden = single
   $('#near').hidden = $('#far').hidden = !single
   $(single ? '#near' : '#single').focus({ preventScroll: true })
 }
 $('#single').onclick = () => showVersus(true)
-$('#near').onclick = () => choose('duel')
-$('#far').onclick = () => startRemote()
+$('#cup').onclick = () => showStages({ title: 'トーナメント', start: openCup, back: () => showVersus() })
+$('#near').onclick = () => showStages({ title: '近くの人と対戦', start: () => choose('duel'), back: () => showVersus(true) })
+$('#far').onclick = () => {
+  if (!remoteMatch) return void ask({ title: '遠くの人と対戦', text: '遠隔対戦はWeb版で遊べます。' })
+  showStages({ title: '遠くの人と対戦', start: () => startRemote(), back: () => showVersus(true) })
+}
 const invite = $('#invite'), matchStatus = $('#match-status')
 const localButton = $('#connections button')
 
 function startRemote(fragment) {
-  if (!remoteMatch) return void ask({ title: '遠くの人と対戦', text: '遠隔対戦はWeb版で遊べます。' })
   guest = !!fragment
+  // 招待された側も、招待した人が選んだステージで遊ぶ。
+  const stage = new URLSearchParams(fragment).get('stage')
+  if (stage) selectVenue(stage)
   hostTime = 0
   guestClock = 0
   sendFeedback.singleSeat(true)
   players.forEach(rig => { rig.stance = undefined })
   document.body.dataset.remote = guest ? 'guest' : 'host'
-  cards[0].querySelector('h2').textContent = guest ? '2P' : '1P'
+  say(cards[0].querySelector('h2'), guest ? '2P' : '1P')
   $('#rival h2').textContent = guest ? '1P' : '2P'
-  localButton.textContent = guest ? '2P 接続解除' : '1P 接続解除'
+  say(localButton, guest ? '2P 接続解除' : '1P 接続解除')
   matchStatus.hidden = false
-  matchStatus.textContent = '対戦相手との接続を準備中…'
+  say(matchStatus, '対戦相手との接続を準備中…')
   room = remoteMatch(fragment, () => {
     invite.hidden = false
-    matchStatus.textContent = '招待URLを相手に送り、PCで開いてもらってください'
+    say(matchStatus, '招待URLを相手に送り、PCで開いてもらってください')
   }, () => {
     linked = true
     invite.hidden = true
@@ -1723,9 +1787,10 @@ function startRemote(fragment) {
     if (msg) receiveInput(msg, now, lag)
     else if (bothReady()) duel.advance(now)
   }, () => {
-    const message = linked ? '対戦相手との接続が切れました。' : '招待の有効期限が切れたか、通信できませんでした。'
+    const text = linked ? '対戦相手との接続が切れました。新しい招待URLで再度お試しください。'
+      : '招待の有効期限が切れたか、通信できませんでした。新しい招待URLで再度お試しください。'
     menu()
-    ask({ title: '対戦を終了しました', text: message + '新しい招待URLで再度お試しください。' })
+    ask({ title: '対戦を終了しました', text })
   })
   choose('duel')
   if (!guest && localPose) receiveInput(localPose)
@@ -1733,10 +1798,10 @@ function startRemote(fragment) {
 
 invite.onclick = async () => {
   const current = room
-  const url = current.invite()
+  const url = current.invite(document.body.dataset.venue)
   try {
     await navigator.clipboard.writeText(url)
-    if (current === room && !linked) matchStatus.textContent = 'コピーしました。最初の発行から3分以内に相手のPCで開いてください'
+    if (current === room && !linked) say(matchStatus, 'コピーしました。最初の発行から3分以内に相手のPCで開いてください')
   } catch {
     if (current === room && !linked) ask({ title: '招待URLをコピー', text: '下のURLを選んでコピーし、相手に送ってください。最初の発行から3分間有効です。', copy: url })
   }
@@ -1752,7 +1817,8 @@ async function leave() {
 function menu() {
   cup.close()
   rounds = match = undefined
-  $('#restart span').textContent = 'リスタート'
+  stagePick = undefined
+  say($('#restart span'), 'リスタート')
   hands.forEach((hand, slot) => {
     if (hand.hidden && players[slot].stance) sendFeedback({ slot, left: leftSelected(hand), gear: selectedGear(slot) })
   })
@@ -1764,8 +1830,8 @@ function menu() {
     guest = linked = false
     delete document.body.dataset.remote
     invite.hidden = matchStatus.hidden = true
-    cards[0].querySelector('h2').textContent = '1P'
-    localButton.textContent = '1P 接続解除'
+    say(cards[0].querySelector('h2'), '1P')
+    say(localButton, '1P 接続解除')
     sendFeedback.singleSeat(false)
     players.forEach(rig => { rig.stance = undefined })
     if (localPose) receiveInput(localPose)
@@ -1781,13 +1847,13 @@ function showChallenge() {
 $('#challenge').onclick = showChallenge
 $('#home').onclick = $('#quit').onclick = leave
 $('#back').onclick = async () => {
-  const challenge = soloChallenge || duel.challenge
-  const versus = mode === 'duel' && !guest
-  const single = versus && !rounds
-  const selection = !$('#near').hidden
+  if (!stages.hidden) return stagePick.back()
+  // 試合や準備からはステージ選択へ、大会からは対戦の選択へ戻る。
+  const pick = mode !== 'menu' && !rounds && stagePick
+  const versus = !!rounds || (mode === 'menu' && !$('#near').hidden)
   if (!await leave()) return
-  if (challenge) showChallenge()
-  else if (versus || selection) showVersus(single)
+  if (pick) showStages(pick)
+  else if (versus) showVersus()
 }
 
 function racketRotation(pose, rig) {
@@ -1800,7 +1866,7 @@ function racketRotation(pose, rig) {
 const faceLabel = face => face === 'front' ? '表' : '裏'
 function angleLabel(degrees, minus, plus) {
   const n = Math.round(degrees)
-  return n ? (n < 0 ? minus : plus) + Math.abs(n) + '°' : '0°'
+  return n ? ['{0}{1}°', [n < 0 ? minus : plus], Math.abs(n)] : '0°'
 }
 function showStance(rig, msg) {
   const axis = normal.copy(localZ).applyQuaternion(rig.pose).applyQuaternion(inversePitch)
@@ -1809,19 +1875,23 @@ function showStance(rig, msg) {
   const lift = T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(axis.y, -1, 1)))
   const side = Math.abs(axis.z) < 0.2 ? '面の境目' : faceLabel(msg.stance)
   const horizontal = Math.abs(axis.y) > 0.999 ? '—' : angleLabel(yaw, '左', '右')
-  const label = '構え　' + side + '　' + horizontal + '　' + angleLabel(lift, '下', '上')
-  const line = rig.readout.firstElementChild
-  if (line.textContent !== label) line.textContent = label
+  say(rig.readout.firstElementChild, '構え　{0}　{1}　{2}', [side], horizontal, angleLabel(lift, '下', '上'))
 }
 function showSwing(rig, shot, status) {
   const brush = shot.brush < -0.25 ? '下' : shot.brush > 0.25 ? '上' : ''
   const direction = Math.abs(shot.brush) === 1 ? '' : shot.direction > 0 ? '右' : '左'
   const twist = Math.round(Math.abs(shot.twist) * 100)
-  const turn = twist ? (shot.twist > 0 ? '右' : '左') + twist + '%' : 'なし'
-  rig.readout.lastElementChild.textContent =
-    `直近　${faceLabel(shot.face)}・${direction}${brush}　${Math.round(shot.power * 100)}%　${status}\nひねり　${turn}`
+  say(rig.readout.lastElementChild, '直近　{0}・{1}　{2}%　{3}\nひねり　{4}',
+    [faceLabel(shot.face)], [direction + brush], Math.round(shot.power * 100), [status],
+    twist ? ['{0}{1}%', [shot.twist > 0 ? '右' : '左'], twist] : ['なし'])
 }
 const sendFeedback = connectScreen(localInput, offline)
+// スマホで打った音は、設定した側だけで鳴らす。振動と光はどちらでもスマホに伝える。
+function phoneHit(slot, power, smash) {
+  const gear = selectedGear(slot), mute = hitsFrom === 'screen'
+  if (mute) hitBall(power, smash, gear, true)
+  sendFeedback({ slot, power, smash, gear, ...(mute && { mute }) })
+}
 function localInput(msg) {
   const hand = hands[msg.slot]
   if (msg.changeGear !== undefined) {
@@ -1926,7 +1996,7 @@ function receiveInput(msg, now = performance.now(), lag) {
     switchedFace = rig.stance && msg.stance
     if (!msg.ready) earlyReturn = undefined
   }
-  if (!msg.ready) rig.readout.lastElementChild.textContent = 'スイング待ち'
+  if (!msg.ready) say(rig.readout.lastElementChild, 'スイング待ち')
   if (!msg.ready) rig.appeal = undefined
   rig.stance = msg.stance
   pairing(now)
@@ -1938,7 +2008,7 @@ function offline() {
   if (mode === 'duel') duel.resetBall()
   for (const rig of players) {
     rig.stance = undefined
-    rig.readout.lastElementChild.textContent = 'スイング待ち'
+    say(rig.readout.lastElementChild, 'スイング待ち')
   }
   switchedFace = earlyReturn = undefined
   $('#reload').hidden = false
@@ -1971,7 +2041,6 @@ function startFinale(a, b) {
   const cup = !!match && !!rounds.at(-1)[0].winner
   const kind = rally ? 'rally' : cup ? 'cup' : !vs && winner ? 'lose' : 'win'
   const streak = vs ? duel.streak : soloStreak
-  const names = ['#hits-label', '#misses-label'].map(label => $(label).textContent)
   show = {
     winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, glad: !rally || streak >= 5,
     gear: [gearOf(home), vs ? gearOf(players[1]) : ''],
@@ -1987,8 +2056,9 @@ function startFinale(a, b) {
   result.dataset.act = 'board'
   result.dataset.kind = kind
   result.dataset.side = cup ? 'gold' : winner ? 'red' : 'blue'
-  $('#kicker').textContent = rally ? '連続ラリー' : cup ? '優勝' : vs ? 'WINNER' : `CPU ${levelName(cpuLevel ?? selectedLevel())} ${winner ? 'の勝ち' : 'に勝利'}`
-  const title = rally ? String(streak) : match ? match.winner.name : vs ? names[winner] + ' WIN' : winner ? 'YOU LOSE' : 'YOU WIN'
+  if (vs || rally) say($('#kicker'), rally ? '連続ラリー' : cup ? '優勝' : 'WINNER')
+  else say($('#kicker'), winner ? 'CPU {0} の勝ち' : 'CPU {0} に勝利', levelName(cpuLevel ?? selectedLevel()))
+  const title = rally ? String(streak) : match ? match.winner.name : vs ? `${winner + 1}P WIN` : winner ? 'YOU LOSE' : 'YOU WIN'
   outcome.replaceChildren(...Array.from(title, (letter, i) => {
     const span = document.createElement('span')
     span.textContent = letter
@@ -1998,7 +2068,8 @@ function startFinale(a, b) {
   // 和文は1文字を1、欧文と数字は半分ほどの幅として、段に収まる大きさを決める。
   const length = Array.from(title).reduce((sum, letter) => sum + (letter > '\u00ff' ? 1.02 : letter === ' ' ? 0.24 : letter === 'W' ? 0.66 : 0.47), 0)
   outcome.style.setProperty('--length', Math.max(1.6, length + 0.5))
-  $('#final-score').textContent = rally ? '' : a + '対' + b
+  if (rally) say($('#final-score'), '')
+  else say($('#final-score'), '{0}対{1}', a, b)
   headline.style.transform = ''
 
   const standings = $('#standings')
@@ -2006,32 +2077,37 @@ function startFinale(a, b) {
   standings.replaceChildren(...(rally ? [] : [winner, 1 - winner]).map((slot, rank) => {
     const row = document.createElement('li')
     row.dataset.side = slot ? 'red' : 'blue'
-    const add = (tag, text, parent = row) => {
+    const add = (tag, line, parent = row) => {
       const cell = document.createElement(tag)
-      cell.textContent = text
+      if (line) say(cell, ...line)
       parent.append(cell)
       return cell
     }
-    add('small', '位', add('b', rank + 1))
-    const name = add('strong', names[slot])
-    if (room && slot === Number(guest)) add('small', 'あなた', name)
-    for (const [label, value] of [['スマッシュ', tally.smashes[slot]], ['最大連続得点', tally.runs[slot]]]) {
-      const cell = add('span', '')
-      add('small', label, cell)
+    // 名前と「あなた」は別の要素に置き、言語を切り替えても両方残す。
+    const place = add('b')
+    add('i', [String(rank + 1)], place)
+    add('small', [rank ? '位|2' : '位|1'], place)
+    const name = add('strong')
+    add('i', sideName(slot), name)
+    if (room && slot === Number(guest)) add('small', ['あなた'], name)
+    for (const [title, value] of [['スマッシュ', tally.smashes[slot]], ['最大連続得点', tally.runs[slot]]]) {
+      const cell = add('span')
+      add('small', [title], cell)
       cell.append(value)
     }
-    add('em', slot ? b : a)
+    add('em', [String(slot ? b : a)])
     return row
   }))
   const time = clock(performance.now() - (tally.from ?? performance.now()))
   const facts = !rally ? [['最長ラリー', tally.longest, '回'], ['試合時間', time]]
-    : [...(vs ? [] : [['到達した強さ', levelBadge.textContent]]), ['続いた時間', time]]
-  $('#record').replaceChildren(...facts.map(([label, value, unit]) => {
+    : [...(vs ? [] : [['到達した強さ', ['CPU {0}', levelName(challengeLevel(streak))]]]), ['続いた時間', time]]
+  $('#record').replaceChildren(...facts.map(([title, value, unit]) => {
     const pair = document.createElement('div')
     const term = document.createElement('dt'), detail = document.createElement('dd')
-    term.textContent = label
-    detail.textContent = value
-    if (unit) detail.append(Object.assign(document.createElement('small'), { textContent: unit }))
+    say(term, title)
+    if (Array.isArray(value)) say(detail, ...value)
+    else detail.textContent = value
+    if (unit) say(detail.appendChild(document.createElement('small')), unit)
     pair.append(term, detail)
     return pair
   }))
@@ -2526,7 +2602,7 @@ function drawDuel(now, dt) {
 }
 
 menu()
-if (location.hash.startsWith('#match=')) {
+if (remoteMatch && location.hash.startsWith('#match=')) {
   const fragment = location.hash.slice(1)
   history.replaceState(null, '', location.pathname)
   startRemote(fragment)

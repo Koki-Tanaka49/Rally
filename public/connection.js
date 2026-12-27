@@ -1,4 +1,5 @@
 import { screenFeedback } from './input.js'
+import { language, onLanguage } from './i18n.js'
 
 export const countMatches = false
 
@@ -8,6 +9,12 @@ export function connectScreen(receive, offline) {
   buttons.forEach((button, slot) => {
     button.onclick = () => socket.send('disconnect:' + slot)
   })
+  // サーバーが覚えて、後からつながるスマホにも送る。
+  const shareLanguage = () => {
+    if (socket.readyState === WebSocket.OPEN) for (const slot of [0, 1]) socket.send(JSON.stringify({ slot, lang: language }))
+  }
+  socket.onopen = shareLanguage
+  onLanguage(shareLanguage)
   socket.onmessage = e => {
     const msg = JSON.parse(e.data)
     if ('connected' in msg) buttons[msg.slot].hidden = !msg.connected

@@ -1,3 +1,5 @@
+import { localize } from './i18n.js'
+
 const steps = [
   ['grip', '構える', '画面を自分に向け、縦に握る', '親指は右のふちに、残りの指は背面に。'],
   ['toss', 'トス', '画面を上に向け、軽く振り上げる', 'スマホを離さず、握ったまま上げます。'],
@@ -24,6 +26,8 @@ swingGuide.innerHTML = `
   <p>右手の例です。左手の場合は左右を逆にします。<br>③ ④ は斜め後ろから見た動きです。オレンジの矢印に沿って振ります。</p>
   <div class="guide-cards">${cards}</div>`
 document.body.append(swingGuide)
+localize(open)
+localize(swingGuide)
 open.onclick = () => {
   swingGuide.showModal()
   swingGuide.scrollTop = 0

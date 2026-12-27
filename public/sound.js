@@ -44,27 +44,20 @@ function contactSound(first, count = 3) {
 const strongHit = contactSound(6, 1)
 export const rubberHit = contactSound(0)
 export const tableHit = contactSound(3)
-// 試聴は毎回同じ打音を使い、重ねる音だけを比べる。
-export function previewHit(frequency, smash) {
-  return hitBall(0.8, smash, frequency, undefined, contactSound(0))
-}
 
-// 周波数が未指定ならMac、0ならスマホの標準音。
-export function hitBall(power, smash, frequency, gear, play = rubberHit) {
+/** 打球音を鳴らす。スマホで打った球には、どちらの機器から鳴らすときも、音程の下がる低音を重ねる。 */
+export function hitBall(power, smash, gear, swung = false) {
   if (!contacts || sound.state !== 'running') return
   const now = sound.currentTime
-  if (frequency !== undefined) {
+  if (swung) {
     // 打音のピークを避けて低音を立ち上げる。
     const tone = sound.createOscillator()
     const gain = sound.createGain()
     // 振動APIがない場合は低音を一定にし、打音本体で強弱を表す。
     const peak = smash || typeof navigator.vibrate !== 'function' ? 0.42 : 0.26 + power * 0.24
-    // スマホの標準音は音量を上げずに低音の響きを25ms延ばす。
-    const release = now + (smash ? 0.055 : 0.045) + (frequency === 0 ? 0.025 : 0)
-    if (frequency === 0) {
-      tone.frequency.setValueAtTime(smash ? 820 : 420, now)
-      tone.frequency.setTargetAtTime(smash ? 240 : 185, now, 0.018)
-    } else tone.frequency.value = frequency
+    const release = now + (smash ? 0.080 : 0.070)
+    tone.frequency.setValueAtTime(smash ? 820 : 420, now)
+    tone.frequency.setTargetAtTime(smash ? 240 : 185, now, 0.018)
     gain.gain.setValueAtTime(0, now)
     gain.gain.linearRampToValueAtTime(peak, now + (smash ? 0.016 : 0.010))
     gain.gain.setValueAtTime(peak, release)
@@ -89,7 +82,7 @@ export function hitBall(power, smash, frequency, gear, play = rubberHit) {
     return chirp(now, 770, 260, 0.09, 0.32 * level)
   }
   if (!smash) {
-    const strike = power >= strongHitPower ? strongHit : play
+    const strike = power >= strongHitPower ? strongHit : rubberHit
     return strike(0.97 + power * 0.09, 0.64 + power * 0.36)
   }
   const source = sound.createBufferSource()

@@ -110,27 +110,52 @@
         <small>何回つなげるかに挑む</small>
       </button>
     </main>
-    <p id="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd>選ぶ<kbd>Enter</kbd>決定<span><kbd>Esc</kbd>トップへ</span></p>
-    <button type="button" id="open-settings" aria-haspopup="dialog">
+    <p id="keys" aria-hidden="true"><kbd></kbd><kbd></kbd>選ぶ<kbd>Enter</kbd>決定<span><kbd>Esc</kbd>トップへ</span></p>
+    <section id="stages" aria-labelledby="stage-title" hidden>
+      <p id="stage-mode"></p>
+      <h2 id="stage-title">ステージを選ぶ</h2>
+      <button type="button" value="arena">
+        <img src="/venue-arena.webp" alt="" />
+        <span>アリーナ</span>
+        <small>満員の観客に囲まれた会場</small>
+      </button>
+      <button type="button" value="grid">
+        <img src="/venue-grid.webp" alt="" />
+        <span>白グリッド</span>
+        <small>白一色の静かな空間</small>
+      </button>
+    </section>
+    <button type="button" id="open-settings" aria-haspopup="dialog" aria-label="設定" title="設定">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
       </svg>
-      設定
+      <span>設定</span>
     </button>
     <dialog id="settings" aria-labelledby="settings-title">
       <h2 id="settings-title">設定</h2>
       <form method="dialog">
-        <fieldset>
-          <legend>試合の背景</legend>
-          <label>
-            <span class="venue-art" aria-hidden="true"></span>
-            <input type="radio" name="venue" value="arena" autocomplete="off" checked />アリーナ
-          </label>
-          <label>
-            <span class="venue-art" aria-hidden="true"></span>
-            <input type="radio" name="venue" value="grid" autocomplete="off" />白グリッド
-          </label>
-        </fieldset>
+        <div class="setting" role="radiogroup" aria-labelledby="language-title">
+          <span id="language-title">言語 / Language</span>
+          <label lang="ja"><input type="radio" name="language" value="ja" autocomplete="off" />日本語</label>
+          <label lang="en"><input type="radio" name="language" value="en" autocomplete="off" />English</label>
+        </div>
+        <div class="setting" role="radiogroup" aria-labelledby="music-title">
+          <span id="music-title">BGM</span>
+          <label><input type="radio" name="music" value="off" autocomplete="off" checked />オフ</label>
+          <label><input type="radio" name="music" value="on" autocomplete="off" />オン</label>
+        </div>
+        <div class="setting">
+          <span>音量</span>
+          <div id="music-level">
+            <input id="volume" type="range" min="0" max="100" value="42" autocomplete="off" aria-label="BGMの音量" disabled />
+            <output for="volume"></output>
+          </div>
+        </div>
+        <div class="setting" role="radiogroup" aria-labelledby="hits-title">
+          <span id="hits-title">自分の打球音</span>
+          <label><input type="radio" name="hits" value="phone" autocomplete="off" checked />スマホ</label>
+          <label><input type="radio" name="hits" value="screen" autocomplete="off" />PCの画面</label>
+        </div>
         <p id="storage-note" hidden>このブラウザでは、再読み込みすると設定が戻ります。</p>
         <button>閉じる</button>
       </form>
@@ -265,18 +290,6 @@
     <div id="connections">
       <button hidden>1P 接続解除</button>
       <button hidden>2P 接続解除</button>
-    </div>
-    <button id="music" aria-label="BGM" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M9 17V6l11-2v11M9 9l11-2" />
-        <ellipse cx="6" cy="17.5" rx="3" ry="2.4"/>
-        <ellipse cx="17" cy="15.5" rx="3" ry="2.4"/>
-        <path class="mute" d="M3 3l18 18"/>
-      </svg>
-    </button>
-    <div id="music-level">
-      <input id="volume" type="range" min="0" max="100" value="42" aria-label="BGM音量" />
-      <output for="volume"></output>
     </div>
     <script type="module" src="/safety.js"></script>
   </body>

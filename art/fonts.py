@@ -16,7 +16,7 @@ from fontTools.ttLib import TTFont
 root = Path(__file__).parent.parent
 seed, barlow = map(Path, sys.argv[1:3])
 text = ''
-for name in ('public/index.html', 'public/phone.html', 'public/game.js', 'public/guide.js', 'public/phone.js', 'public/safety.js', 'web/connection.js'):
+for name in ('public/index.html', 'public/phone.html', 'public/game.js', 'public/guide.js', 'public/phone.js', 'public/safety.js', 'public/english.js', 'web/connection.js'):
     source = (root / name).read_text()
     text += re.sub(r'^\s*//[^\n]*|<!--.*?-->', '', source, flags=re.M | re.S)
 chars = {ord(c) for c in text if ord(c) > 0x7e}
@@ -24,8 +24,8 @@ chars |= set(range(0x3041, 0x3097)) | set(range(0x30a1, 0x30ff)) | set(range(0x2
 chars |= {ord(c) for c in '、。・「」（）！？…％：＋－×〜ー'}
 
 
-def cut(source, target, codes, features=('kern',)):
-    font = TTFont(source)
+def cut(sources, target, codes, features=('kern',)):
+    font = Merger().merge([str(s) for s in sources]) if len(sources) > 1 else TTFont(sources[0])
     options = subset.Options(flavor='woff2', layout_features=list(features), hinting=False, name_IDs=['*'])
     tool = subset.Subsetter(options)
     tool.populate(unicodes=codes)
@@ -37,6 +37,7 @@ def cut(source, target, codes, features=('kern',)):
     return have
 
 
-have = cut(seed / 'files/line-seed-jp-japanese-800-normal.woff2', 'ui.woff2', chars)
+# 配布元は文字の種類ごとにファイルを分けている。欧文と記号は latin と extra に入っている。
+have = cut([seed / f'files/line-seed-jp-{part}-800-normal.woff2' for part in ('japanese', 'latin', 'extra')], 'ui.woff2', chars)
 print('含まれない文字:', ''.join(chr(c) for c in sorted(chars - have)))
-cut(barlow / 'files/barlow-condensed-latin-800-italic.woff2', 'display.woff2', set(range(0x20, 0x7f)) | {0x2013, 0xd7}, ('kern',))
+cut([barlow / 'files/barlow-condensed-latin-800-italic.woff2'], 'display.woff2', set(range(0x20, 0x7f)) | {0x2013, 0xd7}, ('kern',))

@@ -209,6 +209,59 @@ body {
   #menu button:focus:active { transform: translateX(16px) scale(.99) }
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
 }
+/* ---- ステージ選択 ----
+   対戦画面の見本を2枚並べる。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
+#stages {
+  --card: min(37vw, 62vh, 660px);
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  display: grid;
+  grid-template-columns: repeat(2, var(--card));
+  column-gap: clamp(20px, 2.6vw, 48px);
+}
+.court:has(#stages:not([hidden])) .scene::after { background: #040916c4 }
+#stages :is(p, h2) { grid-column: 1 / 3; margin: 0; text-align: center }
+#stages p { color: #ffb066; font: 800 clamp(14px, 2.1vmin, 23px)/1.4 var(--ui) }
+#stages h2 { margin-bottom: clamp(16px, 4vh, 44px); font: 800 clamp(24px, 4.6vmin, 52px)/1.35 var(--ui) }
+#stages button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  padding: 0 0 clamp(12px, 2vh, 22px);
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--edge-line), 0 18px 60px #0009;
+  text-align: left;
+}
+#stages img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: clamp(10px, 1.8vh, 20px) }
+#stages button :is(span, small) { padding-inline: clamp(16px, 2.6vmin, 30px); white-space: nowrap }
+#stages button span { font: 800 clamp(18px, 2.9vmin, 32px)/1.3 var(--ui) }
+#stages button small { margin-top: .4em; color: var(--mute); font: 500 clamp(12px, 1.8vmin, 19px)/1.4 var(--text) }
+#stages button:focus { outline: 4px solid var(--blue); outline-offset: 0; background: var(--board) }
+#stages button:focus small { color: white }
+#stages button:focus-visible { outline-color: white }
+#stages button::after {
+  content: '';
+  position: absolute;
+  right: 1.5em;
+  bottom: clamp(18px, 3.2vh, 36px);
+  width: 29px;
+  height: clamp(24px, 3.6vh, 40px);
+  background: var(--stripes);
+  opacity: 0;
+}
+#stages button:focus::after { opacity: 1 }
+@media (prefers-reduced-motion: no-preference) {
+  #stages button { transition: scale .16s ease-out; animation: rise .34s cubic-bezier(.2, .8, .3, 1) backwards }
+  #stages button + button { animation-delay: .05s }
+  #stages button:focus { scale: 1.025 }
+  @keyframes rise { from { opacity: 0; transform: translateY(28px) } }
+}
+
 #menu button svg, #navigation svg {
   fill: none;
   stroke: currentColor;
@@ -241,7 +294,7 @@ body {
 .court:not([data-mode="menu"]) #keys, .court:has(#navigation[hidden]) #keys span { display: none }
 #match-total {
   position: absolute;
-  right: calc(var(--edge) + 66px);
+  right: var(--edge);
   bottom: var(--edge);
   display: flex;
   align-items: center;
@@ -274,7 +327,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   display: flex;
   gap: 8px;
 }
-#navigation button, #open-settings, #music, #connections button {
+#navigation button, #open-settings, #connections button {
   height: 46px;
   border-radius: 6px;
   background: var(--plate);
@@ -287,7 +340,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 #navigation button { position: static; width: 46px }
 #navigation svg { width: 22px }
-:is(#navigation button, #open-settings, #music, #connections button):hover { background: #1b57f2 }
+:is(#navigation button, #open-settings, #connections button):hover { background: #1b57f2 }
 #open-settings {
   right: var(--edge);
   gap: 9px;
@@ -295,7 +348,9 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font: 800 15px var(--ui);
 }
 #open-settings svg { width: 20px; height: 20px }
-.court:not([data-mode="menu"]) #open-settings { display: none }
+/* 試合と準備の画面では、右下に絵だけで置く。 */
+.court:not([data-mode="menu"]) #open-settings { inset: auto var(--edge) var(--edge) auto; z-index: 3; width: 46px; padding: 0 }
+.court:not([data-mode="menu"]) #open-settings span { display: none }
 #connections {
   position: absolute;
   right: calc(var(--edge) + 54px);
@@ -305,53 +360,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   gap: 8px;
 }
 #connections button { position: static; padding: 0 16px; font: 800 13px var(--ui) }
-[data-mode="menu"]:not(:has(#navigation:not([hidden]))) #connections { bottom: calc(var(--edge) + 56px); right: var(--edge) }
-#music {
-  bottom: var(--edge);
-  right: var(--edge);
-  z-index: 3;
-  width: 46px;
-  padding: 11px;
-  color: var(--mute);
-}
-#music svg {
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
-}
-#music ellipse { fill: currentColor }
-#music .mute { filter: drop-shadow(0 2px 0 var(--ink)) }
-#music[aria-pressed=true] { color: var(--orange) }
-#music[aria-pressed=true] .mute { display: none }
-#music:hover { color: white }
-#music-level { display: none }
-#music[aria-pressed=true] + #music-level {
-  position: absolute;
-  z-index: 3;
-  right: var(--edge);
-  bottom: var(--after-back);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 14px;
-  border-radius: 6px;
-  background: var(--solid);
-  box-shadow: inset 0 0 0 1px var(--edge-line);
-  font: 600 14px var(--text);
-}
-[data-mode="menu"] #music[aria-pressed=true] + #music-level { bottom: calc(var(--after-back) + 50px) }
-[data-mode="menu"]:not(:has(#connections button:not([hidden]))) #music[aria-pressed=true] + #music-level { bottom: var(--after-back) }
-#volume {
-  width: 112px;
-  height: 30px;
-  margin: 0;
-  accent-color: var(--orange);
-  cursor: pointer;
-}
-#music-level output { width: 5ch; text-align: right; font-variant-numeric: tabular-nums }
+[data-mode="menu"] #connections { right: var(--edge) }
+[data-mode="menu"]:not(:has(#navigation:not([hidden]))) #connections { bottom: calc(var(--edge) + 56px) }
 #reload {
   position: absolute;
   z-index: 3;
@@ -614,7 +624,9 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   white-space: nowrap;
 }
 .court:not(.offline) #pairing article:has(img:not([src], [hidden]))::after { content: 'スマホとつながりました' }
+.court:lang(en):not(.offline) #pairing article:has(img:not([src], [hidden]))::after { content: 'Phone connected' }
 #pairing article:has(img[hidden])::after { content: '準備完了' }
+:lang(en) #pairing article:has(img[hidden])::after { content: 'All set' }
 #pairing h2 { grid-row: 1; white-space: nowrap }
 #pairing article:has(.cup-gear) { grid-template-rows: var(--pair-title) var(--pair-size) 44px var(--pair-note) }
 #pairing .cup-gear { grid-row: 3 }
@@ -688,16 +700,11 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #open-guide small, .phone [hidden] { display: none }
 .court #open-guide:hover .guide-card { box-shadow: 0 0 0 3px var(--blue) }
 @media (min-width: 940px) {
-  .court:not(.offline):is(.solo-pairing:has(#qr[src]:not([hidden])), :has(#pairing:not([hidden]))) #music-level {
-    bottom: var(--edge);
-    right: 50%;
-    translate: 50% 0;
-  }
   .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #reload { bottom: auto; top: calc(var(--edge) + 62px) }
 }
 
 /* ---- 画面を重ねるダイアログ ---- */
-#settings, #transfer, #tournament, #notice, #guide, #tuning {
+#settings, #transfer, #tournament, #notice, #guide {
   border: 0;
   border-radius: 6px;
   color: #f5f8ff;
@@ -708,9 +715,9 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   width: min(520px, 94vw);
   padding: clamp(22px, 3.4vw, 36px);
 }
-:is(#settings, #transfer, #tournament, #notice, #guide, #tuning)::backdrop { background: #030712b8 }
+:is(#settings, #transfer, #tournament, #notice, #guide)::backdrop { background: #030712b8 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(#settings, #transfer, #tournament, #notice, #guide, #tuning)[open] { animation: panel-in .2s ease-out }
+  :is(#settings, #transfer, #tournament, #notice, #guide)[open] { animation: panel-in .2s ease-out }
   @keyframes panel-in { from { opacity: 0; transform: translateY(14px) } }
 }
 :is(#settings, #transfer, #notice) h2, #cup-title { margin: 0 0 18px; font: 800 26px/1.4 var(--ui) }
@@ -741,40 +748,44 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 :is(#settings, #transfer, #tournament, #notice) button:hover { background: #ffa44f }
 :is(#transfer, #notice) button[value="cancel"], #tournament #leave-cup { background: var(--field); color: white }
 :is(#transfer, #notice) button[value="cancel"]:hover, #tournament #leave-cup:hover { background: #23365c }
-#settings fieldset {
+/* 項目名は左、選択は右。どの行も右半分の幅と高さをそろえる。 */
+.setting {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) repeat(2, 30%);
+  align-items: center;
+  min-height: 72px;
+  box-shadow: inset 0 -1px #ffffff17;
 }
-#settings legend { margin-bottom: 12px; padding: 0; color: var(--mute) }
-#settings label {
+.setting > span { font: 800 16px/1.4 var(--ui) }
+.setting label {
   position: relative;
-  cursor: pointer;
-  overflow: hidden;
-  border-radius: 6px;
   background: var(--field);
-  font: 800 clamp(13px, 3.6vw, 16px)/46px var(--ui);
+  color: var(--mute);
+  cursor: pointer;
+  font: 800 15px/46px var(--ui);
   text-align: center;
 }
-#settings label:has(:checked) { background: var(--blue) }
-#settings label:has(:checked)::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 3px solid var(--blue);
-  border-radius: inherit;
+.setting span + label { border-radius: 6px 0 0 6px }
+.setting label + label { border-radius: 0 6px 6px 0 }
+.setting label:hover { color: white }
+.setting label:has(:checked) { background: var(--blue); color: white }
+.setting label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+#music-level { grid-column: 2 / 4; display: flex; align-items: center; gap: 12px }
+#music-level output { width: 4ch; text-align: right; font: 600 15px var(--text); font-variant-numeric: tabular-nums }
+#volume {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  margin: 0;
+  background: linear-gradient(90deg, var(--orange) var(--level), var(--field) 0) center / 100% 6px no-repeat;
+  cursor: pointer;
 }
-#settings input { position: absolute; opacity: 0 }
-.venue-art {
-  display: block;
-  aspect-ratio: 1.6;
-  background: url(/venue-arena.webp) center / cover;
-}
-#settings label:has([value="grid"]) .venue-art { background-image: url(/venue-grid.webp) }
+#volume::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: white }
+#volume::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: white }
+.setting:has(#volume:disabled) { opacity: .4 }
+#volume:disabled { cursor: default }
+#storage-note { margin: 16px 0 0; color: #d4deef; font-size: 14px; line-height: 1.7 }
 
 /* ---- 大会 ---- */
 #tournament { width: min(860px, 94vw); max-height: 94vh }
@@ -817,6 +828,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   background: var(--chevron) right 13px center / 12px no-repeat;
   cursor: pointer;
 }
+:lang(en) > body #entries select { width: 96px }
 #entries select:focus-visible { background-color: #29406e }
 #entries option { background: var(--solid) }
 #tournament #entry-error { color: #ff9c9c; margin: 14px 0 0 }
@@ -1280,6 +1292,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font-size: clamp(12px, min(2.3vmin, 1.32vw), 34px);
 }
 #standings li[data-side="red"] { --row: #e8323f }
+#standings i { font: inherit }
 #standings b, #standings em, #standings span { font: 800 2em/1 var(--display); font-variant-numeric: tabular-nums; text-align: center }
 #standings small { font: 800 max(11px, .8em)/1.2 var(--ui) }
 #standings b { font-size: 2.5em }
@@ -1481,6 +1494,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .court { --pair-from: var(--pair-top) }
 }
 @media (width < 1100px) {
+  #stages button::after { display: none }
   .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) { left: 50%; translate: -50% 0 }
   #menu button small { white-space: normal }
 }
@@ -1534,7 +1548,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   border-radius: 6px;
 }
 #guide button:hover { background: #23365c }
-#guide p, .phone dialog p { text-wrap: pretty; word-break: auto-phrase }
+#guide p { text-wrap: pretty; word-break: auto-phrase }
 #guide p { margin: 0 0 14px; font-size: 14px; line-height: 1.7; color: #d4deef }
 #guide .guide-cards { grid-template-columns: 1fr 1fr; gap: 14px }
 #guide .guide-card { grid-template-rows: none; align-content: start; background: #101c34; font: 800 clamp(15px, 2.2vh, 19px)/1.5 var(--ui); padding-bottom: 8px }
@@ -1683,14 +1697,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   pointer-events: none;
   font: 500 12px var(--text);
 }
-#tuning { width: min(400px, 94vw); padding: 26px 20px 20px }
-#tuning h2 { margin: 0; font: 800 22px/1.4 var(--ui) }
-.phone dialog p { font-size: 14px; line-height: 1.7; color: #ffe6e3 }
-.tones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
-#tuning button { width: 100%; padding: 8px 4px }
-#tuning [aria-pressed="true"] { background: white; color: #8d0a16 }
-#tuning #try-smash { margin-top: 10px; box-shadow: inset 0 0 0 2px #a34a52; background: transparent }
-#tuning #finish-tuning { background: var(--orange); color: #1a0c00 }
 .phone #guide .guide-card { background: #35090f }
 .phone #guide button:hover { background: var(--field) }
 @media (orientation: landscape) and (max-height: 500px) {

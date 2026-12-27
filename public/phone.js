@@ -1,5 +1,6 @@
 import { swingGuide } from './guide.js'
-import { buttonClick, enableSound, hitBall, previewHit } from './sound.js'
+import { t, say, setLanguage, onLanguage } from './i18n.js'
+import { buttonClick, enableSound, hitBall } from './sound.js'
 import { connectPhone } from './connection.js'
 import { detector } from './motion.js'
 const button = document.querySelector('#calibrate')
@@ -15,53 +16,23 @@ for (const action of appeal.querySelectorAll('button')) {
     if (!appeal.hidden && socket.open) socket.send(JSON.stringify({ appeal: action.value }))
   }
 }
-const trySound = document.querySelector('#try-sound')
-const tuning = document.querySelector('#tuning')
-const status = tuning.querySelector('#sound-status')
-const hint = status.textContent
-let selected = tuning.querySelector('[aria-pressed="true"]')
-trySound.onclick = () => tuning.showModal()
-document.querySelector('#finish-tuning').onclick = () => tuning.close()
-const samples = tuning.querySelectorAll('.tones button, #try-smash')
-for (const control of document.querySelectorAll('button')) {
-  if (![...samples].includes(control)) control.addEventListener('click', buttonClick)
-}
-for (const sample of samples) {
-  sample.onclick = async () => {
-    for (const item of samples) item.disabled = true
-    try {
-      await enableSound()
-      if (!tuning.open || document.hidden) return
-      const smash = sample.id === 'try-smash'
-      const choice = smash ? selected : sample
-      const source = previewHit(Number(choice.value), smash)
-      if (!source) {
-        status.textContent = '試聴できません。接続と音声の設定を確認してください。'
-        return
-      }
-      status.textContent = hint
-      selected.setAttribute('aria-pressed', 'false')
-      selected = choice
-      selected.setAttribute('aria-pressed', 'true')
-      await new Promise(resolve => { source.onended = resolve })
-    } finally {
-      for (const item of samples) item.disabled = false
-    }
-  }
-}
+for (const control of document.querySelectorAll('button')) control.addEventListener('click', buttonClick)
 const hitIndicator = document.querySelector('#hit-indicator')
 const hitSwitch = document.querySelector('#hit-switch')
 const useSwitch = typeof navigator.vibrate !== 'function' && hitSwitch.switch
 const hitCounts = document.querySelector('#hit-counts')
 // 丸いボタンに収まるよう、「・」の位置で改行する。
-function label(message) {
-  button.textContent = message.replace('・', '\n')
-  button.classList.toggle('short', message.length < 5)
+function show(message) {
+  const line = message.replace('・', '\n')
+  say(button, line)
+  button.classList.toggle('short', t(line).length < 6)
 }
+onLanguage(() => button.classList.toggle('short', button.textContent.length < 6))
 let received, sounds, switchFailures
-function showHitCounts() {
-  hitCounts.textContent = `打球受信 ${received}・発音処理 ${sounds}` +
-    (switchFailures ? `・切替失敗 ${switchFailures}` : '')
+function showHitCounts(mute) {
+  if (mute && !switchFailures) say(hitCounts, '打球受信 {0}', received)
+  else if (switchFailures) say(hitCounts, '打球受信 {0}・発音処理 {1}・切替失敗 {2}', received, sounds, switchFailures)
+  else say(hitCounts, '打球受信 {0}・発音処理 {1}', received, sounds)
 }
 const key = location.hash.slice(1)
 // カメラが同じタブを再利用した場合も、新しいQRで接続を開始する。
@@ -85,14 +56,13 @@ function stop(message) {
   picker.hidden = appeal.hidden = true
   resetDisconnect()
   hitIndicator.hidden = true
-  trySound.hidden = !socket?.open
   clearTimeout(timer)
   detect = undefined
   screenLock?.release()
   screenLock = undefined
   window.removeEventListener('devicemotion', sample)
   window.removeEventListener('deviceorientation', orient)
-  label(message)
+  show(message)
   button.disabled = false
 }
 document.addEventListener('visibilitychange', () => {
@@ -101,7 +71,8 @@ document.addEventListener('visibilitychange', () => {
   stop('向きを合わせ直す')
 })
 let leftHanded
-function onFeedback({ power, smash, left, gear }) {
+function onFeedback({ power, smash, left, gear, lang, mute }) {
+  if (lang) return setLanguage(lang)
   if (left !== undefined) {
     if (!detect || !stance) return
     const first = leftHanded === undefined
@@ -109,7 +80,7 @@ function onFeedback({ power, smash, left, gear }) {
     leftHanded = left
     if (!first) return
     clearTimeout(timer)
-    button.textContent = '向きを合わせ直す'
+    show('向きを合わせ直す')
     button.disabled = false
     guide.hidden = true
     picker.hidden = appeal.hidden = false
@@ -128,11 +99,12 @@ function onFeedback({ power, smash, left, gear }) {
     hitIndicator.click()
     if (!hitSwitch.checked) switchFailures++
   } else if (navigator.vibrate?.(15) === false) console.warn('打球時の振動が拒否されました')
-  const source = hitBall(power, smash, Number(selected.value), gear)
+  // PCの画面側で鳴らす設定では、スマホは振動と光だけにする。
+  const source = !mute && hitBall(power, smash, gear, true)
   if (useSwitch) {
     received++
     if (source) sounds++
-    showHitCounts()
+    showHitCounts(mute)
   }
   if (matchMedia('(prefers-reduced-motion: no-preference)').matches)
     document.body.animate([
@@ -145,19 +117,18 @@ let disarm
 function resetDisconnect() {
   clearTimeout(disarm)
   disarm = undefined
-  disconnect.textContent = '接続を切る'
+  say(disconnect, '接続を切る')
 }
 disconnect.onclick = () => {
   // 握り直した指が触れても試合が切れないよう、操作中は2回押したときだけ切断する。
   if (!appeal.hidden && !disarm) {
-    disconnect.textContent = 'もう1回押して切断'
+    say(disconnect, 'もう1回押して切断')
     disarm = setTimeout(resetDisconnect, 3000)
     return
   }
   disconnect.hidden = true
   stop('解除中…')
   button.disabled = true
-  trySound.hidden = true
   socket.disconnect()
 }
 let canResume = false
@@ -169,22 +140,21 @@ document.addEventListener('visibilitychange', resume)
 function connect() {
   canResume = false
   button.disabled = true
-  button.textContent = '接続中…'
+  show('接続中…')
   socket = connectPhone(key, () => {
     disconnect.hidden = false
     stop('構える')
     button.onclick = start
   }, (message, released, retry) => {
     disconnect.hidden = true
-    tuning.close()
     swingGuide.close()
     stop(message)
     button.disabled = !!released
     button.onclick = connect
     canResume = !!retry
     if (retry) resume()
-  }, onFeedback, () => { button.textContent = 'PCで切り替えを\n許可してください' })
-  if (!socket) button.textContent = 'QRを読み直す'
+  }, onFeedback, () => show('PCで切り替えを\n許可してください'))
+  if (!socket) show('QRを読み直す')
 }
 async function start() {
   const current = socket
@@ -197,7 +167,6 @@ async function start() {
   if (!window.DeviceMotionEvent || !window.DeviceOrientationEvent)
     return stop('センサー非対応です')
   const session = detector(() => current.send(JSON.stringify({ toss: true })))
-  trySound.hidden = true
   openGuide.hidden = true
   detect = session
   try {
