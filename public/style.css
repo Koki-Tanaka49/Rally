@@ -1340,21 +1340,22 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   #sheet { gap: 8px }
   #standings li, #standings li + li { height: 44px }
 }
-#beat-confetti {
+#beat-confetti, #confetti {
   position: absolute;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
 }
-#beat-confetti i {
+#beat-confetti i, #confetti i {
   position: absolute;
   left: 0;
   bottom: 0;
   font: normal clamp(16px, 3.8vmin, 42px)/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   translate: -50% 50%;
 }
-#beat-confetti i:empty {
+#confetti i { font-size: clamp(24px, 5.8vmin, 76px) }
+#beat-confetti i:empty, #confetti i:empty {
   width: .16em;
   height: .28em;
   border-radius: .05em;

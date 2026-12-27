@@ -610,7 +610,9 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       legs[i](0, tuck, pose.sleep)
       free.set(dir * shoulderX, 0.035, 0).applyQuaternion(body.quaternion).add(body.position)
       grip.set(...(i ? p.left : p.right)).add(body.position)
-      moveHand(grip, dir, pose)
+      // 宙返りの登場では、ラケットが頭にかからないよう腕を開いたまま回る。
+      if (!i && appeal?.wide) grip.lerp(delta.set(...p.right).applyQuaternion(body.quaternion).add(body.position), pose.tuck)
+      else moveHand(grip, dir, pose)
       // 腕が伸び切る手前で止め、手首が前腕から離れないようにする。
       grip.sub(free).clampLength(0, armLength + 0.05).add(free)
       if (!i && racket) racket.position.copy(grip)

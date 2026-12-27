@@ -18,27 +18,28 @@ const stand = {
 const poses = {
   // 深く沈んで跳び、ラケットを突き上げる。
   raise: [
-    { at: 0, body: [0, 1.36, 0], lean: [0.42, -0.5, 0], head: [0.2, -0.2, 0], right: [-0.55, -0.42, 0.1], racket: [0.5, Math.PI, 1.9], left: [0.36, -0.1, 0.42], footR: [-0.34, -0.1], footL: [0.34, 0.12] },
-    { at: 0.5, body: [0, 1.24, 0], lean: [0.62, -0.65, 0], head: [0.1, -0.1, 0], right: [-0.52, -0.5, -0.06], racket: [0.6, Math.PI, 2.3] },
+    { at: 0, body: [0, 1.36, 0], lean: [0.42, -0.5, 0], head: [0.2, -0.2, 0], right: [-0.55, -0.42, 0.1], racket: [0.5, Math.PI, -1.9], left: [0.36, -0.1, 0.42], footR: [-0.34, -0.1], footL: [0.34, 0.12] },
+    { at: 0.5, body: [0, 1.24, 0], lean: [0.62, -0.65, 0], head: [0.1, -0.1, 0], right: [-0.52, -0.5, -0.06], racket: [0.6, Math.PI, -2.3] },
+    { at: 0.7, body: [0, 1.44, 0], lean: [0.2, -0.15, 0], head: [-0.1, -0.05, 0], hop: 0.3, tuck: 0.2, right: [-0.86, 0.3, 0.1], racket: [0.3, Math.PI, -0.9] },
     { at: 0.86, body: [0, 1.6, 0], lean: [-0.16, 0.25, 0], head: [-0.3, 0, 0], hop: 0.62, tuck: 0.35, right: [-0.3, 0.9, 0.14], racket: [0.1, Math.PI + 0.2, 0.12], left: [0.6, -0.2, 0.1] },
     { at: 1.2, body: [0, 1.4, 0], lean: [0.12, 0.2, 0], head: [-0.1, 0, 0], hop: 0, tuck: 0, footR: [-0.38, 0.02], footL: [0.36, 0.06] },
     { at: 1.6, body: [0.02, 1.56, 0], lean: [-0.13, 0.24, -0.07], head: [-0.16, 0.06, 0.07], right: [-0.34, 0.88, 0.12], racket: [0.06, Math.PI + 0.3, 0.2], left: [0.35, -0.4, 0.16] },
   ],
-  // 2度振り抜いてラケットを顔の横に立て、拳を正面へ突き出す。
+  // ラケットを体の前で大きく往復させ、顔から離して立て、拳を正面へ突き出す。
   shoulder: [
-    { at: 0, body: [-0.06, 1.42, 0], lean: [0.2, -0.85, 0], head: [0.05, 0, 0], right: [-0.78, -0.06, -0.12], racket: [0, 2.2, 1.35], left: [0.42, 0.05, 0.46], footR: [-0.4, -0.14], footL: [0.36, 0.14] },
-    { at: 0.24, right: [-0.8, -0.2, -0.22], lean: [0.24, -1, 0] },
-    { at: 0.5, body: [0.08, 1.46, 0], lean: [0.16, 0.7, 0], right: [0.28, 0.4, 0.62], racket: [-0.2, 4.2, -0.9], left: [0.56, -0.22, 0] },
-    { at: 0.86, body: [-0.04, 1.46, 0], lean: [0.1, -0.5, 0], right: [-0.74, 0.18, 0.36], racket: [0, 2.6, 0.95], left: [0.46, -0.06, 0.36] },
-    { at: 1.24, body: [0.02, 1.52, 0], lean: [0, -0.3, 0], right: [-0.56, 0.02, 0.3], racket: [0.08, Math.PI + 0.35, 0.42], left: [0.36, -0.2, 0.2], footR: [-0.3, -0.12], footL: [0.3, 0.12] },
+    { at: 0, body: [-0.06, 1.42, 0], lean: [0.2, -0.85, 0], head: [0.05, 0, 0], right: [-0.8, -0.2, 0.1], racket: [0, Math.PI, -1.35], left: [0.42, 0.05, 0.46], footR: [-0.4, -0.14], footL: [0.36, 0.14] },
+    { at: 0.24, right: [-0.84, -0.26, 0], racket: [0, Math.PI, -1.6], lean: [0.24, -1, 0] },
+    { at: 0.5, body: [0.08, 1.46, 0], lean: [0.16, 0.7, 0], right: [0.16, -0.44, 0.6], racket: [0, Math.PI, -4.3], left: [0.6, -0.22, 0] },
+    { at: 0.86, body: [-0.04, 1.46, 0], lean: [0.1, -0.5, 0], right: [-0.8, -0.04, 0.34], racket: [0, Math.PI, -1.5], left: [0.46, -0.06, 0.36] },
+    { at: 1.24, body: [0.02, 1.52, 0], lean: [0, -0.3, 0], right: [-0.64, -0.02, 0.3], racket: [0.08, Math.PI + 0.2, -0.36], left: [0.36, -0.2, 0.2], footR: [-0.3, -0.12], footL: [0.3, 0.12] },
     { at: 1.6, body: [0.05, 1.55, 0], lean: [-0.02, -0.42, 0.05], head: [0.02, 0.05, -0.1], left: [0.24, -0.06, 0.9], turnL: [0, -0.1, 0] },
   ],
-  // 宙返りして低く着地し、ラケットを前へ構える。
+  // 宙返りして低く着地し、ラケットを斜め前へ開いて構える。
   flip: [
-    { at: 0, body: [0, 1.5, 0], lean: [0.1, 0, 0], right: [-0.44, -0.2, 0.3], racket: [0, Math.PI, 0.5], left: [0.44, -0.2, 0.3] },
+    { at: 0, body: [0, 1.5, 0], lean: [0.1, 0, 0], right: [-0.84, -0.2, 0.12], racket: [0, Math.PI, -1.75], left: [0.44, -0.2, 0.3] },
     { at: 1.02, body: [0, 1.46, 0] },
-    { at: 1.24, body: [0, 1.12, 0], lean: [0.5, 0.3, 0], head: [0.1, 0, 0], right: [-0.72, -0.24, 0.3], racket: [0.2, Math.PI, 1.3], left: [0.62, -0.2, 0.1], footR: [-0.52, 0.1], footL: [0.52, -0.08] },
-    { at: 1.6, body: [0.06, 1.28, 0], lean: [0.22, 0.42, 0.1], head: [-0.05, 0.02, 0.1], right: [-0.42, 0.36, 0.62], racket: [0.12, Math.PI + 0.1, 0.42], left: [0.66, 0.26, -0.3], turnL: [-0.4, 1.2, 0] },
+    { at: 1.24, body: [0, 1.12, 0], lean: [0.5, 0.3, 0], head: [0.1, 0, 0], right: [-0.72, -0.24, 0.3], racket: [0.2, Math.PI, -1.3], left: [0.62, -0.2, 0.1], footR: [-0.52, 0.1], footL: [0.52, -0.08] },
+    { at: 1.6, body: [0.06, 1.28, 0], lean: [0.22, 0.42, 0.1], head: [-0.05, 0.02, 0.1], right: [-0.66, 0.26, 0.5], racket: [0.12, Math.PI + 0.1, -0.4], left: [0.66, 0.26, -0.3], turnL: [-0.4, 1.2, 0] },
   ],
   // 胸に抱えた優勝カップを、両手で頭上へ掲げる。
   cup: [
@@ -259,7 +260,7 @@ export function finale(parent, calm) {
   }
   const choices = ['raise', 'shoulder', 'flip']
   // 姿勢ごとの、体と持ち物の最も高い位置。
-  const tops = { raise: 3.42, shoulder: 2.75, flip: 2.62, cup: 3.2, slump: 2.3 }
+  const tops = { raise: 3.42, shoulder: 2.75, flip: 2.62, cup: 3.26, slump: 2.3 }
   const leadPose = () => show.glad === false ? 'slump' : show.kind === 'cup' ? 'cup' : show.pair ? 'raise' : choices[show.seed % choices.length]
   function act(i, s, now, appeal) {
     const { side, holder, body } = actors[i]
@@ -285,7 +286,7 @@ export function finale(parent, calm) {
       p.left = [0.055 + beat, p.left[1], p.left[2]]
     }
     let move = appeal
-    if (name === 'flip' && s < 1.1) move = { kind: 'flip', start: now - Math.max(0.001, s - 0.12) * 1000, duration: 950, weight: 1 }
+    if (name === 'flip' && s < 1.1) move = { kind: 'flip', start: now - Math.max(0.001, s - 0.12) * 1000, duration: 950, weight: 1, wide: true }
     // 敗者は、名前の帯が足元を隠している間に右から並ぶ。
     const join = calm ? 1 : smoothstep(s, tableAt - 0.1, tableAt + 0.5)
     side.position.set(show.pair ? (i ? 0.72 : -0.72) : lead ? 0 : lerp(3.6, 1.02, join), p.hop, lead || pair ? 0 : -1.3)
@@ -293,7 +294,7 @@ export function finale(parent, calm) {
     body.strike(p, now, move)
     if (lead && kind === 'cup') {
       const x = p.body[0], y = p.body[1] + (p.right[1] + p.left[1]) / 2, z = p.right[2]
-      cup.position.set(x, y - 0.12, z)
+      cup.position.set(x, y - 0.06, z)
       cup.rotation.y = 0.25 + 0.2 * Math.sin(now * 0.0011)
     }
   }

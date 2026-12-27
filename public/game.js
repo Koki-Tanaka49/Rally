@@ -528,7 +528,7 @@ function beatZoom(now) {
   if (beat !== lastBeat) {
     lastBeat = beat
     beatSound(beat % 2 === 1)
-    throwConfetti()
+    throwConfetti(true)
   }
   const progress = time - beat
   // 低音の立ち上がりで大きく傾き、短い揺り戻しを重ねて中央へ戻す。
@@ -904,23 +904,26 @@ function readyForServe(now) {
   cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, mine ? 1.23 : 1.55, -toss.z)
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
+const confetti = $('#confetti')
 const beatConfetti = $('#beat-confetti')
-function throwConfetti() {
+function throwConfetti(beat = false) {
+  const layer = beat ? beatConfetti : confetti
   const stamps = ['🏓', '🏆', '🥇', '🔥', '👏']
   const colors = ['#ff5278', '#3fbdff', '#ffbd25', '#945cff', '#12d5ae']
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < (beat ? 22 : 160); i++) {
       const piece = document.createElement('i')
       const stamp = i % 5 === 0
       if (stamp) piece.textContent = stamps[(i / 5) % stamps.length]
       else piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)]
-      beatConfetti.append(piece)
-      const travel = 14 + Math.random() * 29
+      layer.append(piece)
+      // 結果画面では両脇に収め、中央の勝者と名前にかけない。
+      const travel = beat ? 14 + Math.random() * 29 : Math.random() * 24
       const drift = Math.random()
       const height = 48 + Math.random() * 57
       const spin = (Math.random() - 0.5) * (stamp ? 180 : 1080)
       const size = 0.68 + Math.random() * 0.64
-      // 左右の下隅から上がり、頂点で減速して中央寄りに落ちる。
+      // 左右の下隅から上がり、頂点で減速して内側に落ちる。
       const frames = Array.from({ length: 17 }, (_, step) => {
         const t = step / 16
         // 真上に近い軌道と、最初から中央へ飛ぶ軌道の間に散らす。
@@ -930,7 +933,8 @@ function throwConfetti() {
         return { transform: `translate(${x}vw, ${y}dvh) rotate(${spin * (t - 0.25)}deg) scale(${size})` }
       })
       const flight = piece.animate(frames, {
-        delay: Math.random() * 45, duration: 560 + Math.random() * 240, fill: 'backwards',
+        delay: Math.random() * (beat ? 45 : 420),
+        duration: beat ? 560 + Math.random() * 240 : 1350 + Math.random() * 600, fill: 'backwards',
       })
       flight.onfinish = () => piece.remove()
     }
@@ -2034,6 +2038,7 @@ function stopFinale() {
   show = undefined
   delete result.dataset.act
   wipe.hidden = true
+  confetti.replaceChildren()
   showStage(false)
 }
 function showStage(on) {
@@ -2067,6 +2072,7 @@ function enterAct(act, live) {
   result.dataset.act = act
   if (act === 'name' && live) {
     slamSound()
+    if (show.glad && show.kind !== 'lose') throwConfetti()
     if (show.glad) cheerSound(show.kind === 'cup' ? 1 : 0.85)
     if (show.voice) announceResult(show.voice)
   }
