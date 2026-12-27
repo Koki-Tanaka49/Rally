@@ -38,7 +38,24 @@ const distant = `
   vec3 scenery(vec3 dir, float soft) {
     float ahead = max(-dir.z, .02);
     vec2 uv = vec2(.5 + dir.x / ahead / frame.x * .5, (dir.y / ahead - frame.y) / (frame.z - frame.y));
-    vec3 c = texture2D(map, clamp(uv, .001, .999), soft).rgb;
+    uv = clamp(uv, .001, .999);
+    vec3 c = texture2D(map, uv, soft).rgb;
+    // 青空のようになだらかな所では、周りを散らして平均し、8ビットの段差を消す。
+    if (soft == 0. && dir.y > 0.) {
+      vec3 wide = textureLod(map, uv, 4.).rgb - c;
+      float plain = 1. - smoothstep(.0001, .0006, dot(wide, wide));
+      if (plain > 0.) {
+        float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
+        vec4 sum = vec4(c, 1.) * .02;
+        for (int i = 0; i < 8; i++) {
+          float a = turn + float(i) * 2.3999632, r = sqrt((float(i) + .5) / 8.) * .013;
+          vec3 near = textureLod(map, clamp(uv + r * vec2(cos(a), sin(a)), .001, .999), 2.).rgb, gap = near - c;
+          // 雲の縁の色は混ぜない。
+          sum += vec4(near, 1.) * (1. - smoothstep(.0002, .0008, dot(gap, gap)));
+        }
+        c = mix(c, sum.rgb / sum.a, plain);
+      }
+    }
     return c * c * c * 16.;
   }`
 const lookout = 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position + cameraPosition, 1.); }'
