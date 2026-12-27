@@ -46,7 +46,7 @@ function secret() {
 export function connectScreen(receive, offline) {
   const peer = new Peer(crypto.randomUUID(), options)
   const seats = Array.from(document.querySelectorAll('#pairing img'), (image, slot) => ({
-    slot, images: slot ? [image] : [image, document.querySelector('#qr')],
+    slot, images: slot ? [image] : [image, document.querySelector('#qr'), document.querySelector('#link-qr')],
   }))
   const buttons = document.querySelectorAll('#connections button')
   const transfer = document.querySelector('#transfer')
@@ -455,7 +455,8 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
         input = JSON.stringify(event.msg)
       }
       const msg = controllerInput(input, true)
-      if (msg?.changeGear !== undefined) return
+      // ラケットの変更とポインターは、それぞれのPCの中だけで扱う。
+      if (['changeGear', 'press', 'center'].some(name => msg?.[name] !== undefined)) return
       if (!msg) return fail()
       if (msg.ready !== undefined) ready[slot] = msg.ready
       else if (!ready[slot]) return

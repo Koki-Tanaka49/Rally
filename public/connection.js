@@ -24,7 +24,7 @@ export function connectScreen(receive, offline) {
     buttons.forEach(button => button.hidden = true)
     offline()
   }
-  document.querySelector('#qr').src = '/qr.svg'
+  for (const id of ['#qr', '#link-qr']) document.querySelector(id).src = '/qr.svg'
   document.querySelectorAll('#pairing img').forEach((img, slot) => {
     img.src = slot ? '/qr2.svg' : '/qr.svg'
   })

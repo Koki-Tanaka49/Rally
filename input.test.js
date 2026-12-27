@@ -16,6 +16,18 @@ test('構えの前は操作できず、端末から送った席番号や追加�
   assert.deepEqual(controllerInput('{"ready":false,"restart":true}', true), { ready: false })
 })
 
+test('ポインターの操作は構えた後だけ受け取り、決まった形だけを通す', () => {
+  for (const msg of [{ press: true }, { press: false }, { center: true }]) {
+    assert.equal(controllerInput(JSON.stringify(msg), false), undefined)
+    assert.deepEqual(controllerInput(JSON.stringify({ ...msg, slot: 1 }), true), msg)
+  }
+  for (const msg of [{ press: 1 }, { center: false }]) assert.equal(controllerInput(JSON.stringify(msg), true), undefined)
+  for (const pointer of ['menu', 'result', 'off'])
+    assert.deepEqual(screenFeedback(JSON.stringify({ slot: 0, pointer })), { slot: 0, pointer })
+  assert.deepEqual(screenFeedback('{"slot":1,"tick":true}'), { slot: 1, tick: true })
+  for (const msg of [{ slot: 0, pointer: 'all' }, { slot: 0, tick: 1 }]) assert.equal(screenFeedback(JSON.stringify(msg)), undefined)
+})
+
 test('不正な姿勢・振り・バイナリ・壊れたJSON・UTF-8で512バイト超の入力を拒否する', () => {
   for (const msg of [null, { appeal: true }, { appeal: 'unknown' }, { ...pose, pose: [1, 1, 1, 1] }, { ...swing, power: -1 },
     { ...swing, direction: 0 }, { ...swing, sideTilt: 1, lift: 1 }, { ...swing, twist: '1' }])

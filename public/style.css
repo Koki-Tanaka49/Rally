@@ -262,6 +262,53 @@ body {
   @keyframes rise { from { opacity: 0; transform: translateY(28px) } }
 }
 
+/* ---- 強さの選択 ---- */
+#levels {
+  --card: clamp(120px, min(17vw, 30vh), 270px);
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  display: grid;
+  grid-template-columns: repeat(4, var(--card));
+  gap: clamp(12px, 1.6vw, 28px);
+}
+.court:has(#levels:not([hidden])) .scene::after { background: #040916c4 }
+#levels :is(p, h2) { grid-column: 1 / 5; margin: 0; text-align: center }
+#levels p { margin-bottom: calc(-1 * clamp(12px, 1.6vw, 28px)); color: #ffb066; font: 800 clamp(14px, 2.1vmin, 23px)/1.4 var(--ui) }
+#levels h2 { margin-bottom: clamp(4px, 2vh, 24px); font: 800 clamp(24px, 4.6vmin, 52px)/1.35 var(--ui) }
+#levels button {
+  --pips: 1;
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .4em;
+  height: calc(var(--card) * .9);
+  border-radius: 6px;
+  background: var(--solid);
+  box-shadow: inset 0 0 0 1px var(--edge-line), 0 18px 60px #0009;
+  font: 800 calc(var(--card) * .24)/1.2 var(--ui);
+}
+#levels button[value="normal"] { --pips: 2 }
+#levels button[value="hard"] { --pips: 3 }
+#levels button[value="expert"] { --pips: 4 }
+/* 強さの数だけ球を並べる。 */
+#levels button::after {
+  content: '';
+  width: calc(var(--pips) * .6em);
+  height: .6em;
+  font-size: .62em;
+  background: radial-gradient(circle, var(--orange) 0 .21em, transparent .23em) 0 50% / .6em .6em;
+}
+#levels button:focus { outline: 4px solid var(--blue); outline-offset: 0; background: var(--board) }
+#levels button:focus-visible { outline-color: white }
+@media (prefers-reduced-motion: no-preference) {
+  #levels button { transition: scale .16s ease-out; animation: rise .34s cubic-bezier(.2, .8, .3, 1) backwards }
+  #levels button:focus { scale: 1.025 }
+}
+
 #menu button svg, #navigation svg {
   fill: none;
   stroke: currentColor;
@@ -319,7 +366,7 @@ body {
 body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #match-total { display: none }
 
 /* ---- 四隅の操作 ---- */
-#navigation, #open-settings { top: var(--edge) }
+#navigation, #corner { top: var(--edge) }
 #navigation {
   position: absolute;
   left: var(--edge);
@@ -327,27 +374,29 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   display: flex;
   gap: 8px;
 }
-#navigation button, #open-settings, #connections button {
+#navigation button, #open-settings, #open-link, #connections button {
   height: 46px;
   border-radius: 6px;
   background: var(--plate);
   box-shadow: inset 0 0 0 1px var(--edge-line);
 }
-#navigation button, #open-settings {
+#navigation button, #open-settings, #open-link {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 #navigation button { position: static; width: 46px }
 #navigation svg { width: 22px }
-:is(#navigation button, #open-settings, #connections button):hover { background: #1b57f2 }
-#open-settings {
-  right: var(--edge);
+:is(#navigation button, #open-settings, #open-link, #connections button):is(:hover, .aimed) { background: #1b57f2 }
+[data-mode="menu"] #corner { position: absolute; right: var(--edge); display: flex; gap: 8px }
+[data-mode="menu"] #corner button { position: static }
+#corner button {
   gap: 9px;
   padding: 0 18px;
   font: 800 15px var(--ui);
 }
-#open-settings svg { width: 20px; height: 20px }
+:is(#open-settings, #open-link) svg { width: 20px; height: 20px }
+.court:not([data-mode="menu"]) #open-link { display: none }
 /* 試合と準備の画面では、右下に絵だけで置く。 */
 .court:not([data-mode="menu"]) #open-settings { inset: auto var(--edge) var(--edge) auto; z-index: 3; width: 46px; padding: 0 }
 .court:not([data-mode="menu"]) #open-settings span { display: none }
@@ -393,6 +442,65 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   left: calc(var(--after-back) + 54px);
   bottom: auto;
 }
+
+/* ---- スマホのポインター ---- */
+.aimed { outline: 3px solid white; outline-offset: 3px }
+#menu .aimed, #stages .aimed, #levels .aimed { outline: none }
+.aimed:is(#volume) { outline-offset: 5px; border-radius: 6px }
+#pointer {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  pointer-events: none;
+}
+/* 球の中心が指している位置。白い会場でも暗い会場でも見えるよう、白いふちと影を付ける。 */
+#pointer i {
+  position: absolute;
+  inset: -15px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 30%, #ffd09a, var(--orange) 46%, #d25c00);
+  box-shadow: 0 3px 12px #000a, 0 0 0 1px #0005;
+  transition: scale .12s ease-out;
+}
+#pointer::before {
+  content: '';
+  position: absolute;
+  inset: -25px;
+  border: 3px solid white;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 2px #0009);
+  opacity: 0;
+  scale: .6;
+  transition: scale .12s ease-out, opacity .12s;
+}
+/* 選んだボタンの文字を隠さないよう、球を小さくして輪で囲む。 */
+#pointer.on i { scale: .42 }
+#pointer.on::before { opacity: 1; scale: 1 }
+#pointer.down i { scale: .3 }
+#pointer.down::before { scale: .72 }
+#aim-hint {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: var(--edge);
+  translate: -50% 0;
+  margin: 0;
+  padding: 0 20px;
+  border-radius: 6px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  font: 800 15px/46px var(--ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.court:has(#aim-hint:not([hidden])) #keys { visibility: hidden }
 
 /* ---- スマホの接続 ---- */
 .court {
@@ -704,25 +812,40 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 
 /* ---- 画面を重ねるダイアログ ---- */
-#settings, #transfer, #tournament, #notice, #guide {
+#settings, #transfer, #tournament, #notice, #guide, #link {
   border: 0;
   border-radius: 6px;
   color: #f5f8ff;
   background: linear-gradient(var(--orange), var(--orange)) 0 0 / 88px 5px no-repeat, linear-gradient(var(--blue), var(--blue)) 0 0 / 100% 5px no-repeat, var(--solid);
   box-shadow: 0 30px 90px #000c;
 }
-#settings, #transfer, #tournament, #notice {
+#settings, #transfer, #tournament, #notice, #link {
   width: min(520px, 94vw);
   padding: clamp(22px, 3.4vw, 36px);
 }
-:is(#settings, #transfer, #tournament, #notice, #guide)::backdrop { background: #030712b8 }
+:is(#settings, #transfer, #tournament, #notice, #guide, #link)::backdrop { background: #030712b8 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(#settings, #transfer, #tournament, #notice, #guide)[open] { animation: panel-in .2s ease-out }
+  :is(#settings, #transfer, #tournament, #notice, #guide, #link)[open] { animation: panel-in .2s ease-out }
   @keyframes panel-in { from { opacity: 0; transform: translateY(14px) } }
 }
-:is(#settings, #transfer, #notice) h2, #cup-title { margin: 0 0 18px; font: 800 26px/1.4 var(--ui) }
-:is(#transfer, #notice) p { margin: 0; line-height: 1.75; color: #d4deef }
+:is(#settings, #transfer, #notice, #link) h2, #cup-title { margin: 0 0 18px; font: 800 26px/1.4 var(--ui) }
+:is(#transfer, #notice, #link) p { margin: 0; line-height: 1.75; color: #d4deef }
 :is(#transfer, #notice) form { display: flex; gap: 12px }
+#link-card {
+  --team: var(--blue);
+  --link: min(230px, 34vh);
+  display: grid;
+  grid-template-rows: var(--link);
+  justify-content: center;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+#link-card :is(img, .paired) { width: var(--link); height: var(--link); grid-area: 1 / 1 }
+#link-card img { padding: 5px; border-radius: 6px; background: white }
+.offline #link-card img, #link-card img:not([src]) { visibility: hidden }
+#link-card .paired { text-align: center }
+#link-card :is(.hand, .gear) { width: max(var(--link), 220px) }
 #notice-copy {
   width: 100%;
   margin-top: 16px;
@@ -734,7 +857,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font: 14px var(--text);
   user-select: all;
 }
-:is(#settings, #transfer, #tournament, #notice) button {
+:is(#settings, #transfer, #tournament, #notice, #link) button {
   position: static;
   margin-top: 26px;
   min-height: 50px;
@@ -745,7 +868,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   color: #1a0c00;
   font: 800 16px var(--ui);
 }
-:is(#settings, #transfer, #tournament, #notice) button:hover { background: #ffa44f }
+:is(#settings, #transfer, #tournament, #notice, #link) button:hover { background: #ffa44f }
 :is(#transfer, #notice) button[value="cancel"], #tournament #leave-cup { background: var(--field); color: white }
 :is(#transfer, #notice) button[value="cancel"]:hover, #tournament #leave-cup:hover { background: #23365c }
 /* 項目名は左、選択は右。どの行も右半分の幅と高さをそろえる。 */
@@ -1670,6 +1793,30 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   color: white;
   font-size: 16px;
 }
+
+/* メニューでは、面の中心の球が決定ボタンになる。 */
+#aim-guide { margin: auto 0 0; text-align: center; text-wrap: balance; font: 800 clamp(14px, 4.1vw, 16px)/1.6 var(--ui); text-shadow: 0 1px 3px #4a0008 }
+.phone #select {
+  flex: none;
+  width: min(62vw, 34dvh, 250px);
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  touch-action: none;
+  background: radial-gradient(circle at 36% 28%, #ffc27a, #ff9326 38%, #f27a0c 68%, #c65500);
+  box-shadow: 0 18px 30px #2d000599, 0 4px 8px #2d000566;
+  color: #2a0d00;
+  font-size: clamp(28px, 9vw, 38px);
+}
+.phone #select.down { transform: scale(.94); box-shadow: 0 6px 12px #2d000599 }
+.phone #center { width: 100%; min-height: 56px; margin-bottom: auto; font-size: 16px }
+.controls:has(#select:not([hidden])) #hit-indicator { position: absolute; opacity: 0 }
+.controls:has(#appeal:not([hidden])) #select { width: min(50vw, 26dvh, 220px) }
+/* 結果の画面では、アピールを1列に縮めて残す。 */
+.controls:has(#select:not([hidden])) #appeal { grid-template-columns: repeat(4, 1fr); gap: 8px }
+.controls:has(#select:not([hidden])) #appeal button { min-height: 52px; border-radius: 10px }
+.controls:has(#select:not([hidden])) #appeal button::after { content: none }
+.controls:has(#select:not([hidden])) #appeal svg { width: 32px }
 
 /* 画面を見ずに四隅で押し分けられる、2列2段のアピール。 */
 #appeal:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100% }

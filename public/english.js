@@ -48,6 +48,14 @@ export const english = {
   '白グリッド': 'White Grid',
   '白一色の静かな空間': 'A quiet, all-white space',
 
+  // スマホのポインター
+  'スマホで操作': 'Use your phone',
+  'スマホを画面に向けてメニューを選び、そのままラケットとして使えます。': 'Point your phone at the screen to choose from the menus, then play with it as your racket.',
+  'スマホの先を画面に向けると、ポインターが出ます': 'Aim the top of your phone at the screen to show the pointer',
+  'スマホの先を画面に向けて選びます': 'Aim the top of your phone at the screen',
+  'ポインターを中央に戻す': 'Center the pointer',
+  '相手の強さを選ぶ': 'Choose your opponent',
+
   // 設定
   '設定': 'Settings',
   '言語 / Language': 'Language',

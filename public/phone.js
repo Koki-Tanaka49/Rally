@@ -17,6 +17,45 @@ for (const action of appeal.querySelectorAll('button')) {
   }
 }
 for (const control of document.querySelectorAll('button')) control.addEventListener('click', buttonClick)
+const controls = document.querySelector('.controls')
+const select = document.querySelector('#select')
+const center = document.querySelector('#center')
+const send = message => { if (socket.open) socket.send(JSON.stringify(message)) }
+// PCでメニューが出ている間だけ、ラケットの操作をポインターの操作に入れ替える。
+let pointer = 'off', settle
+function showPointer(next) {
+  if (next === pointer) return
+  const racket = next === 'off'
+  pointer = next
+  if (racket) press(false)
+  document.querySelector('#aim-guide').hidden = select.hidden = center.hidden = racket
+  button.hidden = !racket
+  appeal.hidden = next === 'menu'
+  // 決定に続けて触れた指が、入れ替わったボタンを押さないようにする。
+  controls.inert = true
+  clearTimeout(settle)
+  settle = setTimeout(() => { controls.inert = false }, racket ? 700 : 250)
+}
+let pressed = false
+function press(down) {
+  if (down === pressed) return
+  pressed = down
+  select.classList.toggle('down', down)
+  send({ press: down })
+}
+select.onpointerdown = event => {
+  select.setPointerCapture(event.pointerId)
+  navigator.vibrate?.(12)
+  press(true)
+}
+select.onpointerup = select.onpointercancel = select.onlostpointercapture = () => press(false)
+select.onclick = event => {
+  // 読み上げ機能やキーボードからは、押した合図だけが届く。
+  if (event.detail) return
+  press(true)
+  press(false)
+}
+center.onclick = () => send({ center: true })
 const hitIndicator = document.querySelector('#hit-indicator')
 const hitSwitch = document.querySelector('#hit-switch')
 const useSwitch = typeof navigator.vibrate !== 'function' && hitSwitch.switch
@@ -51,6 +90,8 @@ async function keepScreenOn(session) {
   }
 }
 function stop(message) {
+  showPointer('off')
+  controls.inert = false
   openGuide.hidden = false
   guide.hidden = !['構える', '向きを合わせ直す', 'そのまま\n動かさずに…', '立てて再試行'].includes(message)
   picker.hidden = appeal.hidden = true
@@ -71,8 +112,23 @@ document.addEventListener('visibilitychange', () => {
   stop('向きを合わせ直す')
 })
 let leftHanded
-function onFeedback({ power, smash, left, gear, lang, mute }) {
+// 振動APIがない場合は、毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
+function flick() {
+  hitSwitch.checked = false
+  hitIndicator.click()
+}
+function onFeedback({ power, smash, left, gear, lang, mute, pointer: next, tick }) {
   if (lang) return setLanguage(lang)
+  if (next) {
+    if (detect && leftHanded !== undefined) showPointer(next)
+    return
+  }
+  if (tick) {
+    if (pointer === 'off' || document.hidden) return
+    if (useSwitch) flick()
+    else navigator.vibrate?.(6)
+    return
+  }
   if (left !== undefined) {
     if (!detect || !stance) return
     const first = leftHanded === undefined
@@ -92,11 +148,9 @@ function onFeedback({ power, smash, left, gear, lang, mute }) {
     keepScreenOn(detect)
     return
   }
-  if (appeal.hidden || document.hidden) return
+  if (leftHanded === undefined || !detect || document.hidden) return
   if (useSwitch) {
-    // 毎回ONにするクリックを1回だけ送る。実際に振動するかはSafariによる。
-    hitSwitch.checked = false
-    hitIndicator.click()
+    flick()
     if (!hitSwitch.checked) switchFailures++
   } else if (navigator.vibrate?.(15) === false) console.warn('打球時の振動が拒否されました')
   // PCの画面側で鳴らす設定では、スマホは振動と光だけにする。
@@ -121,7 +175,7 @@ function resetDisconnect() {
 }
 disconnect.onclick = () => {
   // 握り直した指が触れても試合が切れないよう、操作中は2回押したときだけ切断する。
-  if (!appeal.hidden && !disarm) {
+  if (detect && leftHanded !== undefined && !disarm) {
     say(disconnect, 'もう1回押して切断')
     disarm = setTimeout(resetDisconnect, 3000)
     return
@@ -200,7 +254,7 @@ function orient(e) {
     socket.send(JSON.stringify({ ready: false }))
     stop('向き未取得・再試行')
   } else if (result) {
-    if (stance === result.stance && e.timeStamp - sentAt < 32) return
+    if (stance === result.stance && e.timeStamp - sentAt < (pointer === 'off' ? 32 : 14)) return
     stance = result.stance
     sentAt = e.timeStamp
     socket.send(JSON.stringify(result))

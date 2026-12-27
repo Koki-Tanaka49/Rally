@@ -15,9 +15,11 @@ function parse(data) {
 const validGear = gear => gear === undefined || ['slipper', 'pan', 'hand'].includes(gear)
 
 export function screenFeedback(data) {
-  const { slot, power, smash, left, gear, lang, mute } = parse(data) ?? {}
+  const { slot, power, smash, left, gear, lang, mute, pointer, tick } = parse(data) ?? {}
   if (slot !== 0 && slot !== 1) return
   if (lang !== undefined) return lang === 'ja' || lang === 'en' ? { slot, lang } : undefined
+  if (pointer !== undefined) return ['menu', 'result', 'off'].includes(pointer) ? { slot, pointer } : undefined
+  if (tick !== undefined) return tick === true ? { slot, tick } : undefined
   if (!validGear(gear)) return
   if (left !== undefined) {
     if (typeof left === 'boolean' && power === undefined && smash === undefined) return { slot, left, ...(gear && { gear }) }
@@ -43,6 +45,9 @@ export function controllerInput(data, ready) {
   if (msg?.restart === true) return { restart: true }
   if (['flip', 'dance', 'sleep', 'shrug'].includes(msg?.appeal)) return { appeal: msg.appeal }
   if (msg?.toss === true) return { toss: true }
+  // メニューのポインター。押す・離すと、今の向きを画面の中央にする操作。
+  if (typeof msg?.press === 'boolean') return { press: msg.press }
+  if (msg?.center === true) return { center: true }
   const { strikePose, nearOnly } = msg ?? {}
   if (nearOnly !== undefined && nearOnly !== true) return
   if (strikePose !== undefined && !validPose(strikePose)) return

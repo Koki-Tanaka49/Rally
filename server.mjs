@@ -72,7 +72,7 @@ const mac = http.createServer(
     'cheer.mp3',
     'stage.js', 'finale.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
-    'game.js',
+    'game.js', 'pointer.js',
     'safety.js', 'i18n.js', 'english.js',
     'sound.js',
     'input.js',

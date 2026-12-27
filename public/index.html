@@ -125,12 +125,28 @@
         <small>白一色の静かな空間</small>
       </button>
     </section>
-    <button type="button" id="open-settings" aria-haspopup="dialog" aria-label="設定" title="設定">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
-      </svg>
-      <span>設定</span>
-    </button>
+    <section id="levels" aria-labelledby="level-title" hidden>
+      <p>CPU戦</p>
+      <h2 id="level-title">相手の強さを選ぶ</h2>
+      <button type="button" value="easy">弱</button>
+      <button type="button" value="normal">中</button>
+      <button type="button" value="hard">強</button>
+      <button type="button" value="expert">最強</button>
+    </section>
+    <div id="corner">
+      <button type="button" id="open-link" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="8" width="8" height="13" rx="2" transform="rotate(24 8 14.5)"/><path d="M15 9.5a4 4 0 0 0-2.5-2.5M19 8a8 8 0 0 0-5-5"/>
+        </svg>
+        <span>スマホで操作</span>
+      </button>
+      <button type="button" id="open-settings" aria-haspopup="dialog" aria-label="設定" title="設定">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+        </svg>
+        <span>設定</span>
+      </button>
+    </div>
     <dialog id="settings" aria-labelledby="settings-title">
       <h2 id="settings-title">設定</h2>
       <form method="dialog">
@@ -159,6 +175,15 @@
         <p id="storage-note" hidden>このブラウザでは、再読み込みすると設定が戻ります。</p>
         <button>閉じる</button>
       </form>
+    </dialog>
+    <dialog id="link" aria-labelledby="link-title">
+      <h2 id="link-title">スマホで操作</h2>
+      <p>スマホを画面に向けてメニューを選び、そのままラケットとして使えます。</p>
+      <div id="link-card">
+        <img id="link-qr" alt="スマホ接続用QRコード" /><span class="paired">スマホで「構える」</span>
+        <span class="wifi">PCと同じWi-Fiに接続してください</span>
+      </div>
+      <form method="dialog"><button>閉じる</button></form>
     </dialog>
     <dialog id="tournament" aria-labelledby="cup-title">
       <h2 id="cup-title">トーナメント</h2>
@@ -286,6 +311,8 @@
     <div class="readout" hidden><b></b><span></span></div>
     <div class="readout" hidden><b></b><span></span></div>
     <div id="intro" hidden aria-live="polite"></div>
+    <p id="aim-hint" role="status" hidden>スマホの先を画面に向けると、ポインターが出ます</p>
+    <div id="pointer" popover="manual" aria-hidden="true"><i></i></div>
     <audio src="./menu.mp3" preload="none" loop></audio>
     <div id="connections">
       <button hidden>1P 接続解除</button>

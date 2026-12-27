@@ -7,6 +7,7 @@ import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
+import { screenPointer } from './pointer.js'
 import { athlete, palmHeight } from './athlete.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import * as T from './three.module.js'
@@ -202,7 +203,7 @@ function ask({ title, text, ok = 'OK', cancel, copy }) {
   return new Promise(resolve => { answer = resolve })
 }
 
-const settings = $('#settings')
+const settings = $('#settings'), linkPanel = $('#link')
 function recall(name) {
   try {
     return localStorage.getItem('rally.' + name)
@@ -1356,7 +1357,7 @@ function incoming(now, elapsed) {
   if (earlyReturn && bounced && now >= earlyReturn.contact)
     strike(now, earlyReturn.shot, earlyReturn.rotation)
 }
-const menuItems = [...document.querySelectorAll('#menu button, #stages button')]
+const menuItems = [...document.querySelectorAll('#menu button, #stages button, #levels button')]
 function moveSelection(event) {
   const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[event.code]
   if (!step) return
@@ -1502,8 +1503,11 @@ function musicTrack() {
 function pairing(now = performance.now()) {
   const phoneReady = mode === 'solo' ? home.stance : mode === 'duel' && bothReady()
   if (!phoneReady && now < goAt) goAt = undefined
+  if (home.stance && linkPanel.open) linkPanel.close()
+  $('#link-qr').hidden = $('#open-link').hidden = !!home.stance
   const preparing = mode === 'duel' || document.body.classList.contains('solo-pairing')
-  if (phoneReady && goAt === undefined && preparing && result.hidden) goAt = now + 1000
+  // ポインターで始めた直後は、スマホを立てて構え直す時間を足す。
+  if (phoneReady && goAt === undefined && preparing && result.hidden) goAt = now + (pointer.shown && !room ? 1800 : 1000)
   if (swingGuide.open && (phoneReady || !preparing || document.body.classList.contains('offline'))) swingGuide.close()
   if (phoneReady) drawIntro(now)
   else intro.hidden = true
@@ -1535,8 +1539,8 @@ function choose(next, challenge = false) {
   $('#losses').hidden = challenge
   points.setAttribute('aria-describedby', challenge ? 'score' : 'hits-label score misses-label losses')
   mode = next
-  // CPU戦と対人戦の1台目は同じスマホを使う。
-  const first = next === 'solo' ? $('#solo-card') : cards[0]
+  // メニュー、CPU戦、対人戦の1台目は同じスマホを使う。
+  const first = next === 'solo' ? $('#solo-card') : next === 'menu' ? $('#link-card') : cards[0]
   first.querySelector('.paired').after(hands[0], gearPickers[0])
   hands[1].after(gearPickers[1])
   label(gearPickers[0], 'aria-label', '{0}のラケット', guest ? '2P' : '1P')
@@ -1556,7 +1560,7 @@ function choose(next, challenge = false) {
   if (next !== 'menu') showScene(next === 'duel' ? 'versus' : challenge ? 'rally' : 'title')
   const split = next === 'duel'
   $('#menu').hidden = next !== 'menu'
-  stages.hidden = true
+  stages.hidden = levels.hidden = true
   $('#navigation').hidden = next === 'menu'
   points.hidden = next === 'menu'
   difficulty.hidden = next !== 'solo' || challenge
@@ -1699,7 +1703,7 @@ let stagePick
 function showStages(pick) {
   stagePick = pick
   say($('#stage-mode'), pick.title)
-  $('#menu').hidden = true
+  $('#menu').hidden = levels.hidden = true
   stages.hidden = $('#navigation').hidden = false
   showKeys('←', '→')
   stageCards.find(card => card.value === (recall('venue') ?? 'arena'))?.focus({ preventScroll: true })
@@ -1707,13 +1711,26 @@ function showStages(pick) {
 for (const card of stageCards) card.onclick = () => {
   selectVenue(card.value)
   remember('venue', card.value)
+  // つないだスマホがあると準備画面を通らないので、強さは先に選ぶ。
+  if (stagePick.solo && home.stance) showLevels()
+  else stagePick.start()
+}
+const levels = $('#levels')
+const levelCards = [...levels.querySelectorAll('button')]
+function showLevels() {
+  stages.hidden = true
+  levels.hidden = false
+  levelCards.find(card => card.value === difficulty.querySelector(':checked').value).focus({ preventScroll: true })
+}
+for (const card of levelCards) card.onclick = () => {
+  difficulty.querySelector(`[value="${card.value}"]`).checked = true
   stagePick.start()
 }
 function showKeys(...keys) {
   $('#keys').querySelectorAll('kbd').forEach((cap, i) => { if (i < 2) cap.textContent = keys[i] })
 }
 function showMenu() {
-  stages.hidden = true
+  stages.hidden = levels.hidden = true
   $('#menu').hidden = false
   showKeys('↑', '↓')
 }
@@ -1729,7 +1746,7 @@ function showOpponents(challenge) {
   say($('#versus span'), challenge ? '対人' : '対人戦')
   const title = challenge ? 'ラリーチャレンジ' : 'CPU戦'
   const back = challenge ? showChallenge : menu
-  $('#solo').onclick = () => showStages({ title, start: () => choose('solo', challenge), back })
+  $('#solo').onclick = () => showStages({ title, solo: !challenge, start: () => choose('solo', challenge), back })
   $('#versus').onclick = challenge ? () => showStages({ title, start: () => choose('duel', true), back }) : () => showVersus()
   say($('#solo small'), challenge ? 'スマホ1台でCPUとつなぐ' : '4段階の強さから相手を選ぶ')
   say($('#versus small'), challenge ? 'スマホ2台で力を合わせる' : '近くでも、遠くでも。大会も開ける')
@@ -1847,6 +1864,7 @@ function showChallenge() {
 $('#challenge').onclick = showChallenge
 $('#home').onclick = $('#quit').onclick = leave
 $('#back').onclick = async () => {
+  if (!levels.hidden) return showStages(stagePick)
   if (!stages.hidden) return stagePick.back()
   // 試合や準備からはステージ選択へ、大会からは対戦の選択へ戻る。
   const pick = mode !== 'menu' && !rounds && stagePick
@@ -1886,6 +1904,48 @@ function showSwing(rig, shot, status) {
     twist ? ['{0}{1}%', [shot.twist > 0 ? '右' : '左'], twist] : ['なし'])
 }
 const sendFeedback = connectScreen(localInput, offline)
+
+// メニューでは、スマホを画面に向けてポインターを動かす。1Pのスマホを優先し、なければ2Pで動かす。
+const held = [false, false], told = []
+let pilot
+const pointer = screenPointer(() => sendFeedback({ slot: pilot, tick: true }))
+$('#open-link').onclick = () => linkPanel.showModal()
+/** 今の画面でスマホに任せる操作。試合中は出さず、途中で中断した試合にも出さない。 */
+function pointerScreen() {
+  if ($('#safety').open || $('#transfer').open) return 'off'
+  if (mode === 'menu') return 'menu'
+  if (!result.hidden) return result.dataset.act === 'done' ? 'result' : 'off'
+  return mode === 'duel' && !$('#pairing').hidden && tally.from === undefined ? 'menu' : 'off'
+}
+function updatePointer(dt) {
+  const screen = pointerScreen()
+  const next = screen === 'off' || !held.includes(true) ? undefined : held.indexOf(true)
+  if (next !== pilot) pointer.stop()
+  pilot = next
+  for (const slot of [0, 1]) {
+    const role = slot === pilot ? screen : 'off'
+    if (!held[slot] || told[slot] === role) continue
+    told[slot] = role
+    sendFeedback({ slot, pointer: role })
+  }
+  pointer.draw(dt)
+  const hint = $('#aim-hint'), waiting = pilot !== undefined && !pointer.shown
+  if (hint.hidden === waiting) hint.hidden = !waiting
+}
+/** ポインターの操作なら true。姿勢はラケットにも使うので、続けて渡す。 */
+function pointerInput(msg) {
+  const { slot } = msg
+  if (msg.ready !== undefined) {
+    if (msg.ready !== held[slot]) told[slot] = undefined
+    held[slot] = msg.ready
+  }
+  if (slot === pilot) {
+    if (msg.ready) pointer.move(msg.pose, performance.now())
+    else if (msg.center) pointer.recenter()
+    else if (msg.press !== undefined) pointer.press(msg.press)
+  }
+  return msg.press !== undefined || !!msg.center
+}
 // スマホで打った音は、設定した側だけで鳴らす。振動と光はどちらでもスマホに伝える。
 function phoneHit(slot, power, smash) {
   const gear = selectedGear(slot), mute = hitsFrom === 'screen'
@@ -1893,6 +1953,7 @@ function phoneHit(slot, power, smash) {
   sendFeedback({ slot, power, smash, gear, ...(mute && { mute }) })
 }
 function localInput(msg) {
+  if (pointerInput(msg)) return
   const hand = hands[msg.slot]
   if (msg.changeGear !== undefined) {
     const { slot, changeGear } = msg
@@ -2002,6 +2063,8 @@ function receiveInput(msg, now = performance.now(), lag) {
   pairing(now)
 }
 function offline() {
+  held.fill(false)
+  told.length = 0
   localPose = undefined
   if (room) menu()
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
@@ -2206,6 +2269,7 @@ addEventListener('keydown', event => {
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
+  updatePointer(dt)
   if (mode === 'menu') return
   film.pace(now)
   if (!intro.hidden) drawIntro(guest ? hostTime : now)
