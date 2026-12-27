@@ -137,6 +137,20 @@ def smoothed(render, passes):
     return total / passes
 
 
+def calm(px, reach=13, soft=.0006):
+    """雲を刻みながら進むときに出る薄い縞を、輪郭を残したままならす（ガイデッドフィルター）。"""
+    from scipy.ndimage import uniform_filter
+    code = np.log(np.maximum(px, 1e-4)).astype('f4')
+    out = np.empty_like(code)
+    for c in range(3):
+        v = code[..., c]
+        mean = uniform_filter(v, reach)
+        spread = uniform_filter(v * v, reach) - mean * mean
+        a = spread / (spread + soft)
+        out[..., c] = uniform_filter(a, reach) * v + uniform_filter((1 - a) * mean, reach)
+    return np.exp(out)
+
+
 def paint_back(out, scale, passes):
     low = layout[name].get('low', layout['view']['low'])
     width, height = int(3072 * scale), int(3072 * scale * (high - low) / (2 * half))
@@ -148,7 +162,7 @@ def paint_back(out, scale, passes):
         rays = clouds.view_rays(width, height, half, low, high)
         rays = rays / -rays[..., 2:3] + np.array([a * dx, b * dy, 0])
         return backdrop(rays / np.linalg.norm(rays, axis=-1, keepdims=True), out, i + 1)
-    px = smoothed(once, passes)
+    px = calm(smoothed(once, passes), max(3, round(13 * scale)))
     np.save(out / (name + '-back.npy'), px.astype('f4'))
     encode(px, out / (name + '-back.webp'), 16, 3, layout['quality'])
     preview(px, out / (name + '-back.jpg'))
@@ -308,13 +322,14 @@ def paint_floor(out, scale, samples):
 
 
 def finish_floor(out):
-    px = np.load(out / (name + '-floor.npy'))
+    # lift は石や板の明るさの調整。比には影響しない。
+    px = np.load(out / (name + '-floor.npy')) * layout[name].get('lift', 1)
     whole, shade = px[..., :3], px[..., 3:6]
     encode(whole, out / (name + '-floor.webp'), 16, 3, layout['quality'])
     ratio = np.clip(shade.mean(-1) / np.maximum(whole.mean(-1), 1e-4), 0, 1)
     im = Image.fromarray((ratio * 255).astype('u1'))
     im = im.resize((im.width // 3, im.height // 3), Image.BOX)
-    im.save(out / (name + '-shade.webp'), quality=82, method=6)
+    im.save(out / (name + '-shade.webp'), quality=92, method=6)
     preview(whole, out / (name + '-floor.jpg'))
     print('shade', ratio.mean().round(3), (shade.mean((0, 1)) / whole.mean((0, 1))).round(3), (out / (name + '-shade.webp')).stat().st_size)
 
@@ -458,10 +473,10 @@ def finish_woods(out, part):
     rgb = np.clip(np.round(code * 255 + noise * .8), 0, 255).astype('u1')
     path = out / f'forest-{part}.webp'
     if part == 'far':
-        Image.fromarray(rgb).save(path, quality=80, method=6)
+        Image.fromarray(rgb).save(path, quality=88, method=6)
     else:
         a = (px[..., 3:] * 255).round().astype('u1')
-        Image.fromarray(np.concatenate([rgb, a], -1)).save(path, quality=78, alpha_quality=70, method=6, exact=True)
+        Image.fromarray(np.concatenate([rgb, a], -1)).save(path, quality=86, alpha_quality=80, method=6, exact=True)
     preview(px[..., :3] * px[..., 3:] + .05 * (1 - px[..., 3:]), out / f'forest-{part}.jpg')
     print(path.name, px.shape, path.stat().st_size, flush=True)
 

@@ -15,7 +15,7 @@ const color = (r, g, b) => new T.Color().setRGB(r, g, b, T.LinearSRGBColorSpace)
 export const places = {
   sky: {
     sun: color(1.75, 1.08, 0.58), at: toward(-52, 19), sky: color(0.19, 0.22, 0.29), shade: [1.34, 0.70, 0.26],
-    exposure: 1.1, backdrop: color(0.30, 0.42, 0.60), gloss: 0.5, blur: 3.2,
+    exposure: 1.1, backdrop: color(0.30, 0.42, 0.60), gloss: 0.26, blur: 3.2,
   },
   sea: {
     sun: color(1.62, 1.45, 1.18), at: toward(-58, 40), sky: color(0.36, 0.42, 0.50), shade: [0.83, 0.72, 0.56],

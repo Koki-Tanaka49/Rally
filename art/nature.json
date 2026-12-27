@@ -15,7 +15,7 @@
   "far": -7.2,
   "edge": 0.12
  },
- "quality": 84,
+ "quality": 92,
  "sky": {
   "ground": [
    0.24,
@@ -90,7 +90,8 @@
     }
    ],
    "mute": 0.22
-  }
+  },
+  "lift": 1.55
  },
  "sea": {
   "ground": [
