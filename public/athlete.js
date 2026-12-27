@@ -386,6 +386,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       if (tuck) bend.lerp(delta.set(side, -0.55, -0.2).applyQuaternion(body.quaternion), tuck)
       if (sleep) bend.lerp(delta.set(sleepSide, 0.08, 0.58), sleep)
       const curl = 1 - open
+      // 用具を持ち替えたときに、前の握りの形を残さない。
+      fingers[0].position.y = 0
+      fingers[2].scale.z = thumb.scale.z = tip.scale.z = 1
+      thumb.position.set(-side * 0.058, 0.002, 0.004)
       fingers[0].rotation.x = -0.12 - 1.05 * curl
       fingers[1].rotation.x = -0.10 - 1.42 * curl
       fingers[2].rotation.x = -0.08 - 0.92 * curl
