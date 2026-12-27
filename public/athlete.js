@@ -7,7 +7,7 @@ export const palmHeight = 0.044
 const depth = new T.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: true })
 
 // バイザーの奥で光る表情。粗い発光素子で描き、消えた部分は黒いガラスに見せる。
-function drawFace(happy) {
+function drawFace(happy, tired) {
   const canvas = document.createElement('canvas')
   canvas.width = 768
   canvas.height = 480
@@ -30,6 +30,11 @@ function drawFace(happy) {
     } else if (happy === false) {
       c.moveTo(-46, -26)
       c.quadraticCurveTo(-16, 14, 46, 18)
+    } else if (tired) {
+      // まぶたが落ちて、目尻が下がる。
+      c.moveTo(-42, -4)
+      c.lineTo(40, 22)
+      c.lineWidth = 40
     } else {
       c.moveTo(-7, -38)
       c.lineTo(7, 38)
@@ -111,7 +116,7 @@ ink.strokeText('Zzz', 12, 72)
 ink.fillText('Zzz', 12, 72)
 const sleepMaterial = new T.SpriteMaterial({ map: new T.CanvasTexture(sleepMark), depthWrite: false })
 const firstPrint = backPrint('01'), secondPrint = backPrint('02')
-const readyFace = drawFace(), happyFace = drawFace(true), sadFace = drawFace(false)
+const readyFace = drawFace(), happyFace = drawFace(true), sadFace = drawFace(false), tiredFace = drawFace(undefined, true)
 const headPivot = new T.Vector3(0, 0.335, 0.064)
 
 export function athlete(scene, near, racket, gripHeight, blue = near) {
@@ -168,9 +173,9 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   root.add(body, head, snooze)
   part(head, 'head')
   part(head, 'visor', 0, 0, 0, glass)
-  function express(won) {
+  function express(won, tired) {
     // 常にマップを割り当て、初得点でシェーダーを作り直さない。
-    glass.emissiveMap = won === undefined ? readyFace : won ? happyFace : sadFace
+    glass.emissiveMap = won === undefined ? (tired ? tiredFace : readyFace) : won ? happyFace : sadFace
   }
   express()
   part(body, 'torso', 0, 0, 0, plated())
@@ -280,7 +285,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const fold = new T.Euler(0, 0, 0, 'YXZ')
   const rod = new T.Vector3()
   const gear = () => racket.children[0].children.find(part => part.visible)?.name
-  let yaw = 0, pitch = 0, turnY = 0, stanceHeight = 0
+  let yaw = 0, pitch = 0, turnY = 0, stanceHeight = 0, weary = 0, pant = 0
   const arms = [], legs = []
   const shaft = new T.Vector3(), reachOut = new T.Vector3(), palmSide = new T.Vector3(), wristEnd = new T.Vector3()
   const sleepSide = blue && !near ? 1 : -1
@@ -512,7 +517,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       snooze.scale.set(0.52, 0.31, 1).multiplyScalar((sleep - 0.6) / 0.4)
     }
   }
-  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0, stretch = 0, appeal) {
+  function update(time, dt, ball, tossAge, cross, stroke, targetX, handX, reach = 0, tumble = 0, load = 0, finish = 0, stretch = 0, appeal, fatigue = 0) {
+    // 疲れるほど腰が落ちて前かがみになり、肩で息をする。
+    weary = T.MathUtils.damp(weary, fatigue, 5, dt)
+    pant = (pant + dt * 9) % (2 * Math.PI)
     grip
       .set(0, near ? 0 : -gripHeight, 0)
       .applyQuaternion(racket.quaternion)
@@ -544,7 +552,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const liftFoot = footwork(dt, phase, direction)
     grip.sub(root.position).multiply(axes)
     const lean = T.MathUtils.clamp(grip.z - 0.7, 0, 1)
-    const breath = Math.sin(time * 0.003 + sign) * 0.026
+    const breath = Math.sin(time * 0.003 + sign) * 0.026 + weary * (0.055 * Math.sin(pant) - 0.17)
     let leanX = T.MathUtils.clamp((grip.x + offset) * 0.42, -0.45, 0.45)
     if (near) {
       // 右構えの打点は右斜め前、左構えは正面。振り抜きには胸を追従させない。
@@ -567,7 +575,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       stanceHeight,
       T.MathUtils.lerp(0.09 + lean * 0.43, 0.11 - 0.06 * lift, setup),
     )
-    const leanForward = T.MathUtils.lerp(0.36 + lean * 0.32 - 0.08 * stroke, 0.51 - 0.34 * lift, setup)
+    const leanForward = T.MathUtils.lerp(0.36 + lean * 0.32 - 0.08 * stroke, 0.51 - 0.34 * lift, setup) + 0.34 * weary
     // 右肩を引いて右足に乗り、インパクトから腰を左へ戻す。
     const forehandTurn = -0.34 + 0.28 * reach + 0.55 * stroke
     const turn = near
@@ -635,7 +643,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const lookX = T.MathUtils.clamp(-Math.atan2(delta.y, Math.hypot(forward, delta.x)), -0.69, 0.51)
     pitch = T.MathUtils.damp(pitch, lookX, 14, dt)
     yaw = T.MathUtils.damp(yaw, lookY, 16, dt)
-    head.rotation.set(pitch, yaw, bank)
+    head.rotation.set(pitch + 0.16 * weary, yaw, bank)
     moveHead(pose, time)
     arms[0](grip, cross, racket.visible ? 0 : 1, tuck, sleep)
     // 空いている手は胸の前に保ち、振り抜きに合わせて引く。
