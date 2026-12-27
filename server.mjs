@@ -73,7 +73,7 @@ const mac = http.createServer(
     'stage.js', 'finale.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
     'game.js',
-    'safety.js',
+    'safety.js', 'i18n.js', 'english.js',
     'sound.js',
     'input.js',
     'duel.js', 'tournament.js',
@@ -94,7 +94,7 @@ const mobile = https.createServer(
   credentials(ip),
   pages(phone, [
     'phone.html',
-    'phone.js',
+    'phone.js', 'i18n.js', 'english.js',
     'sound.js',
     'input.js',
     'contacts.wav',
@@ -144,6 +144,10 @@ for (const [server, origin] of [
           const feedback = message && screenFeedback(message)
           if (!feedback) return client.close(1008)
           const target = seats[feedback.slot]
+          if (feedback.lang) {
+            target.lang = feedback.lang
+            return target.controller?.send(JSON.stringify(feedback))
+          }
           if (target.stance) target.controller.send(JSON.stringify(feedback))
         })
         for (const { slot, stance, pose, controller } of seats)
@@ -153,6 +157,7 @@ for (const [server, origin] of [
       }
       seat.controller?.close(4001)
       seat.controller = client
+      if (seat.lang) client.send(JSON.stringify({ slot: seat.slot, lang: seat.lang }))
       clearSeat(seat)
       client.on('close', () => {
         if (seat.controller !== client) return

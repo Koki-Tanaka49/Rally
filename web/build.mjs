@@ -8,7 +8,7 @@ const out = cloudflare ? 'dist-cloudflare' : 'dist'
 await rm(out, { recursive: true, force: true })
 await mkdir(out)
 for (const file of [
-  'index.html', 'safety.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
+  'index.html', 'safety.js', 'i18n.js', 'english.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
   'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
@@ -22,6 +22,8 @@ await build({
   define: { CLOUDFLARE: JSON.stringify(cloudflare) },
   entryPoints: ['web/connection.js'], outfile: out + '/connection.js',
   bundle: true, minify: true, format: 'esm',
+  // 言語の状態は画面側と同じものを使う。
+  external: ['/i18n.js'],
 })
 
 if (cloudflare) {

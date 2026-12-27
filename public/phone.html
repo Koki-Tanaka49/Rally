@@ -8,7 +8,7 @@
   <title>Rally • コントローラー</title
   ><link rel="preload" href="/ui.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
-  <body class="phone">
+  <body class="phone" hidden>
     <div class="controls">
       <div class="corners">
         <select id="phone-gear" class="gear" aria-label="ラケットを変更" hidden>
@@ -50,7 +50,6 @@
         </button>
       </div>
       <div class="extras">
-        <button id="try-sound" hidden>打球音を選ぶ</button>
         <button id="open-guide" type="button" aria-haspopup="dialog">持ち方・振り方</button>
       </div>
       <label id="hit-indicator" hidden aria-hidden="true">
@@ -67,24 +66,10 @@
         <circle cx="404" cy="86" r="15" fill="#ff992b"/>
       </svg>
     </div>
-    <dialog id="tuning" aria-labelledby="tuning-title">
-      <h2 id="tuning-title">打球音を選ぶ</h2>
-      <p>イヤホンを外し、小さめの音量から。スマホを握って各ボタンを押し、手に響く音を選んでください。</p>
-      <div class="tones" role="group" aria-label="打球に重ねる音">
-        <button value="0" aria-pressed="true">標準</button>
-        <button value="120" aria-pressed="false">120 Hz</button>
-        <button value="160" aria-pressed="false">160 Hz</button>
-        <button value="200" aria-pressed="false">200 Hz</button>
-        <button value="250" aria-pressed="false">250 Hz</button>
-        <button value="315" aria-pressed="false">315 Hz</button>
-      </div>
-      <button id="try-smash">スマッシュを試す</button>
-      <p id="sound-status" role="status">再読み込みすると標準に戻ります。</p>
-      <button id="finish-tuning">この音で戻る</button>
-    </dialog>
     <script type="importmap">
       { "imports": { "three": "/three.core.js" } }
     </script>
+    <script type="module" src="/i18n.js"></script>
     <script type="module" src="/phone.js"></script>
   </body>
 </html>
