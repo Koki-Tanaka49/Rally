@@ -210,23 +210,28 @@ body {
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
 }
 /* ---- ステージ選択 ----
-   対戦画面の見本を2枚並べる。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
+   対戦画面の見本を横1列に並べ、狭い窓では3枚ずつに折り返す。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
 #stages {
-  --card: min(37vw, 62vh, 660px);
+  --row: 5;
+  --card: min(17.4vw, 46vh, 400px);
   position: absolute;
   inset: 0;
   margin: auto;
-  width: fit-content;
+  --gap: clamp(12px, 1.2vw, 24px);
+  width: calc(var(--row) * (var(--card) + var(--gap)) - var(--gap) + 1px);
   height: fit-content;
-  display: grid;
-  grid-template-columns: repeat(2, var(--card));
-  column-gap: clamp(20px, 2.6vw, 48px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
 }
 .court:has(#stages:not([hidden])) .scene::after { background: #040916c4 }
-#stages :is(p, h2) { grid-column: 1 / 3; margin: 0; text-align: center }
+#stages :is(p, h2) { flex-basis: 100%; margin: 0; text-align: center }
 #stages p { color: #ffb066; font: 800 clamp(14px, 2.1vmin, 23px)/1.4 var(--ui) }
-#stages h2 { margin-bottom: clamp(16px, 4vh, 44px); font: 800 clamp(24px, 4.6vmin, 52px)/1.35 var(--ui) }
+#stages p { margin-bottom: -.5em }
+#stages h2 { margin-bottom: clamp(8px, 2.6vh, 28px); font: 800 clamp(24px, 4.6vmin, 52px)/1.35 var(--ui) }
 #stages button {
+  width: var(--card);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -237,27 +242,27 @@ body {
   box-shadow: inset 0 0 0 1px var(--edge-line), 0 18px 60px #0009;
   text-align: left;
 }
-#stages img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: clamp(10px, 1.8vh, 20px) }
-#stages button :is(span, small) { padding-inline: clamp(16px, 2.6vmin, 30px); white-space: nowrap }
-#stages button span { font: 800 clamp(18px, 2.9vmin, 32px)/1.3 var(--ui) }
-#stages button small { margin-top: .4em; color: var(--mute); font: 500 clamp(12px, 1.8vmin, 19px)/1.4 var(--text) }
+#stages img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: clamp(10px, 1.8vh, 20px) }
+#stages button :is(span, small) { padding-inline: clamp(12px, 1.9vmin, 24px) }
+#stages button span { display: flex; justify-content: space-between; align-items: center; font: 800 clamp(17px, 2.7vmin, 30px)/1.3 var(--ui); white-space: nowrap }
+#stages button small { margin-top: .4em; color: var(--mute); font: 500 clamp(12px, 1.6vmin, 18px)/1.45 var(--text) }
 #stages button:focus { outline: 4px solid var(--blue); outline-offset: 0; background: var(--board) }
 #stages button:focus small { color: white }
 #stages button:focus-visible { outline-color: white }
-#stages button::after {
+#stages button span::after {
   content: '';
-  position: absolute;
-  right: 1.5em;
-  bottom: clamp(18px, 3.2vh, 36px);
-  width: 29px;
-  height: clamp(24px, 3.6vh, 40px);
+  width: 22px;
+  height: 1em;
   background: var(--stripes);
   opacity: 0;
 }
-#stages button:focus::after { opacity: 1 }
+#stages button:focus span::after { opacity: 1 }
 @media (prefers-reduced-motion: no-preference) {
   #stages button { transition: scale .16s ease-out; animation: rise .34s cubic-bezier(.2, .8, .3, 1) backwards }
-  #stages button + button { animation-delay: .05s }
+  #stages button:nth-of-type(2) { animation-delay: .04s }
+  #stages button:nth-of-type(3) { animation-delay: .08s }
+  #stages button:nth-of-type(4) { animation-delay: .12s }
+  #stages button:nth-of-type(5) { animation-delay: .16s }
   #stages button:focus { scale: 1.025 }
   @keyframes rise { from { opacity: 0; transform: translateY(28px) } }
 }
@@ -410,7 +415,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   --pair-frame: calc(2 * var(--pair-pad) + var(--pair-title) + 88px + var(--pair-note) + 4 * var(--pair-gap));
   --pair-size: min(27vw, 34vh, 300px, max(110px, 100vh - var(--pair-from) - var(--guide-height) - var(--guide-bottom) - 14px - var(--pair-frame)));
 }
-#qr, #qr + .paired, .readout {
+#qr, #qr + .paired {
   position: absolute;
   top: var(--after-back);
   right: var(--edge);
@@ -1086,24 +1091,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 #difficulty label:hover { background: #1e3254; color: white }
 #difficulty label:has(:checked) { color: white; background: var(--blue) }
-.readout {
-  padding: .7em 1em;
-  background: var(--plate);
-  box-shadow: inset 0 0 0 1px var(--edge-line);
-  border-radius: 6px;
-  font-size: clamp(11px, 1.6vmin, 15px);
-  line-height: 1.7;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-.readout span { white-space: pre-line }
-.readout b { display: block; color: var(--ice) }
-.readout + .readout b { color: #ff9494 }
-[data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }
-[data-remote="guest"] .readout:has(+ .readout), [data-remote="host"] .readout + .readout { display: none }
-@media (max-width: 760px) {
-  [data-mode="duel"] .readout { max-width: 45vw }
-}
 #server-tag {
   --center: 50vw;
   /* 各視点の中央を基準に、画角が広がる細い画面では横幅に合わせる。 */
@@ -1345,6 +1332,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   #result[data-kind="rally"] #outcome { font-size: 22vh }
 }
 @media (width < 700px) {
+  #stages button small { display: none }
   #standings li { grid-template-columns: 2.4em minmax(0, 1fr) 4.6em 5.6em 2.4em; padding-right: .7em }
   #standings strong { font-size: 1.15em }
 }
@@ -1494,7 +1482,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .court { --pair-from: var(--pair-top) }
 }
 @media (width < 1100px) {
-  #stages button::after { display: none }
+  #stages { --row: 3; --card: min(29vw, 34vh, 340px) }
+  #stages img { aspect-ratio: 16 / 9 }
   .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) { left: 50%; translate: -50% 0 }
   #menu button small { white-space: normal }
 }

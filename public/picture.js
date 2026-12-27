@@ -97,17 +97,25 @@ export function camera(renderer, scene) {
     renderer.render(scene, view)
   }
 
-  /** 照明を焼き込んだ平面。競技中の影と、荒れたつやでぼけた映り込みを重ねる。 */
-  function surface(width, depth, { light, paint, gloss, blur, grit, glare = 2.4, height = 0 }) {
+  /**
+   * 照明を焼き込んだ平面。競技中の影と、荒れたつやでぼけた映り込みを重ねる。
+   * photo を渡すと、撮影位置から描いた足元の画像を貼る。gloss が0なら鏡像を持たない。
+   */
+  function surface(width, depth, { light, paint, gloss, blur = 1, grit = 0, glare = 2.4, height = 0, photo }) {
     // 分割画面では視点ごとに鏡像を持つ。
     const images = [0, 1].map(() => ({
       target: half({ generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), matrix: new T.Matrix4(),
     }))
     const material = new T.ShaderMaterial({
       lights: true,
+      defines: { ...photo && { PHOTO: '' }, ...photo?.fade && { FADE: '' } },
+      transparent: !!photo?.fade,
+      depthWrite: !photo?.fade,
       uniforms: {
         ...T.UniformsUtils.clone(T.UniformsLib.lights),
-        paint: { value: paint }, lit: { value: light }, mirror: { value: images[0].target.texture }, matrix: { value: images[0].matrix }, on: { value: 1 }, gain: { value: 1 },
+        paint: { value: paint }, lit: { value: light }, mirror: { value: images[0].target.texture }, matrix: { value: images[0].matrix }, on: { value: 1 }, gain: { value: new T.Color(1, 1, 1) }, shade: { value: new T.Color(0.42, 0.42, 0.42) },
+        leaves: { value: null }, slant: { value: new T.Vector2() }, stir: { value: 0 },
+        photo: { value: photo?.map }, dark: { value: photo?.shade }, eye: { value: photo?.eye }, frame: { value: photo?.frame },
         look: { value: new T.Vector4(gloss, blur, grit, glare) }, area: { value: new T.Vector2(width, depth) },
       },
       vertexShader: `
@@ -131,19 +139,36 @@ export function camera(renderer, scene) {
         #include <shadowmap_pars_fragment>
         #include <shadowmask_pars_fragment>
         varying vec2 at; varying vec3 spot;
-        uniform sampler2D paint, lit, mirror; uniform mat4 matrix; uniform vec4 look; uniform vec2 area; uniform float on, gain;
+        uniform sampler2D paint, lit, mirror; uniform mat4 matrix; uniform vec4 look; uniform vec2 area; uniform float on; uniform vec3 gain, shade;
+        uniform sampler2D photo, dark, leaves; uniform vec3 eye, frame; uniform vec2 slant; uniform float stir;
         float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float field(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
           return mix(mix(cell(i), cell(i + vec2(1,0)), f.x), mix(cell(i + vec2(0,1)), cell(i + vec2(1,1)), f.x), f.y); }
+        // 葉がそよぐと、木漏れ日の濃さがゆっくり変わる。
+        float flicker(vec2 p) { return stir == 0. ? 1. : .72 + .28 * smoothstep(.25, .6, field(p * .9 + vec2(stir * .31, stir * .17))); }
         void main() {
           vec2 p = at * area;
           float away = length(fwidth(p));
-          // 表面のシボ。画素より細かくなる距離では平均に寄せ、ちらつきを防ぐ。
-          float grain = mix(field(p * 95.), .5, smoothstep(.004, .016, away));
-          float worn = field(p * 1.9) * .6 + field(p * 7.) * .4;
-          vec3 base = texture2D(paint, at).rgb * (1. + (grain - .5) * .22 * look.z);
-          vec3 bright = pow(texture2D(lit, at).rgb, vec3(2.2)) * 4.;
-          bright *= mix(.42, 1., getShadowMask());
+          #ifdef PHOTO
+            vec3 ray = spot - eye;
+            vec2 seat = vec2(.5 - ray.x / ray.z / frame.x * .5, (-ray.y / ray.z - frame.y) / (frame.z - frame.y));
+            vec3 base = texture2D(photo, seat).rgb;
+            base *= base * base * 16.;
+            // 日なたと日陰の比。もともと日陰の場所は、選手の影が重なっても暗くしない。
+            vec3 bright = mix(pow(vec3(texture2D(dark, seat).r), shade), vec3(1.), getShadowMask() * flicker(spot.xz));
+            float worn = field(p * .8);
+          #else
+            // 表面のシボ。画素より細かくなる距離では平均に寄せ、ちらつきを防ぐ。
+            float grain = mix(field(p * 95.), .5, smoothstep(.004, .016, away));
+            float worn = field(p * 1.9) * .6 + field(p * 7.) * .4;
+            vec3 base = texture2D(paint, at).rgb * (1. + (grain - .5) * .22 * look.z);
+            vec3 bright = pow(texture2D(lit, at).rgb, vec3(2.2)) * 4.;
+            float sunny = getShadowMask();
+            #ifdef LEAVES
+              sunny *= texture2D(leaves, vec2(spot.x + slant.x, -spot.z - slant.y) / vec2(18.) + .5).r * flicker(spot.xz);
+            #endif
+            bright *= mix(shade, vec3(1.), sunny);
+          #endif
           vec3 toEye = normalize(cameraPosition - spot);
           float fresnel = .022 + .978 * pow(1. - clamp(toEye.y, 0., 1.), 5.);
           vec4 q = matrix * vec4(spot, 1.);
@@ -159,13 +184,28 @@ export function camera(renderer, scene) {
           }
           seen /= 8.;
           float shine = clamp(fresnel * look.x * 2.6 * (.88 + .24 * worn), 0., 1.) * on;
-          gl_FragColor = vec4(base * bright * gain * (1. - shine) + seen * shine, 1.);
+          float cover = 1.;
+          #ifdef FADE
+            // 地面の端は、奥の景色へ溶け込ませる。
+            vec2 border = min(at, 1. - at) * area;
+            cover = smoothstep(0., 2.6, border.x) * smoothstep(0., 3.5, at.y > .5 ? border.y : 9.);
+          #endif
+          gl_FragColor = vec4(base * bright * gain * (1. - shine) + seen * shine, cover);
         }`,
     })
     const mesh = new T.Mesh(new T.PlaneGeometry(width, depth), material)
     mesh.receiveShadow = true
-    mirrors.push({ mesh, images, height, uniforms: material.uniforms })
+    if (gloss) mirrors.push({ mesh, images, height, uniforms: material.uniforms })
+    else material.uniforms.on.value = 0
     return mesh
+  }
+
+  /** 使い終えた面を捨て、鏡像を描くのもやめる。 */
+  function discard(mesh) {
+    const i = mirrors.findIndex(mirror => mirror.mesh === mesh)
+    if (i >= 0) for (const { target } of mirrors.splice(i, 1)[0].images) target.dispose()
+    mesh.geometry.dispose()
+    mesh.material.dispose()
   }
 
   // 重い端末では解像度と鏡像を段階的に落とす。戻すと画質が行き来するので下げたままにする。
@@ -277,7 +317,7 @@ export function camera(renderer, scene) {
     renderer.setRenderTarget(null)
   }
   return {
-    surface, shoot, pace, warm,
+    surface, discard, shoot, pace, warm,
     set studio(value) { bright = value },
   }
 }

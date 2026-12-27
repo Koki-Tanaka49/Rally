@@ -7,7 +7,7 @@ import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
-import { athlete, palmHeight } from './athlete.js'
+import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import * as T from './three.module.js'
 import {
@@ -21,10 +21,14 @@ const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: false, al
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 const film = filmCamera(renderer, scene)
 const stadium = new T.Group()
+// 選ばれている間だけ組み立てる、森・海・空のステージ。
+let outdoors
 scene.add(stadium)
 // 会場の全天球画像は後から届く。それまでは直接光だけで描く。
+let indoors
 surroundings(renderer, map => {
-  scene.environment = map
+  indoors = map
+  if (!outdoors) scene.environment = map ?? null
   film.warm(camera)
 })
 renderer.shadowMap.enabled = true
@@ -96,7 +100,11 @@ function glow(ctx, x, y, size, color) {
   ctx.fillStyle = g
   ctx.fillRect(x - size, y - size, 2 * size, 2 * size)
 }
-const drawCrowd = stage(stadium, film.surface)
+const crowd = stage(stadium, film.surface)
+function drawCrowd(now, elapsed, loud, dim) {
+  if (outdoors) outdoors.draw(now, dim)
+  else crowd(now, elapsed, loud, dim)
+}
 const tableParts = tableFrame(scene)
 
 // 天板。白線は地色と同じ画像に描き、縁の厚みと小口の印字は別に付ける。
@@ -218,27 +226,80 @@ function remember(name, value) {
     $('#storage-note').hidden = false
   }
 }
+const venues = [...document.querySelectorAll('#stages button')].map(card => card.value)
+const isNature = value => venues.includes(value) && value !== 'arena' && value !== 'grid'
+// 天板を照らす光。屋内は焼き込んだ画像、屋外は一様な日なたにする。
+const tableLight = top.material.uniforms.lit.value
+const daylight = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+daylight.needsUpdate = true
+const lamp = { at: sun.position.clone(), color: sun.color.clone(), sky: fill.color.clone(), ground: fill.groundColor.clone() }
 function dressVenue(value) {
-  const light = value !== 'arena'
-  stadium.visible = !light
+  const light = value === 'grid', place = isNature(value) ? outdoors?.place : undefined
+  stadium.visible = value === 'arena'
   studio.visible = light
-  scene.background = new T.Color(light ? 0xffffff : 0x020306)
+  scene.background = place ? place.backdrop : new T.Color(light ? 0xffffff : 0x020306)
   scene.fog = light ? new T.Fog(scene.background, 15, 34) : null
+  scene.environment = (place ? outdoors.light : indoors) ?? null
   film.studio = light
   // アリーナの床には台の影が焼き込んである。
-  for (const part of tableParts) part.castShadow = light
-  scene.environmentIntensity = light ? 0.75 : 0.95
-  renderer.toneMappingExposure = light ? 1 : 1.24
-  fill.intensity = light ? 0.9 : 0.22
-  sun.intensity = light ? 1.7 : 2.5
-  rim.intensity = light ? 0.5 : 1.7
+  for (const part of tableParts) part.castShadow = value !== 'arena'
+  scene.environmentIntensity = place ? place.ambient ?? 1 : light ? 0.75 : 0.95
+  renderer.toneMappingExposure = place ? place.exposure : light ? 1 : 1.24
+  fill.intensity = place ? 0 : light ? 0.9 : 0.22
+  sun.intensity = place ? Math.PI : light ? 1.7 : 2.5
+  sun.color.copy(place ? place.sun : lamp.color)
+  sun.position.copy(place ? place.at : lamp.at)
+  if (place) sun.position.multiplyScalar(14)
+  // 森では、葉の影を映す投光器が太陽の代わりになる。
+  sun.visible = !outdoors?.lamp || !place
+  sun.shadow.camera.far = place ? 30 : 18
+  sun.shadow.camera.updateProjectionMatrix()
+  rim.intensity = place ? 0 : light ? 0.5 : 1.7
   rim.color.setHex(0xa9d2ff)
+  shadeAround(place ? 0.5 : 0)
+  const { lit, gain, shade, leaves, slant } = top.material.uniforms
+  const dappled = place && outdoors.leaves
+  if (!!dappled !== ('LEAVES' in top.material.defines)) {
+    if (dappled) top.material.defines.LEAVES = ''
+    else delete top.material.defines.LEAVES
+    top.material.needsUpdate = true
+  }
+  leaves.value = dappled || null
+  // 焼き付けた面より天板が高いぶん、日の当たる場所を太陽の向きへずらす。
+  if (dappled) slant.value.set(place.at.x, place.at.z).multiplyScalar(-(1.02 - 0.9) / place.at.y)
+  lit.value = place ? daylight : tableLight
+  if (place) {
+    const high = place.sun.clone().multiplyScalar(place.at.y).add(place.sky)
+    shade.value.setRGB(place.sky.r / high.r, place.sky.g / high.g, place.sky.b / high.b, T.LinearSRGBColorSpace)
+    gain.value.copy(high).multiplyScalar((place.table ?? 1) / 4)
+  } else {
+    shade.value.setScalar(0.42)
+    gain.value.setScalar(1)
+  }
 }
+let natureCode
 function selectVenue(value) {
-  dressVenue(value)
-  document.body.dataset.venue = value === 'arena' ? 'arena' : 'grid'
+  if (!venues.includes(value)) value = 'arena'
+  if (document.body.dataset.venue === value) return
+  document.body.dataset.venue = value
+  outdoors?.dispose()
+  outdoors = undefined
+  if (!isNature(value)) return dressVenue(value)
+  // 屋外の素材は大きいので、選ばれたときに初めて読み込む。
+  natureCode ??= import('./nature.js')
+  natureCode.then(({ nature }) => {
+    if (document.body.dataset.venue !== value || outdoors) return
+    outdoors = nature(value, { film, renderer, ready() {
+      dressVenue(value)
+      if (finalists.visible) showStage(true)
+      film.warm(camera)
+    } })
+    scene.add(outdoors.group)
+    dressVenue(value)
+  })
 }
-selectVenue(recall('venue') ?? 'arena')
+// 屋外のステージは、選択画面で選び直すまで読み込まない。
+selectVenue(isNature(recall('venue')) ? 'arena' : recall('venue'))
 
 // 台の高さに柄の断面の半対角ぶんを加える。
 const gripFloor = 1.02 + Math.hypot(0.135, 0.105) / 2
@@ -260,7 +321,6 @@ function human(slot) {
   side.add(player)
   const body = athlete(side, true, player, gripHeight, slot === 0)
   return {
-    readout: document.querySelectorAll('.readout')[slot],
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
     hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
@@ -900,7 +960,6 @@ function readyForServe(now) {
   pointBoard.hidden = true
   home.body.express()
   cpuBody.express()
-  if (windup) showSwing(home, windup.shot, '受付外')
   phase = 'idle'
   soloStreak = 0
   driveDuration = undefined
@@ -1009,7 +1068,6 @@ function begin(now = performance.now()) {
   for (const rig of players) {
     rig.appeal = undefined
     rig.body.reset()
-    say(rig.readout.lastElementChild, 'スイング待ち')
   }
   resetTally()
   if (mode === 'duel') duel.restart()
@@ -1161,7 +1219,6 @@ function strike(now, shot, rotation) {
   earlyReturn = undefined
 }
 function missSwing(rig, shot, now, audible = true) {
-  showSwing(rig, shot, '受付外')
   animateSwing(rig, shot, now)
   if (audible) missSound()
 }
@@ -1175,7 +1232,6 @@ function animateSwing(rig, shot, now) {
 }
 function contactPose(rig, now, shot, rotation, position) {
   rig.lastHit = shot
-  showSwing(rig, shot, '打球')
   animateSwing(rig, shot, now)
   placePaddle(rig, shot, rotation, position)
 }
@@ -1509,8 +1565,6 @@ function pairing(now = performance.now()) {
   else intro.hidden = true
   selectMusic(musicTrack())
 
-  for (const rig of players)
-    rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
   $('#qr').hidden = mode !== 'solo' || !!home.stance
   $('#pairing').hidden = mode !== 'duel' || bothReady() || duel.over
   if (linked) say($('#match-status'), players[guest ? 0 : 1].stance ? '相手は準備完了です' : '相手の準備を待っています')
@@ -1705,10 +1759,20 @@ function showStages(pick) {
   stageCards.find(card => card.value === (recall('venue') ?? 'arena'))?.focus({ preventScroll: true })
 }
 for (const card of stageCards) card.onclick = () => {
+  clearTimeout(glance)
   selectVenue(card.value)
   remember('venue', card.value)
   stagePick.start()
 }
+// 屋外のカードで少し止まったら、選ばれる前に画像を取りに行く。試合がすぐ始まっても景色が間に合う。
+let glance
+for (const card of stageCards) card.addEventListener('focus', () => {
+  clearTimeout(glance)
+  if (isNature(card.value)) glance = setTimeout(async () => {
+    natureCode ??= import('./nature.js')
+    ;(await natureCode).fetchAhead(card.value)
+  }, 600)
+})
 function showKeys(...keys) {
   $('#keys').querySelectorAll('kbd').forEach((cap, i) => { if (i < 2) cap.textContent = keys[i] })
 }
@@ -1863,28 +1927,6 @@ function racketRotation(pose, rig) {
   q.z *= rig.side.scale.x
   return q
 }
-const faceLabel = face => face === 'front' ? '表' : '裏'
-function angleLabel(degrees, minus, plus) {
-  const n = Math.round(degrees)
-  return n ? ['{0}{1}°', [n < 0 ? minus : plus], Math.abs(n)] : '0°'
-}
-function showStance(rig, msg) {
-  const axis = normal.copy(localZ).applyQuaternion(rig.pose).applyQuaternion(inversePitch)
-  if (msg.stance === 'front') axis.negate()
-  const yaw = T.MathUtils.radToDeg(Math.atan2(axis.x * rig.side.scale.x, Math.abs(axis.z)))
-  const lift = T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(axis.y, -1, 1)))
-  const side = Math.abs(axis.z) < 0.2 ? '面の境目' : faceLabel(msg.stance)
-  const horizontal = Math.abs(axis.y) > 0.999 ? '—' : angleLabel(yaw, '左', '右')
-  say(rig.readout.firstElementChild, '構え　{0}　{1}　{2}', [side], horizontal, angleLabel(lift, '下', '上'))
-}
-function showSwing(rig, shot, status) {
-  const brush = shot.brush < -0.25 ? '下' : shot.brush > 0.25 ? '上' : ''
-  const direction = Math.abs(shot.brush) === 1 ? '' : shot.direction > 0 ? '右' : '左'
-  const twist = Math.round(Math.abs(shot.twist) * 100)
-  say(rig.readout.lastElementChild, '直近　{0}・{1}　{2}%　{3}\nひねり　{4}',
-    [faceLabel(shot.face)], [direction + brush], Math.round(shot.power * 100), [status],
-    twist ? ['{0}{1}%', [shot.twist > 0 ? '右' : '左'], twist] : ['なし'])
-}
 const sendFeedback = connectScreen(localInput, offline)
 // スマホで打った音は、設定した側だけで鳴らす。振動と光はどちらでもスマホに伝える。
 function phoneHit(slot, power, smash) {
@@ -1972,16 +2014,12 @@ function receiveInput(msg, now = performance.now(), lag) {
     const shot = { ...msg, left: rig.side.scale.x < 0, rotation }
     if (solo) swing(shot)
     else duel.swing(msg.slot, shot, now, lag)
-    const pending = solo ? windup ?? earlyReturn : duel.pending
-    if (pending?.shot === shot) showSwing(rig, shot, '予約')
-    else if (!shot.nearOnly && rig.lastHit !== shot) showSwing(rig, shot, '受付外')
     return
   }
   if (msg.ready) {
     setHand(rig, msg.left)
     if (room) selectPaddle(rig.player, msg.gear ?? '')
     rig.pose.copy(racketRotation(msg.pose, rig))
-    showStance(rig, msg)
     if (!rig.stance) rig.wrist.copy(rig.pose)
     if (rig.stance === msg.stance) return
   }
@@ -1996,7 +2034,6 @@ function receiveInput(msg, now = performance.now(), lag) {
     switchedFace = rig.stance && msg.stance
     if (!msg.ready) earlyReturn = undefined
   }
-  if (!msg.ready) say(rig.readout.lastElementChild, 'スイング待ち')
   if (!msg.ready) rig.appeal = undefined
   rig.stance = msg.stance
   pairing(now)
@@ -2006,10 +2043,7 @@ function offline() {
   if (room) menu()
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
-  for (const rig of players) {
-    rig.stance = undefined
-    say(rig.readout.lastElementChild, 'スイング待ち')
-  }
+  for (const rig of players) rig.stance = undefined
   switchedFace = earlyReturn = undefined
   $('#reload').hidden = false
   document.body.classList.add('offline')
@@ -2042,7 +2076,7 @@ function startFinale(a, b) {
   const kind = rally ? 'rally' : cup ? 'cup' : !vs && winner ? 'lose' : 'win'
   const streak = vs ? duel.streak : soloStreak
   show = {
-    winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, glad: !rally || streak >= 5,
+    winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, outdoors: !!outdoors, glad: !rally || streak >= 5,
     gear: [gearOf(home), vs ? gearOf(players[1]) : ''],
     left: [home.side.scale.x < 0, vs && players[1].side.scale.x < 0],
     voice: rally ? undefined : vs ? (winner ? 'p2' : 'p1') : (winner ? 'lose' : 'win'),
@@ -2128,9 +2162,11 @@ function showStage(on) {
     finalists.add(spill)
     spill.intensity = 0
   } else ball.add(spill)
-  // 表彰は背景の設定によらず、照明を落としたアリーナで行う。
-  dressVenue(on ? 'arena' : document.body.dataset.venue)
-  if (!on) return
+  // 屋外では選んだ場所のまま、屋内では照明を落としたアリーナで表彰する。
+  const { venue } = document.body.dataset
+  dressVenue(on && !outdoors ? 'arena' : venue)
+  if (on && outdoors) fill.intensity = 0.8 // 逆光で沈む顔を起こす、撮影用の弱い補助光。
+  if (!on || outdoors) return
   rim.color.set({ blue: 0x4c94ff, red: 0xff5a48, gold: 0xffc161 }[result.dataset.side])
   rim.intensity = 5
   sun.intensity = 2.3
@@ -2181,7 +2217,8 @@ function drawFinale(now) {
 
   // 勝者が決まった直後と名前が出る瞬間に客席を沸かせ、その後も波を続ける。
   const wave = show.glad && show.kind !== 'lose' ? (s < slamAt ? s + 0.4 : (s - slamAt) % 4.4) : 9
-  drawCrowd(now, wave, true, 0.42)
+  // 屋外は日中の明るさを残し、勝者と文字が浮き立つ程度に背景を抑える。
+  drawCrowd(now, wave, true, outdoors ? 0.78 : 0.42)
   const view = stageShow.draw(s, now, innerWidth / innerHeight, innerHeight, players.map(rig => rig.appeal))
   renderer.setViewport(0, 0, innerWidth, innerHeight)
   renderer.setScissor(0, 0, innerWidth, innerHeight)
