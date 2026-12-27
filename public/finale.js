@@ -301,7 +301,6 @@ export function finale(parent, calm) {
       p.holdL.radius = p.holdR.radius = 0.017
     }
     if (name === 'clap') p.holdL.reach = p.holdR.reach = [0, 0.7, 0.7]
-    p.flat = show.gear[i] === 'slipper'
     body.strike(p, now, move)
     if (lead && kind === 'cup') {
       cup.position.set(p.body[0], p.body[1] + p.right[1] - 0.14, p.right[2])
