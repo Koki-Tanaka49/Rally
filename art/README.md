@@ -11,6 +11,7 @@
 | `title.webp` / `versus.webp` | トップ、対人戦の背景 | `poses.json` の構図を `pose.mjs` で姿勢に直し、`keyart.py` でレンダリング |
 | `rubber.webp` / `grip.webp` | スマホ画面にするラケットの赤い面と、下端の柄 | `face.py` |
 | `rally.webp` | ラリーチャレンジの背景 | 以前のトップ画像 `docs/images/matchpoint.jpg` を縮小 |
+| `sky-*.webp` / `sea-*.webp` / `forest-*.webp` | 空・海・森のステージ。遠景、足元、日陰の濃さ、全天球 | `nature.py`（雲と山は `clouds.py`、足元と木立は `nature_sets.py`、草木は `woods.py`） |
 | `venue-*.webp` | ステージ選択の見本 | 試合画面のスクリーンショット |
 | `ui.woff2` / `display.woff2` | 見出しと得点の書体 | `fonts.py` で使う文字だけを抜き出す |
 | `guide-*.webp` | スマホの握り、トス、フォア、バック | 制作時のThree.js製の右手モデル（ゲーム本体とは別）を正投影。打球は動作の0・50・100%を並べ、端末の先端軌道を矢印にして1208×604で出力。握りとトスの端末画面は、文字のない球の絵に描き直している |
@@ -33,6 +34,26 @@ sh art/render.sh
 - 明るさは8bitに圧縮しています。シェーダーでは、客席は `16·c³`、全天球は `64·c⁴`、ライトマップは `4·c^2.2` で戻します。
 - 電光表示の文字は Inter Bold（SIL Open Font License 1.1）です。
 - 見出しは LINE Seed JP、得点と英字は Barlow Condensed です。どちらも SIL Open Font License 1.1 で、全文は `OFL-*.txt` にあります。画面の文言に新しい漢字を加えたら `fonts.py` で作り直してください。含まれない字は端末の書体で表示されます。
+
+### 森・海・空
+
+雲はレイマーチング、山と島は高さの場、足元と草木は Blender の Cycles で描きます。写真は使っていません。
+
+```sh
+.venv/bin/pip install numba
+.venv/bin/python art/nature.py sky all art/render/sky
+.venv/bin/python art/nature.py sea all art/render/sea
+.venv/bin/python art/nature.py forest all art/render/forest 1 48
+cp art/render/sky/sky-*.webp art/render/sea/sea-*.webp art/render/forest/forest-*.webp public/
+```
+
+4コアのCPUで、空と海は1つ10分前後、森は1時間前後です。出力先の後ろに解像度の倍率とサンプル数を付けると、小さく速く試せます。例: `python art/nature.py sea all /tmp/sea 0.35 16`。
+
+- 太陽の向き、雲、山、もやは `nature.json` にまとめています。撮影位置、画角、太陽の向きと色を変えたら `public/nature.js` の冒頭の値もそろえてください。もやだけなら `nature.py forest grade <出力先>` で描き直さずに変えられます。
+- 足元の画は台の影を抜いて描き、台と選手の影はゲーム側で重ねます。`*-shade.webp` は、日なたの画に対する日陰の明るさの比です。
+- `forest-leaves.webp` は、葉のすき間から日が当たる場所を真上から焼き付けた画です。選手、台、球に落ちる木漏れ日に使います。
+- 明るさは、遠景と足元が `16·c³`、全天球が `64·c⁴` です。
+- 海面は画像ではなく、`public/nature.js` のシェーダーが描いています。
 
 ### キービジュアル
 
