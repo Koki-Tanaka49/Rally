@@ -345,7 +345,7 @@ function mooring(group) {
   c.fillRect(0, 0, 64, 64)
   for (let i = -1; i < 3; i++) {
     const shade = c.createLinearGradient(0, i * 32, 24, i * 32 + 32)
-    for (const [at, tone] of [[0, '#4a371f'], [0.3, '#b99a6b'], [0.6, '#dcc598'], [1, '#4a371f']]) shade.addColorStop(at, tone)
+    for (const [at, tone] of [[0, '#86693f'], [0.3, '#b99a6b'], [0.6, '#d3bb8d'], [1, '#86693f']]) shade.addColorStop(at, tone)
     c.fillStyle = shade
     c.beginPath()
     c.moveTo(0, i * 32)
@@ -359,7 +359,7 @@ function mooring(group) {
   strands.wrapS = strands.wrapT = T.RepeatWrapping
   strands.repeat.set(46, 1)
   strands.anisotropy = 8
-  const rope = new T.MeshStandardMaterial({ map: strands, bumpMap: strands, bumpScale: 2, roughness: 0.95 })
+  const rope = new T.MeshStandardMaterial({ map: strands, bumpMap: strands, bumpScale: 1, roughness: 0.95 })
   const span = ([ax, az], [bx, bz], sag = 0.2) => {
     const points = Array.from({ length: 13 }, (_, i) => {
       const t = i / 12

@@ -331,6 +331,10 @@ def paint_floor(out, scale, samples):
 def finish_floor(out):
     # lift は石や板の明るさの調整。比には影響しない。
     px = np.load(out / (name + '-floor.npy')) * layout[name].get('lift', 1)
+    # 縁の欠けた画素は値が荒れるので、すぐ内側の色で外へ延ばす。
+    solid = (np.load(out / (name + '-floor.npy'), mmap_mode='r')[..., 6:] > .97).astype('f4')
+    if solid.min() < 1:
+        px[..., :6] = np.concatenate([spread(px[..., i:i + 3] * solid, solid) for i in (0, 3)], -1)
     whole, shade = px[..., :3], px[..., 3:6]
     encode(whole, out / (name + '-floor.webp'), 16, 3, layout['quality'])
     ratio = np.clip(shade.mean(-1) / np.maximum(whole.mean(-1), 1e-4), 0, 1)
@@ -473,7 +477,7 @@ def finish_woods(out, part):
     mist = np.array(look['fog']) * (1 + 1.5 * toward)
     thick = 1 - np.exp(-np.maximum(far - 13, 0) / look['reach'])
     color = color * (1 - thick) + mist * thick
-    color = color * alpha + mist * (1 - alpha) if part == 'far' else spread(color, alpha[..., 0])
+    color = color * alpha + mist * (1 - alpha) if part == 'far' else spread(color, alpha)
     px = np.concatenate([color, alpha], -1).astype('f4')
     code = np.clip(px[..., :3] / 16, 0, 1) ** (1 / 3)
     noise = np.random.default_rng(1).random(code.shape, 'f') - .5
