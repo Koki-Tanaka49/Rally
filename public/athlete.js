@@ -327,6 +327,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       hand.quaternion.setFromRotationMatrix(basis.makeBasis(shaft, palmSide, reachOut))
       // 手の部品は左右が逆に作られているので、親指が正しい側へ来るよう鏡映する。
       hand.scale.x = -1
+      // 前の試合の握りを残さない。
+      fingers[0].position.y = 0
+      fingers[2].scale.z = thumb.scale.z = tip.scale.z = 1
+      thumb.position.set(-side * 0.058, 0.002, 0.004)
       // 握るほど、親指を外側から指の上へ寄せる。
       thumb.rotation.y -= side * 0.86 * thumb.rotation.x
       if (!rod) return

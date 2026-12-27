@@ -50,7 +50,7 @@ const poses = {
   ],
   // 相手をたたえる拍手。手の開閉は時刻から重ねる。
   clap: [{ at: 0, body: [0, 1.53, 0], lean: [0.1, -0.25, 0], head: [0.12, -0.3, 0.04], open: 0.86, right: [-0.1, -0.12, 0.44], left: [0.1, -0.12, 0.44] }],
-  slump: [{ at: 0, body: [0, 1.42, 0], lean: [0.44, 0.12, 0], head: [0.5, 0.1, 0.08], open: 0.5, right: [-0.42, -0.74, 0.16], left: [0.42, -0.74, 0.16], footR: [-0.2, 0], footL: [0.2, 0.05] }],
+  slump: [{ at: 0, body: [0, 1.42, 0], lean: [0.44, 0.12, 0], head: [0.5, 0.1, 0.08], open: 0.5, right: [-0.47, -0.7, 0.1], left: [0.47, -0.7, 0.1], footR: [-0.2, 0], footL: [0.2, 0.05] }],
 }
 for (const frames of Object.values(poses)) {
   let last = stand
@@ -283,8 +283,8 @@ export function finale(parent, calm) {
     if (won && kind === 'cup') p.left = [p.left[0], p.right[1], p.left[2]]
     if (name === 'clap' && !calm) {
       const beat = 0.075 * Math.abs(Math.sin(now * 0.0085))
-      p.right = [-0.055 - beat, p.right[1], p.right[2]]
-      p.left = [0.055 + beat, p.left[1], p.left[2]]
+      p.right = [-0.085 - beat, p.right[1], p.right[2]]
+      p.left = [0.085 + beat, p.left[1], p.left[2]]
     }
     let move = appeal
     if (name === 'flip' && s < 1.1) move = { kind: 'flip', start: now - Math.max(0.001, s - 0.12) * 1000, duration: 950, weight: 1, wide: true }
