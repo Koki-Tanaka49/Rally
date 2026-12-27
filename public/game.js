@@ -271,7 +271,7 @@ function dressVenue(value) {
   if (place) {
     const high = place.sun.clone().multiplyScalar(place.at.y).add(place.sky)
     shade.value.setRGB(place.sky.r / high.r, place.sky.g / high.g, place.sky.b / high.b, T.LinearSRGBColorSpace)
-    gain.value.copy(high).multiplyScalar(1 / 4)
+    gain.value.copy(high).multiplyScalar((place.table ?? 1) / 4)
   } else {
     shade.value.setScalar(0.42)
     gain.value.setScalar(1)
@@ -321,7 +321,6 @@ function human(slot) {
   side.add(player)
   const body = athlete(side, true, player, gripHeight, slot === 0)
   return {
-    readout: document.querySelectorAll('.readout')[slot],
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
     hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
@@ -961,7 +960,6 @@ function readyForServe(now) {
   pointBoard.hidden = true
   home.body.express()
   cpuBody.express()
-  if (windup) showSwing(home, windup.shot, '受付外')
   phase = 'idle'
   soloStreak = 0
   driveDuration = undefined
@@ -1070,7 +1068,6 @@ function begin(now = performance.now()) {
   for (const rig of players) {
     rig.appeal = undefined
     rig.body.reset()
-    say(rig.readout.lastElementChild, 'スイング待ち')
   }
   resetTally()
   if (mode === 'duel') duel.restart()
@@ -1222,7 +1219,6 @@ function strike(now, shot, rotation) {
   earlyReturn = undefined
 }
 function missSwing(rig, shot, now, audible = true) {
-  showSwing(rig, shot, '受付外')
   animateSwing(rig, shot, now)
   if (audible) missSound()
 }
@@ -1236,7 +1232,6 @@ function animateSwing(rig, shot, now) {
 }
 function contactPose(rig, now, shot, rotation, position) {
   rig.lastHit = shot
-  showSwing(rig, shot, '打球')
   animateSwing(rig, shot, now)
   placePaddle(rig, shot, rotation, position)
 }
@@ -1570,8 +1565,6 @@ function pairing(now = performance.now()) {
   else intro.hidden = true
   selectMusic(musicTrack())
 
-  for (const rig of players)
-    rig.readout.hidden = mode === 'solo' ? rig !== home || !rig.stance : mode !== 'duel' || !bothReady()
   $('#qr').hidden = mode !== 'solo' || !!home.stance
   $('#pairing').hidden = mode !== 'duel' || bothReady() || duel.over
   if (linked) say($('#match-status'), players[guest ? 0 : 1].stance ? '相手は準備完了です' : '相手の準備を待っています')
@@ -1934,28 +1927,6 @@ function racketRotation(pose, rig) {
   q.z *= rig.side.scale.x
   return q
 }
-const faceLabel = face => face === 'front' ? '表' : '裏'
-function angleLabel(degrees, minus, plus) {
-  const n = Math.round(degrees)
-  return n ? ['{0}{1}°', [n < 0 ? minus : plus], Math.abs(n)] : '0°'
-}
-function showStance(rig, msg) {
-  const axis = normal.copy(localZ).applyQuaternion(rig.pose).applyQuaternion(inversePitch)
-  if (msg.stance === 'front') axis.negate()
-  const yaw = T.MathUtils.radToDeg(Math.atan2(axis.x * rig.side.scale.x, Math.abs(axis.z)))
-  const lift = T.MathUtils.radToDeg(Math.asin(T.MathUtils.clamp(axis.y, -1, 1)))
-  const side = Math.abs(axis.z) < 0.2 ? '面の境目' : faceLabel(msg.stance)
-  const horizontal = Math.abs(axis.y) > 0.999 ? '—' : angleLabel(yaw, '左', '右')
-  say(rig.readout.firstElementChild, '構え　{0}　{1}　{2}', [side], horizontal, angleLabel(lift, '下', '上'))
-}
-function showSwing(rig, shot, status) {
-  const brush = shot.brush < -0.25 ? '下' : shot.brush > 0.25 ? '上' : ''
-  const direction = Math.abs(shot.brush) === 1 ? '' : shot.direction > 0 ? '右' : '左'
-  const twist = Math.round(Math.abs(shot.twist) * 100)
-  say(rig.readout.lastElementChild, '直近　{0}・{1}　{2}%　{3}\nひねり　{4}',
-    [faceLabel(shot.face)], [direction + brush], Math.round(shot.power * 100), [status],
-    twist ? ['{0}{1}%', [shot.twist > 0 ? '右' : '左'], twist] : ['なし'])
-}
 const sendFeedback = connectScreen(localInput, offline)
 // スマホで打った音は、設定した側だけで鳴らす。振動と光はどちらでもスマホに伝える。
 function phoneHit(slot, power, smash) {
@@ -2043,16 +2014,12 @@ function receiveInput(msg, now = performance.now(), lag) {
     const shot = { ...msg, left: rig.side.scale.x < 0, rotation }
     if (solo) swing(shot)
     else duel.swing(msg.slot, shot, now, lag)
-    const pending = solo ? windup ?? earlyReturn : duel.pending
-    if (pending?.shot === shot) showSwing(rig, shot, '予約')
-    else if (!shot.nearOnly && rig.lastHit !== shot) showSwing(rig, shot, '受付外')
     return
   }
   if (msg.ready) {
     setHand(rig, msg.left)
     if (room) selectPaddle(rig.player, msg.gear ?? '')
     rig.pose.copy(racketRotation(msg.pose, rig))
-    showStance(rig, msg)
     if (!rig.stance) rig.wrist.copy(rig.pose)
     if (rig.stance === msg.stance) return
   }
@@ -2067,7 +2034,6 @@ function receiveInput(msg, now = performance.now(), lag) {
     switchedFace = rig.stance && msg.stance
     if (!msg.ready) earlyReturn = undefined
   }
-  if (!msg.ready) say(rig.readout.lastElementChild, 'スイング待ち')
   if (!msg.ready) rig.appeal = undefined
   rig.stance = msg.stance
   pairing(now)
@@ -2077,10 +2043,7 @@ function offline() {
   if (room) menu()
   if (mode === 'solo' && phase === 'toss') readyForServe(performance.now())
   if (mode === 'duel') duel.resetBall()
-  for (const rig of players) {
-    rig.stance = undefined
-    say(rig.readout.lastElementChild, 'スイング待ち')
-  }
+  for (const rig of players) rig.stance = undefined
   switchedFace = earlyReturn = undefined
   $('#reload').hidden = false
   document.body.classList.add('offline')

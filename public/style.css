@@ -415,7 +415,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   --pair-frame: calc(2 * var(--pair-pad) + var(--pair-title) + 88px + var(--pair-note) + 4 * var(--pair-gap));
   --pair-size: min(27vw, 34vh, 300px, max(110px, 100vh - var(--pair-from) - var(--guide-height) - var(--guide-bottom) - 14px - var(--pair-frame)));
 }
-#qr, #qr + .paired, .readout {
+#qr, #qr + .paired {
   position: absolute;
   top: var(--after-back);
   right: var(--edge);
@@ -1091,24 +1091,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 #difficulty label:hover { background: #1e3254; color: white }
 #difficulty label:has(:checked) { color: white; background: var(--blue) }
-.readout {
-  padding: .7em 1em;
-  background: var(--plate);
-  box-shadow: inset 0 0 0 1px var(--edge-line);
-  border-radius: 6px;
-  font-size: clamp(11px, 1.6vmin, 15px);
-  line-height: 1.7;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-.readout span { white-space: pre-line }
-.readout b { display: block; color: var(--ice) }
-.readout + .readout b { color: #ff9494 }
-[data-mode="duel"] .readout:has(+ .readout) { left: var(--edge); right: auto }
-[data-remote="guest"] .readout:has(+ .readout), [data-remote="host"] .readout + .readout { display: none }
-@media (max-width: 760px) {
-  [data-mode="duel"] .readout { max-width: 45vw }
-}
 #server-tag {
   --center: 50vw;
   /* 各視点の中央を基準に、画角が広がる細い画面では横幅に合わせる。 */
