@@ -12,7 +12,7 @@ const blueLight = 0x3f8dff, redLight = 0xff4038, goldLight = 0xffb638
 // 手の位置は胴の中心から。正面から見て左がラケットを持つ手になる。
 const stand = {
   body: [0, 1.6, 0], lean: [-0.04, 0, 0], head: [0, 0, 0], hop: 0, tuck: 0, open: 0,
-  right: [-0.36, -0.42, 0.14], racket: [0.2, Math.PI, 0.5], left: [0.38, -0.43, 0.12], turnL: [0.4, -0.5, 0], turnR: [0.4, 0.5, 0],
+  right: [-0.36, -0.42, 0.14], racket: [0.2, Math.PI, 0.5], left: [0.38, -0.43, 0.12], palmL: [-1, 0, 0], palmR: [1, 0, 0],
   footR: [-0.27, 0], footL: [0.27, 0],
 }
 const poses = {
@@ -21,9 +21,9 @@ const poses = {
     { at: 0, body: [0, 1.36, 0], lean: [0.42, -0.5, 0], head: [0.2, -0.2, 0], right: [-0.55, -0.42, 0.1], racket: [0.5, Math.PI, -1.9], left: [0.36, -0.1, 0.42], footR: [-0.34, -0.1], footL: [0.34, 0.12] },
     { at: 0.5, body: [0, 1.24, 0], lean: [0.62, -0.65, 0], head: [0.1, -0.1, 0], right: [-0.52, -0.5, -0.06], racket: [0.6, Math.PI, -2.3] },
     { at: 0.7, body: [0, 1.44, 0], lean: [0.2, -0.15, 0], head: [-0.1, -0.05, 0], hop: 0.3, tuck: 0.2, right: [-0.86, 0.3, 0.1], racket: [0.3, Math.PI, -0.9] },
-    { at: 0.86, body: [0, 1.6, 0], lean: [-0.16, 0.25, 0], head: [-0.3, 0, 0], hop: 0.62, tuck: 0.35, right: [-0.3, 0.9, 0.14], racket: [0.1, Math.PI + 0.2, 0.12], left: [0.6, -0.2, 0.1] },
+    { at: 0.86, body: [0, 1.6, 0], lean: [-0.16, 0.25, 0], head: [-0.3, 0, 0], hop: 0.62, tuck: 0.35, right: [-0.44, 0.9, 0.14], racket: [0.1, Math.PI + 0.2, 0.08], left: [0.6, -0.2, 0.1] },
     { at: 1.2, body: [0, 1.4, 0], lean: [0.12, 0.2, 0], head: [-0.1, 0, 0], hop: 0, tuck: 0, footR: [-0.38, 0.02], footL: [0.36, 0.06] },
-    { at: 1.6, body: [0.02, 1.56, 0], lean: [-0.13, 0.24, -0.07], head: [-0.16, 0.06, 0.07], right: [-0.34, 0.88, 0.12], racket: [0.06, Math.PI + 0.3, 0.2], left: [0.35, -0.4, 0.16] },
+    { at: 1.6, body: [0.02, 1.56, 0], lean: [-0.13, 0.24, -0.07], head: [-0.16, 0.06, 0.07], right: [-0.5, 0.86, 0.14], racket: [0.06, Math.PI + 0.3, 0.12], left: [0.38, -0.2, 0.38], palmL: [-0.7, 0.7, 0] },
   ],
   // ラケットを体の前で大きく往復させ、顔から離して立て、拳を正面へ突き出す。
   shoulder: [
@@ -31,26 +31,26 @@ const poses = {
     { at: 0.24, right: [-0.84, -0.26, 0], racket: [0, Math.PI, -1.6], lean: [0.24, -1, 0] },
     { at: 0.5, body: [0.08, 1.46, 0], lean: [0.16, 0.7, 0], right: [0.16, -0.44, 0.6], racket: [0, Math.PI, -4.3], left: [0.6, -0.22, 0] },
     { at: 0.86, body: [-0.04, 1.46, 0], lean: [0.1, -0.5, 0], right: [-0.8, -0.04, 0.34], racket: [0, Math.PI, -1.5], left: [0.46, -0.06, 0.36] },
-    { at: 1.24, body: [0.02, 1.52, 0], lean: [0, -0.3, 0], right: [-0.64, -0.02, 0.3], racket: [0.08, Math.PI + 0.2, -0.36], left: [0.36, -0.2, 0.2], footR: [-0.3, -0.12], footL: [0.3, 0.12] },
-    { at: 1.6, body: [0.05, 1.55, 0], lean: [-0.02, -0.42, 0.05], head: [0.02, 0.05, -0.1], left: [0.24, -0.06, 0.9], turnL: [0, -0.1, 0] },
+    { at: 1.24, body: [0.02, 1.52, 0], lean: [0, -0.3, 0], right: [-0.75, 0.05, 0.32], racket: [0.08, Math.PI + 0.2, -0.1], left: [0.36, -0.2, 0.2], footR: [-0.3, -0.12], footL: [0.3, 0.12] },
+    { at: 1.6, body: [0.05, 1.55, 0], lean: [-0.02, -0.42, 0.05], head: [0.02, 0.05, -0.1], left: [0.24, -0.06, 0.9], palmL: [0, -1, 0] },
   ],
   // 宙返りして低く着地し、ラケットを斜め前へ開いて構える。
   flip: [
     { at: 0, body: [0, 1.5, 0], lean: [0.1, 0, 0], right: [-0.84, -0.2, 0.12], racket: [0, Math.PI, -1.75], left: [0.44, -0.2, 0.3] },
     { at: 1.02, body: [0, 1.46, 0] },
     { at: 1.24, body: [0, 1.12, 0], lean: [0.5, 0.3, 0], head: [0.1, 0, 0], right: [-0.72, -0.24, 0.3], racket: [0.2, Math.PI, -1.3], left: [0.62, -0.2, 0.1], footR: [-0.52, 0.1], footL: [0.52, -0.08] },
-    { at: 1.6, body: [0.06, 1.28, 0], lean: [0.22, 0.42, 0.1], head: [-0.05, 0.02, 0.1], right: [-0.66, 0.26, 0.5], racket: [0.12, Math.PI + 0.1, -0.4], left: [0.66, 0.26, -0.3], turnL: [-0.4, 1.2, 0] },
+    { at: 1.6, body: [0.06, 1.28, 0], lean: [0.22, 0.42, 0.1], head: [-0.05, 0.02, 0.1], right: [-0.74, 0.22, 0.42], racket: [0.12, Math.PI + 0.1, -0.12], left: [0.66, 0.26, -0.3], palmL: [0, 0, 1] },
   ],
   // 胸に抱えた優勝カップを、両手で頭上へ掲げる。
   cup: [
-    { at: 0, body: [0, 1.48, 0], lean: [0.16, 0, 0], head: [0.34, 0, 0], right: [-0.23, -0.12, 0.46], left: [0.23, -0.12, 0.46], turnR: [-0.2, 0.5, 0], turnL: [-0.2, -0.5, 0], footR: [-0.32, 0], footL: [0.32, 0.04] },
-    { at: 0.66, body: [0, 1.3, 0], lean: [0.36, 0, 0], head: [0.28, 0, 0], right: [-0.23, -0.2, 0.46], left: [0.23, -0.2, 0.46] },
-    { at: 1.22, body: [0, 1.62, 0], lean: [-0.16, 0, 0], head: [-0.42, 0, 0], right: [-0.23, 0.95, 0.18], left: [0.23, 0.95, 0.18], turnR: [-0.9, 0.3, 0], turnL: [-0.9, -0.3, 0] },
-    { at: 1.6, body: [0, 1.59, 0], lean: [-0.08, 0.14, 0], head: [0.02, 0.1, 0.05], right: [-0.23, 0.92, 0.18], left: [0.23, 0.92, 0.18] },
+    { at: 0, body: [0, 1.48, 0], lean: [0.16, 0, 0], head: [0.34, 0, 0], right: [-0.26, -0.12, 0.46], left: [0.26, -0.12, 0.46], palmR: [-0.66, -0.75, 0], palmL: [0.66, -0.75, 0], footR: [-0.32, 0], footL: [0.32, 0.04] },
+    { at: 0.66, body: [0, 1.3, 0], lean: [0.36, 0, 0], head: [0.28, 0, 0], right: [-0.26, -0.2, 0.46], left: [0.26, -0.2, 0.46] },
+    { at: 1.22, body: [0, 1.62, 0], lean: [-0.16, 0, 0], head: [-0.42, 0, 0], right: [-0.26, 1.04, 0.18], left: [0.26, 1.04, 0.18], palmR: [0, 0, 1], palmL: [0, 0, 1] },
+    { at: 1.6, body: [0, 1.59, 0], lean: [-0.08, 0.14, 0], head: [0.02, 0.1, 0.05], right: [-0.26, 1.03, 0.18], left: [0.26, 1.03, 0.18] },
   ],
   // 相手をたたえる拍手。手の開閉は時刻から重ねる。
-  clap: [{ at: 0, body: [0, 1.53, 0], lean: [0.1, -0.25, 0], head: [0.12, -0.3, 0.04], open: 0.86, right: [-0.1, 0.02, 0.44], left: [0.1, 0.02, 0.44], turnR: [-0.5, 0.35, 1.45], turnL: [-0.5, -0.35, -1.45] }],
-  slump: [{ at: 0, body: [0, 1.42, 0], lean: [0.44, 0.12, 0], head: [0.5, 0.1, 0.08], open: 0.5, right: [-0.3, -0.78, 0.2], left: [0.3, -0.78, 0.2], turnR: [1.1, 0, 0], turnL: [1.1, 0, 0], footR: [-0.2, 0], footL: [0.2, 0.05] }],
+  clap: [{ at: 0, body: [0, 1.53, 0], lean: [0.1, -0.25, 0], head: [0.12, -0.3, 0.04], open: 0.86, right: [-0.1, -0.12, 0.44], left: [0.1, -0.12, 0.44] }],
+  slump: [{ at: 0, body: [0, 1.42, 0], lean: [0.44, 0.12, 0], head: [0.5, 0.1, 0.08], open: 0.5, right: [-0.42, -0.74, 0.16], left: [0.42, -0.74, 0.16], footR: [-0.2, 0], footL: [0.2, 0.05] }],
 }
 for (const frames of Object.values(poses)) {
   let last = stand
@@ -218,7 +218,7 @@ function trophy(parent) {
   add(new T.CylinderGeometry(0.125, 0.14, 0.1, 48).translate(0, -0.2, 0), new T.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.2, clearcoat: 1 }))
   add(new T.CylinderGeometry(0.1365, 0.1385, 0.022, 48, 1, true).translate(0, -0.2, 0), gold)
   for (const side of [-1, 1]) {
-    const curve = new T.CatmullRomCurve3([[0.196, 0.4], [0.27, 0.42], [0.315, 0.34], [0.28, 0.23], [0.2, 0.17], [0.14, 0.15]].map(([x, y]) => new T.Vector3(side * x, y, 0)))
+    const curve = new T.CatmullRomCurve3([[0.196, 0.4], [0.275, 0.42], [0.33, 0.33], [0.31, 0.2], [0.22, 0.1], [0.1, 0.09]].map(([x, y]) => new T.Vector3(side * x, y, 0)))
     add(new T.TubeGeometry(curve, 40, 0.017, 12), gold)
   }
   parent.add(group)
@@ -258,6 +258,7 @@ export function finale(parent, calm) {
     })
     cup.visible = kind === 'cup'
   }
+  const handles = [1, -1].map(x => new T.Vector3(x * 0.67, -0.74, 0))
   const choices = ['raise', 'shoulder', 'flip']
   // 姿勢ごとの、体と持ち物の最も高い位置。
   const tops = { raise: 3.42, shoulder: 2.75, flip: 2.62, cup: 3.26, slump: 2.3 }
@@ -291,11 +292,19 @@ export function finale(parent, calm) {
     const join = calm ? 1 : smoothstep(s, tableAt - 0.1, tableAt + 0.5)
     side.position.set(show.pair ? (i ? 0.72 : -0.72) : lead ? 0 : lerp(3.6, 1.02, join), p.hop, lead || pair ? 0 : -1.3)
     side.rotation.y = lead || pair ? 0 : -0.24
+    p.holdL = { palm: p.palmL }
+    p.holdR = { palm: p.palmR }
+    if (name === 'cup') {
+      // 取っ手の下の曲がりを、親指を内側にして握る。
+      p.holdL.rod = handles[1]
+      p.holdR.rod = handles[0]
+      p.holdL.radius = p.holdR.radius = 0.017
+    }
+    if (name === 'clap') p.holdL.reach = p.holdR.reach = [0, 0.7, 0.7]
+    p.flat = show.gear[i] === 'slipper'
     body.strike(p, now, move)
     if (lead && kind === 'cup') {
-      const x = p.body[0], y = p.body[1] + (p.right[1] + p.left[1]) / 2, z = p.right[2]
-      cup.position.set(x, y - 0.06, z)
-      cup.rotation.y = 0.25 + 0.2 * Math.sin(now * 0.0011)
+      cup.position.set(p.body[0], p.body[1] + p.right[1] - 0.14, p.right[2])
     }
   }
 
@@ -320,7 +329,7 @@ export function finale(parent, calm) {
     const room = Math.max(1, (show.pair ? 1.75 : 1.2) / aspect)
     const frame = (top - 1.02) / 0.68
     const near = lerp(tall ? 2.6 : 3.5, Math.min(7.2, frame / wide * room), intro) + 0.12 * Math.max(0, Math.min(s, tableAt) - slamAt)
-    const far = (tall ? 6 : Math.max(6.5, top * 2.12)) * Math.max(1, (tall ? (show.pair ? 0.86 : 0.72) : 1.5) / aspect)
+    const far = (tall ? 6 : Math.max(6.5, top * 2.12) * (show.pair ? 1.14 : 1)) * Math.max(1, (tall ? (show.pair ? 0.86 : 0.72) : 1.5) / aspect)
     const punch = s > slamAt ? 0.34 * Math.exp(-(s - slamAt) * 7) : 0
     const distance = lerp(near, far, settle) - punch
     const angle = lerp(lerp(-0.36, 0.1, intro), 0.05, settle) + (calm ? 0 : 0.018 * Math.sin(time * 0.4) * settle)
