@@ -114,7 +114,7 @@ export function challengeEffect(streak, active, random = Math.random) {
 export const bounceAt = 0.75
 export const cpuStrokeDuration = 0.39
 
-const rollLimit = 4
+export const rollLimit = 4
 
 // 振り抜きの後半から、追走よりゆっくりした足運びで中央に戻る。
 export function cpuRecoveryX(level, from, seconds, rollStreak = 0) {
@@ -131,10 +131,10 @@ export function matchStep(from, to, dt) {
   return from + Math.max(-step, Math.min(step, to - from))
 }
 
+// プレイヤー側。従来の人間が拾えた台内距離は常に保証し、4連続の直後だけ台外への追加分を使わない。
 export function matchReceive(from, to, seconds, path, streak = 0) {
   const distance = Math.abs(to - from)
   const tired = streak === rollLimit
-  // 従来の人間が拾えた台内距離は常に保証。4連続の直後だけ台外への追加分を使わない。
   const reachable = !rollMiss(from, to, path) || (!tired && distance <= matchLimit)
   const run = matchSpeed * Math.max(0, seconds - cpuLevels.expert.reaction)
   const far = playerRoll(from, to, false, path)
@@ -143,6 +143,26 @@ export function matchReceive(from, to, seconds, path, streak = 0) {
     reachable, rollDirection, missRoll: reachable ? 0 : far,
     rollStreak: rollDirection ? (tired ? 1 : streak + 1) : 0,
     closeSave: !!rollDirection && (tired ? isWideSave(from, to, false) : distance > matchLimit - 0.16),
+  }
+}
+
+// 最強CPUが飛び込みで届く距離。横転するたびに縮み、4回目からmatchLimitを下回る。
+const diveLimits = [4.2, 3.9, 3.6, 3.4, 3.2]
+const restDistance = 2
+
+// 走力はプレイヤーと同じ。左右に大きく走らされている間は体力が戻らない。
+function expertReceive(from, to, seconds, path, fatigue) {
+  const distance = Math.abs(to - from)
+  const limit = diveLimits[fatigue]
+  const run = matchSpeed * Math.max(0, seconds - cpuLevels.expert.reaction)
+  const far = playerRoll(from, to, false, path)
+  const reachable = !far || distance <= limit
+  const rollDirection = reachable && distance > Math.min(run, matchLimit) ? far : 0
+  return {
+    reachable, rollDirection, missRoll: reachable ? 0 : far,
+    rollStreak: rollDirection ? Math.min(rollLimit, fatigue + 1)
+      : distance < restDistance ? Math.max(0, fatigue - 1) : fatigue,
+    closeSave: !!rollDirection && distance > limit - 0.16,
   }
 }
 
@@ -158,7 +178,9 @@ export function cpuReceive(level, startX, path, rollStreak = 0, challenge = fals
   let missDistance = distance - 0.38
   let defense
   if (level === cpuLevels.expert && !challenge) {
-    defense = matchReceive(startX, contact.x, path.catchAt, path, rollStreak)
+    defense = expertReceive(startX, contact.x, path.catchAt, path, rollStreak)
+    // 疲れているほど手前で落ち、ラケットが球に重ならない。
+    missDistance = Math.min(diveLimits[rollStreak] - 0.5, missDistance)
   } else {
     const canDive = level.diveReach !== undefined
     const limit = reach + (canDive && rollStreak !== rollLimit ? level.diveReach : 0)

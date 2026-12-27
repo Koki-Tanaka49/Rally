@@ -10,7 +10,7 @@ import { athlete, palmHeight } from './athlete.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import * as T from './three.module.js'
 import {
-  handZ, nearHand, matchReceive, matchStep, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, challengeEffect, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  handZ, nearHand, matchReceive, matchStep, rollLimit, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, challengeEffect, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -744,7 +744,7 @@ let startZ, startY, from, receiverX, to = 0
 // 移動や打球判定は球の中心を基準にし、ラケットの厚さや振り抜きの分は描画時にずらす。
 const cpuPoint = new T.Vector3(), cpuStart = new T.Vector3()
 let cpuLevel, driveDuration, receive, cpuFront, startFront
-let homeRollStreak = 0, cpuStanceX = 0
+let homeRollStreak = 0, cpuStanceX = 0, cpuFatigue = 0
 const expertMatch = () => mode === 'solo' && !soloChallenge && cpuLevel === cpuLevels.expert
 
 function homeDefense(x) {
@@ -888,7 +888,7 @@ function readyForServe(now) {
   soloStreak = 0
   driveDuration = undefined
   since = now
-  homeRollStreak = 0
+  homeRollStreak = cpuFatigue = 0
   path = cpuPath = windup = receive = undefined
   switchedFace = earlyReturn = undefined
   to = 0
@@ -1280,6 +1280,8 @@ function outgoing(now, seconds) {
       return point(now, 'player')
     }
     if (receive.closeSave) celebrate(now)
+    cpuFatigue = expertMatch() ? receive.rollStreak / rollLimit : 0
+    cpuBody.express(undefined, cpuFatigue >= 0.5)
     const smashOnly = soloEffect?.name === 'スマッシュ連打'
     feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random(), smashOnly, home.rollDirection))
   }
@@ -2215,11 +2217,11 @@ function frame(now) {
     const chasing = path && receive && phase !== 'point'
     const direction = receive?.rollDirection || receive?.missRoll
     const goal = chasing && direction && !tumble
-      ? diveStep(cpuStart.x, direction, elapsed / 1000)
+      ? receive.x - Math.sign(receive.x - cpuStart.x) * cpuDive
       : chasing ? receive.x : cpuPoint.x
-    cpuStanceX = matchFootX(cpuStanceX, goal, chasing ? chaseTime(now, dt) : dt, Math.abs(tumble), Math.abs(tumble) - dt * 1000 / rollMs)
+    cpuStanceX = matchFootX(cpuStanceX, goal, chasing ? chaseTime(now, dt) : dt, Math.abs(tumble), Math.abs(tumble) - dt * 1000 / rollMs, 0.02, 0.44)
   } else cpuStanceX = cpuPoint.x
-  cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, expertMatch() ? cpuStanceX : undefined, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs))
+  cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, expertMatch() ? cpuStanceX : undefined, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs), undefined, cpuFatigue)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
     (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine, beatZoom(now))
@@ -2227,6 +2229,7 @@ function frame(now) {
 const rollMs = 720
 const rollContact = 0.28
 const diveMs = rollContact * rollMs
+const cpuDive = 1.3 // 最強CPUは、飛び込みで残したい距離まで先に走り込む。
 // 打点で腕が伸びきり、逆へ少し揺り戻して構えに戻る。
 function stretchPose(direction, ms) {
   if (!direction || ms < -160 || ms >= 520) return 0
@@ -2246,11 +2249,11 @@ function chaseTime(now, dt) {
 }
 
 // 横転中は回転に合わせて移動し、予約から実打に切り替わっても残りの距離だけ進む。
-function matchFootX(x, goal, dt, phase, previous) {
+function matchFootX(x, goal, dt, phase, previous, start = 0.04, end = 0.52) {
   if (expertMatch() && (!phase || previous >= 0.52)) return matchStep(x, goal, dt)
-  const moved = T.MathUtils.smoothstep(previous, 0.04, 0.52)
+  const moved = T.MathUtils.smoothstep(previous, start, end)
   if (phase <= previous || moved >= 1) return x
-  const travel = T.MathUtils.smoothstep(phase, 0.04, 0.52)
+  const travel = T.MathUtils.smoothstep(phase, start, end)
   return T.MathUtils.lerp(x, goal, (travel - moved) / (1 - moved))
 }
 
