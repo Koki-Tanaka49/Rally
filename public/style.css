@@ -32,9 +32,10 @@
   --mute: #b4c3dc;
   /* LEDボードと同じ斜めの帯 */
   --stripes: repeating-linear-gradient(102deg, var(--orange) 0 5px, transparent 5px 10px);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
   --edge: clamp(16px, 3.5vmin, 46px);
   --after-back: calc(var(--edge) + 58px);
-  --qr-size: clamp(112px, 17vmin, 186px);
+  --qr-size: clamp(158px, 17vmin, 186px);
 }
 body {
   margin: 0;
@@ -249,6 +250,7 @@ body {
   padding: 0 20px;
   font: 800 13px/1 var(--ui);
   pointer-events: none;
+  isolation: isolate;
 }
 #match-total::before {
   content: '';
@@ -333,7 +335,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 14px;
+  height: 46px;
+  padding: 0 14px;
   border-radius: 6px;
   background: var(--solid);
   box-shadow: inset 0 0 0 1px var(--edge-line);
@@ -386,8 +389,16 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   /* QRの下、操作ボタンの上に4コマ分の場所を取る。 */
   --guide-bottom: calc(var(--edge) + 58px);
   --guide-height: min(27vh, 262px);
-  --pair-size: min(27vw, 31vh, 300px, max(110px, 100vh - var(--guide-height) - var(--guide-bottom) - 284px));
   --pair-top: calc(var(--edge) + 58px);
+  /* 対人戦のカードは、見出し・四角・利き手・ラケット・案内の5段。残りの高さを四角に使う。 */
+  --pair-from: var(--edge);
+  --pair-pad: clamp(10px, 1.9vh, 20px);
+  --pair-gap: clamp(7px, 1.2vh, 13px);
+  --pair-title: clamp(30px, 5.4vh, 62px);
+  --pair-note: 18px;
+  --pair-width: max(var(--pair-size), 186px);
+  --pair-frame: calc(2 * var(--pair-pad) + var(--pair-title) + 88px + var(--pair-note) + 4 * var(--pair-gap));
+  --pair-size: min(27vw, 34vh, 300px, max(110px, 100vh - var(--pair-from) - var(--guide-height) - var(--guide-bottom) - 14px - var(--pair-frame)));
 }
 #qr, #qr + .paired, .readout {
   position: absolute;
@@ -406,14 +417,13 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   border-radius: 6px;
   font: 800 16px/1.4 var(--ui);
 }
-#pairing img:not([src]) + .paired { width: var(--pair-size); aspect-ratio: 1 }
 .wifi { display: none; font-size: 13px; line-height: 1.5; text-align: center; text-wrap: balance }
 .court:not(.offline) img[src]:not([hidden]) ~ .wifi { display: block }
 #qr ~ .wifi {
   position: absolute;
-  top: calc(var(--after-back) + var(--qr-size) + 106px);
+  top: calc(var(--after-back) + var(--qr-size) + 112px);
   right: var(--edge);
-  width: max(144px, var(--qr-size));
+  width: var(--qr-size);
   padding: 6px 8px;
   border-radius: 6px;
   background: var(--plate);
@@ -429,7 +439,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 .hand label {
   position: relative;
   flex: 1;
-  min-width: 76px;
+  min-width: 0;
   border-radius: 4px;
   text-align: center;
   color: var(--mute);
@@ -446,47 +456,54 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   opacity: 0;
   cursor: pointer;
 }
-.hand:disabled, img[hidden] ~ .hand, .offline .hand { display: none }
+#solo-card :is(.hand:disabled, img[hidden] ~ .hand), .offline #solo-card .hand { display: none }
 .gear {
   appearance: none;
   height: 44px;
-  min-width: 158px;
   padding: 0 38px 0 16px;
   border: 0;
   border-radius: 6px;
   color: white;
-  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") right 14px center / 12px no-repeat;
+  background: var(--field) var(--chevron) right 14px center / 12px no-repeat;
   font: 800 14px var(--ui);
   cursor: pointer;
 }
 .gear:hover { background-color: #21345a }
 .gear option { background: var(--solid); color: white }
-.gear:disabled { opacity: .5; cursor: default }
-img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
+:is(.hand, .gear):disabled { opacity: .5; cursor: default }
+.hand:disabled input { cursor: default }
+#solo-card img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 
 #solo-card { display: contents; --team: var(--blue) }
 #solo-card h2 { display: none }
 .court:not(.solo-pairing) #solo-card .hand, #solo-card:has(#qr:not([src])) .hand {
   position: absolute;
   right: var(--edge);
+  width: var(--qr-size);
   top: calc(var(--after-back) + var(--qr-size) + 8px);
 }
 .court:not(.solo-pairing) #solo-card .gear, #solo-card:has(#qr:not([src])) .gear {
   position: absolute;
-  top: calc(var(--after-back) + var(--qr-size) + 58px);
+  top: calc(var(--after-back) + var(--qr-size) + 60px);
   right: var(--edge);
+  width: var(--qr-size);
 }
 #solo-card:has(#qr:not([src])) .hand { top: calc(var(--after-back) + 58px) }
-#solo-card:has(#qr:not([src])) .gear { top: calc(var(--after-back) + 108px) }
+#solo-card:has(#qr:not([src])) .gear { top: calc(var(--after-back) + 110px) }
+.solo-pairing #solo-card:has(#qr:not([src])) .hand { top: var(--after-back) }
+.solo-pairing #solo-card:has(#qr:not([src])) .gear { top: calc(var(--after-back) + 52px) }
+.court:not(.solo-pairing) #qr + .paired { width: var(--qr-size); height: 50px; padding: 0; font-size: 15px; white-space: nowrap }
 
 /* 1人用は左にパネルを置き、右に選手を見せる。 */
 .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) {
   position: absolute;
   top: var(--pair-top);
   bottom: calc(var(--guide-height) + var(--guide-bottom) + 18px);
-  left: max(3vw, 50% - min(65vh, 600px));
+  /* 青い枠の外側を、下の4コマの左端にそろえる。 */
+  left: max(3vw + 4px, 50% - min(65vh, 600px) + 4px);
   display: grid;
   grid-template-columns: auto minmax(220px, 300px);
+  grid-template-rows: 1fr auto auto 1fr;
   align-content: center;
   align-items: center;
   column-gap: clamp(20px, 2.4vw, 38px);
@@ -498,7 +515,7 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 }
 .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) #qr {
   grid-area: 1 / 1 / 5;
-  width: calc(var(--pair-size) + 34px);
+  width: calc(var(--pair-size) + 8px);
   box-shadow: 0 0 0 4px var(--team), 0 18px 60px #000a;
 }
 .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) h2 {
@@ -515,7 +532,7 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   font: 800 clamp(16px, 2.5vmin, 24px)/1.5 var(--ui);
 }
 .solo-pairing #qr + .paired {
-  top: 50%;
+  top: 27%;
   right: 50%;
   transform: translate(50%, -50%);
   z-index: 1;
@@ -526,60 +543,98 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   font: 800 clamp(30px, 5.4vh, 62px)/1 var(--display);
 }
 
-/* 2人用は中央へ寄せ、両脇で向き合う選手を隠さない。 */
+/* 2人用は中央へ寄せ、両脇で向き合う選手を隠さない。
+   QR・接続済み・READYのどれでも、左右の段の位置と大きさを変えない。 */
 #pairing {
   position: absolute;
   inset: 0;
+  width: fit-content;
+  margin: auto;
   display: grid;
-  grid-template-columns: auto auto;
-  place-content: center;
-  align-items: stretch;
+  grid-template-columns: 1fr 1fr;
+  align-content: center;
   gap: clamp(56px, 8vw, 150px);
-  padding-top: var(--pair-top);
+  padding: var(--pair-from) 0 calc(var(--guide-height) + var(--guide-bottom) + 14px);
 }
 #pairing::before {
   content: 'VS';
   position: absolute;
   top: calc(var(--pair-top) + (100% - var(--pair-top) - var(--guide-height) - var(--guide-bottom)) / 2);
   left: 50%;
-  translate: -50% -50%;
+  /* 斜体の傾きのぶん右に寄って見えるので戻す。 */
+  translate: calc(-50% - .05em) -50%;
   font: 800 clamp(34px, 5.4vw, 96px)/1 var(--display);
 }
-.offline #pairing::before { top: calc(50% + var(--pair-top) / 2) }
 #pairing > * {
   --team: var(--blue);
+  --fill: var(--board);
   position: relative;
   display: grid;
+  /* 長い選手名では左右のカードが同じだけ広がり、名前以外の幅は変わらない。 */
+  grid-template-columns: minmax(var(--pair-width), max-content);
+  grid-template-rows: var(--pair-title) var(--pair-size) 44px 44px var(--pair-note);
+  justify-content: center;
   justify-items: center;
-  align-content: center;
-  gap: clamp(7px, 1.2vh, 13px);
-  min-width: calc(var(--pair-size) + 44px);
-  padding: clamp(10px, 1.9vh, 20px) 20px;
+  align-items: center;
+  gap: var(--pair-gap);
+  padding: var(--pair-pad) 20px;
   background: var(--plate);
   box-shadow: inset 0 5px var(--team), 0 24px 70px #000a;
   border-radius: 0 0 6px 6px;
 }
-#pairing article + article { --team: #e5303c }
-#pairing :is(img, strong) { width: var(--pair-size); aspect-ratio: 1; border-radius: 6px }
+#pairing article + article { --team: #e5303c; --fill: linear-gradient(100deg, #f04450, #b3121f) }
+/* 四角の枠は常に置き、QR・案内・READYをその上に重ねる。 */
+#pairing article::before { content: ''; background: var(--field) }
+#pairing article::before, #pairing :is(img, .paired, strong), #match-status {
+  grid-area: 2 / 1;
+  width: var(--pair-size);
+  height: var(--pair-size);
+  border-radius: 6px;
+}
 #pairing strong {
   display: grid;
   place-content: center;
   background: var(--team);
   font: 800 calc(var(--pair-size) * .3)/1 var(--display);
 }
+#pairing article .paired { padding: 8px; background: var(--fill); text-align: center; word-break: auto-phrase }
 @media (prefers-reduced-motion: no-preference) {
   #pairing strong { animation: ready-in .22s ease-out }
 }
-#pairing .hand { width: 100% }
-#pairing .gear { width: 100% }
-#pairing article:has(.cup-gear) h2 { font: 800 clamp(18px, 3.2vh, 32px)/1.2 var(--ui) }
+#pairing :is(.hand, .gear) { width: var(--pair-width) }
+#pairing .hand { grid-row: 3 }
+#pairing .gear { grid-row: 4 }
+#pairing .wifi, #pairing article::after {
+  grid-area: -2 / 1;
+  width: var(--pair-width);
+  /* 1行の案内が四角の幅に収まる大きさ */
+  font-size: min(12px, var(--pair-width) / 17.5);
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+.court:not(.offline) #pairing article:has(img:not([src], [hidden]))::after { content: 'スマホとつながりました' }
+#pairing article:has(img[hidden])::after { content: '準備完了' }
+#pairing h2 { grid-row: 1; white-space: nowrap }
+#pairing article:has(.cup-gear) { grid-template-rows: var(--pair-title) var(--pair-size) 44px var(--pair-note) }
+#pairing .cup-gear { grid-row: 3 }
+#pairing article:has(.cup-gear) h2 { font: 800 clamp(16px, 2.7vh, 28px)/1.2 var(--ui) }
 #pairing #rival { display: none }
 [data-remote] #pairing article + article { display: none }
-[data-remote] #pairing { grid-template-columns: repeat(2, minmax(auto, 260px)) }
-[data-remote] #pairing #rival { display: grid; --team: #e5303c; gap: 18px }
-[data-remote="guest"] #pairing article { --team: #e5303c; order: 2 }
+[data-remote] #pairing #rival { display: grid; --team: #e5303c }
+[data-remote="guest"] #pairing article { --team: #e5303c; --fill: linear-gradient(100deg, #f04450, #b3121f); order: 2 }
 [data-remote="guest"] #pairing #rival { --team: var(--blue) }
-#match-status { font: 800 clamp(14px, 2vmin, 17px)/1.7 var(--ui); text-align: center; text-wrap: balance }
+#match-status {
+  display: grid;
+  place-content: center;
+  padding: 12px;
+  background: var(--field);
+  font: 800 clamp(14px, 2vmin, 17px)/1.7 var(--ui);
+  text-align: center;
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+#rival #invite { grid-row: 3 / 5; align-self: start; width: var(--pair-width) }
 #invite, #restart, #quit {
   position: static !important;
   min-height: 52px;
@@ -591,7 +646,7 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 }
 :is(#invite, #restart):hover { background: #ffa44f !important }
 .court[data-mode="duel"]:has(#pairing:not([hidden])) #points { visibility: hidden }
-.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) .gear { width: 100% }
+.solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) .gear { align-self: start; width: 100% }
 
 /* 構え方の4コマ */
 .court #open-guide {
@@ -609,7 +664,6 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 .court #open-guide > span:first-child { margin-left: 14px; color: var(--ice); font-size: .8em }
 .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #open-guide,
 .court:not(.offline):has(#pairing:not([hidden])) #open-guide { display: block }
-.court:not(.offline) #pairing { padding-bottom: calc(var(--guide-height) + var(--guide-bottom) + 14px) }
 .guide-cards {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -698,6 +752,7 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 }
 #settings legend { margin-bottom: 12px; padding: 0; color: var(--mute) }
 #settings label {
+  position: relative;
   cursor: pointer;
   overflow: hidden;
   border-radius: 6px;
@@ -705,8 +760,14 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   font: 800 clamp(13px, 3.6vw, 16px)/46px var(--ui);
   text-align: center;
 }
-#settings label:has(:checked) { background: var(--blue); box-shadow: 0 0 0 3px var(--blue) }
-#settings label:has(:focus-visible) { outline-offset: 6px }
+#settings label:has(:checked) { background: var(--blue) }
+#settings label:has(:checked)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--blue);
+  border-radius: inherit;
+}
 #settings input { position: absolute; opacity: 0 }
 .venue-art {
   display: block;
@@ -747,8 +808,16 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 }
 #entries input { flex: 1; user-select: text; -webkit-user-select: text }
 #entries input::placeholder { color: #8fa2c2 }
-#entries select { width: 74px; padding: 0 10px; border-left: 1px solid #ffffff1f; cursor: pointer }
-#entries select:focus-visible { background: #29406e }
+#entries select {
+  appearance: none;
+  width: 74px;
+  padding: 0 32px 0 16px;
+  border-left: 1px solid #ffffff1f;
+  border-radius: 0 6px 6px 0;
+  background: var(--chevron) right 13px center / 12px no-repeat;
+  cursor: pointer;
+}
+#entries select:focus-visible { background-color: #29406e }
 #entries option { background: var(--solid) }
 #tournament #entry-error { color: #ff9c9c; margin: 14px 0 0 }
 #entry-error:empty { display: none }
@@ -758,15 +827,12 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 #rounds h3 { margin: 0 0 8px; color: var(--mute); font: 800 14px/1.4 var(--ui) }
 #rounds section > div {
   position: relative;
-  margin: auto 0;
+  /* 列の高さを試合数で等分し、次の列へ引く線をつなげる。 */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding: 3px 0;
-}
-#rounds section > div::before {
-  content: '';
-  position: absolute;
-  inset: 3px 0;
-  z-index: -1;
-  border-radius: 6px;
 }
 #rounds span {
   display: block;
@@ -795,7 +861,9 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   border-width: 2px 2px 0 0;
 }
 #rounds section:not(:last-child) > div:nth-child(odd)::after { top: auto; bottom: 50%; border-width: 0 2px 2px 0 }
-#rounds section + section > div .in, #rounds section + section > div::before {
+#rounds section + section > div::before {
+  content: '';
+  position: absolute;
   left: -17px;
   right: auto;
   top: 50%;
@@ -1129,7 +1197,8 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 #outcome {
   position: relative;
   display: block;
-  padding: 0 .3em .02em;
+  /* 斜体の字面が帯の中央に来るよう、右を広く取る。 */
+  padding: 0 .34em .02em .26em;
   font: 800 min(15vw, 27vh, 300px)/.95 var(--display);
   white-space: nowrap;
 }
@@ -1275,6 +1344,10 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   #open-guide .guide-cards { display: none }
   #keys { display: none }
 }
+@media (width < 940px) {
+  /* 左上のボタンの下から始める。 */
+  .court { --pair-from: var(--pair-top) }
+}
 @media (width < 1100px) {
   .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) { left: 50%; translate: -50% 0 }
   #menu button small { white-space: normal }
@@ -1282,10 +1355,11 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 @media (width < 700px) {
   #pairing { gap: 14px }
   #pairing::before { display: none }
-  #pairing > * { padding-inline: 10px; min-width: 0 }
-  .court { --pair-size: min(38vw, 32vh, 300px) }
-  .hand label { min-width: 0; font-size: 12px }
-  .gear { min-width: 0 }
+  #pairing > * { padding-inline: 10px }
+  #pairing h2 { max-width: 40vw; overflow: hidden; text-overflow: ellipsis }
+  #pairing .wifi, #pairing article::after { font-size: 12px; white-space: normal }
+  .court { --pair-size: min(38vw, 32vh, 300px); --pair-width: var(--pair-size); --pair-note: 36px }
+  .hand label { font-size: 12px }
   #points span[data-name]:not([data-name=""])::before { min-width: 0 }
   #match-total { display: none }
   .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) { grid-template-columns: auto minmax(130px, 1fr); width: 94vw }
@@ -1298,7 +1372,8 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
 
 /* ---- 構え方の拡大表示 ---- */
 #guide {
-  width: min(980px, 96vw);
+  /* 低い画面でも4つの図が一度に見える幅にする。 */
+  width: min(980px, 96vw, max(700px, 2 * 94dvh - 760px));
   max-width: 96vw;
   max-height: 94dvh;
   padding: 0 20px 20px;
@@ -1327,6 +1402,7 @@ img[hidden] ~ .gear, .offline #solo-card .gear { display: none }
   border-radius: 6px;
 }
 #guide button:hover { background: #23365c }
+#guide p, .phone dialog p { text-wrap: pretty; word-break: auto-phrase }
 #guide p { margin: 0 0 14px; font-size: 14px; line-height: 1.7; color: #d4deef }
 #guide .guide-cards { grid-template-columns: 1fr 1fr; gap: 14px }
 #guide .guide-card { grid-template-rows: none; align-content: start; background: #101c34; font: 800 clamp(15px, 2.2vh, 19px)/1.5 var(--ui); padding-bottom: 8px }
