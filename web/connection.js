@@ -2,6 +2,7 @@ import { pairingProof, phoneAccess } from './proof.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import { controllerInput, screenFeedback } from '../public/input.js'
+import { say, language, onLanguage } from '/i18n.js'
 
 export const countMatches = CLOUDFLARE
 
@@ -13,11 +14,11 @@ async function connectionOptions() {
     const { iceServers, ttl } = await response.json()
     if (!Array.isArray(iceServers) || !iceServers.length || !Number.isFinite(ttl))
       throw new Error('Invalid TURN response')
-    for (const hint of document.querySelectorAll('.wifi')) hint.textContent = 'スマホのカメラで読み取ってください'
+    for (const hint of document.querySelectorAll('.wifi')) say(hint, 'スマホのカメラで読み取ってください')
     const reload = document.querySelector('#reload')
     if (reload) setTimeout(() => {
       relayExpiring = true
-      reload.textContent = '中継期限が近いため再読込'
+      say(reload, '中継期限が近いため再読込')
       reload.hidden = false
     }, (ttl - 300) * 1000)
     return { secure: true, config: { iceServers } }
@@ -94,20 +95,30 @@ export function connectScreen(receive, offline) {
   async function invite(seat) {
     clearTimeout(seat.timer)
     if (seat.disabled || peer.disconnected || seat.link) return
-    const key = secret()
-    seat.key = key
+    const key = seat.key = secret()
     seat.expires = Date.now() + lifetime
+    await drawCode(seat)
+    if (seat.key === key && !peer.disconnected) seat.timer = setTimeout(() => invite(seat), lifetime)
+  }
+  async function drawCode(seat) {
+    const { key } = seat, lang = language
     const url = new URL('/phone.html', location.origin)
-    url.hash = new URLSearchParams({ id: peer.id, key })
+    url.hash = new URLSearchParams({ id: peer.id, key, lang })
     try {
       const src = await QRCode.toDataURL(url.href, { margin: 3, scale: 6 })
-      if (seat.key !== key || peer.disconnected) return
+      if (seat.key !== key || language !== lang || peer.disconnected) return
       for (const img of seat.images) img.src = src
-      seat.timer = setTimeout(() => invite(seat), lifetime)
     } catch {
       peer.destroy()
     }
   }
+  const shareLanguage = seat => seat.link.send(JSON.stringify({ slot: seat.slot, lang: language }))
+  onLanguage(() => {
+    for (const seat of seats) {
+      if (seat.link?.open) shareLanguage(seat)
+      else if (seat.key && !peer.disconnected) drawCode(seat)
+    }
+  })
   document.body.classList.add('offline')
   function reconnect() {
     if (!peer.destroyed && peer.disconnected) peer.reconnect()
@@ -179,6 +190,7 @@ export function connectScreen(receive, offline) {
           for (const img of seat.images) img.removeAttribute('src')
           receive({ slot: seat.slot, ready: false })
           link.send(reply)
+          shareLanguage(seat)
           if (previous) retire(previous, 'replaced')
           return
         }
@@ -263,8 +275,8 @@ export function connectPhone(fragment, connected, closed, receive, waiting) {
   peer.on('open', () => {
     link = peer.connect(id, { reliable: true, serialization: 'raw' })
     watchLink(link)
-    let proof, checking = false, confirming = false
-    link.on('close', () => finish(open ? '再接続' : confirming ? '切り替えできませんでした' : '最新のQRを確認・再接続'))
+    let proof, checking, confirming = false
+    link.on('close', () => finish(open ? '再接続' : confirming ? '切り替え\nできませんでした' : '最新のQRを確認・再接続'))
     async function authenticate(message) {
       if (!proof) {
         if (typeof message !== 'string' || !/^[a-f0-9]{48}$/.test(message)) return finish('QRを読み直す')
@@ -292,6 +304,8 @@ export function connectPhone(fragment, connected, closed, receive, waiting) {
       connected()
     }
     link.on('data', async message => {
+      // PCの署名の直後に届く言語は、検証が済んでから受け取る。
+      if (checking) await checking
       if (ended) return
       if (open) {
         if (message === 'replaced') {
@@ -307,14 +321,9 @@ export function connectPhone(fragment, connected, closed, receive, waiting) {
         return receive(feedback)
       }
       if (checking) return finish('QRを読み直す')
-      checking = true
-      try {
-        await authenticate(message)
-      } catch {
-        finish('接続失敗・再接続')
-      } finally {
-        checking = false
-      }
+      checking = authenticate(message).catch(() => finish('接続失敗・再接続'))
+      await checking
+      checking = undefined
     })
   })
   return {
@@ -455,10 +464,10 @@ export function remoteMatch(fragment, available, joined, receive, lost) {
   }
   return {
     close,
-    invite() {
+    invite(stage) {
       if (!deadline) deadline = setTimeout(fail, lifetime)
       const url = new URL('/', location.origin)
-      url.hash = new URLSearchParams({ match: peer.id, key })
+      url.hash = new URLSearchParams({ match: peer.id, key, stage })
       return url.href
     },
     get delay() { return Math.min(maxLag, (rtt ?? 0) / 2) },
