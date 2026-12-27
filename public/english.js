@@ -45,6 +45,12 @@ export const english = {
   'ステージを選ぶ': 'Choose a stage',
   'アリーナ': 'Arena',
   '満員の観客に囲まれた会場': 'A packed house under the lights',
+  '森': 'Forest',
+  '木漏れ日の差す静かな森': 'A quiet glade in dappled light',
+  '海': 'Sea',
+  '沖に浮かぶ木のデッキ': 'A timber deck out on the water',
+  '空': 'Sky',
+  '雲海を見下ろすテラス': 'A terrace above the clouds',
   '白グリッド': 'White Grid',
   '白一色の静かな空間': 'A quiet, all-white space',
 

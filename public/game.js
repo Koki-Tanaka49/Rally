@@ -21,10 +21,14 @@ const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: false, al
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 const film = filmCamera(renderer, scene)
 const stadium = new T.Group()
+// 選ばれている間だけ組み立てる、森・海・空のステージ。
+let outdoors
 scene.add(stadium)
 // 会場の全天球画像は後から届く。それまでは直接光だけで描く。
+let indoors
 surroundings(renderer, map => {
-  scene.environment = map
+  indoors = map
+  if (!outdoors) scene.environment = map
   film.warm(camera)
 })
 renderer.shadowMap.enabled = true
@@ -96,7 +100,11 @@ function glow(ctx, x, y, size, color) {
   ctx.fillStyle = g
   ctx.fillRect(x - size, y - size, 2 * size, 2 * size)
 }
-const drawCrowd = stage(stadium, film.surface)
+const crowd = stage(stadium, film.surface)
+function drawCrowd(now, elapsed, loud, dim) {
+  if (outdoors) outdoors.draw(now, dim)
+  else crowd(now, elapsed, loud, dim)
+}
 const tableParts = tableFrame(scene)
 
 // 天板。白線は地色と同じ画像に描き、縁の厚みと小口の印字は別に付ける。
@@ -218,27 +226,79 @@ function remember(name, value) {
     $('#storage-note').hidden = false
   }
 }
+const venues = [...document.querySelectorAll('#stages button')].map(card => card.value)
+const isNature = value => venues.includes(value) && value !== 'arena' && value !== 'grid'
+// 天板を照らす光。屋内は焼き込んだ画像、屋外は一様な日なたにする。
+const tableLight = top.material.uniforms.lit.value
+const daylight = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+daylight.needsUpdate = true
+const lamp = { at: sun.position.clone(), color: sun.color.clone(), sky: fill.color.clone(), ground: fill.groundColor.clone() }
 function dressVenue(value) {
-  const light = value !== 'arena'
-  stadium.visible = !light
+  const light = value === 'grid', place = isNature(value) ? outdoors?.place : undefined
+  stadium.visible = value === 'arena'
   studio.visible = light
-  scene.background = new T.Color(light ? 0xffffff : 0x020306)
+  scene.background = place ? place.backdrop : new T.Color(light ? 0xffffff : 0x020306)
   scene.fog = light ? new T.Fog(scene.background, 15, 34) : null
+  scene.environment = (place ? outdoors.light : indoors) ?? null
   film.studio = light
   // アリーナの床には台の影が焼き込んである。
-  for (const part of tableParts) part.castShadow = light
-  scene.environmentIntensity = light ? 0.75 : 0.95
-  renderer.toneMappingExposure = light ? 1 : 1.24
-  fill.intensity = light ? 0.9 : 0.22
-  sun.intensity = light ? 1.7 : 2.5
-  rim.intensity = light ? 0.5 : 1.7
+  for (const part of tableParts) part.castShadow = value !== 'arena'
+  scene.environmentIntensity = place ? 1 : light ? 0.75 : 0.95
+  renderer.toneMappingExposure = place ? place.exposure : light ? 1 : 1.24
+  fill.intensity = place ? 0 : light ? 0.9 : 0.22
+  sun.intensity = place ? Math.PI : light ? 1.7 : 2.5
+  sun.color.copy(place ? place.sun : lamp.color)
+  sun.position.copy(place ? place.at : lamp.at)
+  if (place) sun.position.multiplyScalar(14)
+  // 森では、葉の影を映す投光器が太陽の代わりになる。
+  sun.visible = !outdoors?.lamp || !place
+  sun.shadow.camera.far = place ? 30 : 18
+  sun.shadow.camera.updateProjectionMatrix()
+  rim.intensity = place ? 0 : light ? 0.5 : 1.7
   rim.color.setHex(0xa9d2ff)
+  const { lit, gain, shade, leaves, slant } = top.material.uniforms
+  const dappled = place && outdoors.leaves
+  if (!!dappled !== ('LEAVES' in top.material.defines)) {
+    if (dappled) top.material.defines.LEAVES = ''
+    else delete top.material.defines.LEAVES
+    top.material.needsUpdate = true
+  }
+  leaves.value = dappled || null
+  // 焼き付けた面より天板が高いぶん、日の当たる場所を太陽の向きへずらす。
+  if (dappled) slant.value.set(place.at.x, place.at.z).multiplyScalar(-(1.02 - 0.9) / place.at.y)
+  lit.value = place ? daylight : tableLight
+  if (place) {
+    const high = place.sun.clone().multiplyScalar(place.at.y).add(place.sky)
+    shade.value.setRGB(place.sky.r / high.r, place.sky.g / high.g, place.sky.b / high.b, T.LinearSRGBColorSpace)
+    gain.value.copy(high).multiplyScalar(1 / 4)
+  } else {
+    shade.value.setScalar(0.42)
+    gain.value.setScalar(1)
+  }
 }
+let natureCode
 function selectVenue(value) {
-  dressVenue(value)
-  document.body.dataset.venue = value === 'arena' ? 'arena' : 'grid'
+  if (!venues.includes(value)) value = 'arena'
+  if (document.body.dataset.venue === value) return
+  document.body.dataset.venue = value
+  outdoors?.dispose()
+  outdoors = undefined
+  if (!isNature(value)) return dressVenue(value)
+  // 屋外の素材は大きいので、選ばれたときに初めて読み込む。
+  natureCode ??= import('./nature.js')
+  natureCode.then(({ nature }) => {
+    if (document.body.dataset.venue !== value || outdoors) return
+    outdoors = nature(value, { film, renderer, ready() {
+      dressVenue(value)
+      if (finalists.visible) showStage(true)
+      film.warm(camera)
+    } })
+    scene.add(outdoors.group)
+    dressVenue(value)
+  })
 }
-selectVenue(recall('venue') ?? 'arena')
+// 屋外のステージは、選択画面で選び直すまで読み込まない。
+selectVenue(isNature(recall('venue')) ? 'arena' : recall('venue'))
 
 // 台の高さに柄の断面の半対角ぶんを加える。
 const gripFloor = 1.02 + Math.hypot(0.135, 0.105) / 2
@@ -1705,10 +1765,20 @@ function showStages(pick) {
   stageCards.find(card => card.value === (recall('venue') ?? 'arena'))?.focus({ preventScroll: true })
 }
 for (const card of stageCards) card.onclick = () => {
+  clearTimeout(glance)
   selectVenue(card.value)
   remember('venue', card.value)
   stagePick.start()
 }
+// 屋外のカードで少し止まったら、選ばれる前に画像を取りに行く。試合がすぐ始まっても景色が間に合う。
+let glance
+for (const card of stageCards) card.addEventListener('focus', () => {
+  clearTimeout(glance)
+  if (isNature(card.value)) glance = setTimeout(async () => {
+    natureCode ??= import('./nature.js')
+    ;(await natureCode).fetchAhead(card.value)
+  }, 600)
+})
 function showKeys(...keys) {
   $('#keys').querySelectorAll('kbd').forEach((cap, i) => { if (i < 2) cap.textContent = keys[i] })
 }
@@ -2042,7 +2112,7 @@ function startFinale(a, b) {
   const kind = rally ? 'rally' : cup ? 'cup' : !vs && winner ? 'lose' : 'win'
   const streak = vs ? duel.streak : soloStreak
   show = {
-    winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, glad: !rally || streak >= 5,
+    winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, outdoors: !!outdoors, glad: !rally || streak >= 5,
     gear: [gearOf(home), vs ? gearOf(players[1]) : ''],
     left: [home.side.scale.x < 0, vs && players[1].side.scale.x < 0],
     voice: rally ? undefined : vs ? (winner ? 'p2' : 'p1') : (winner ? 'lose' : 'win'),
@@ -2128,9 +2198,11 @@ function showStage(on) {
     finalists.add(spill)
     spill.intensity = 0
   } else ball.add(spill)
-  // 表彰は背景の設定によらず、照明を落としたアリーナで行う。
-  dressVenue(on ? 'arena' : document.body.dataset.venue)
-  if (!on) return
+  // 屋外では選んだ場所のまま、屋内では照明を落としたアリーナで表彰する。
+  const { venue } = document.body.dataset
+  dressVenue(on && !outdoors ? 'arena' : venue)
+  if (on && outdoors) fill.intensity = 0.8 // 逆光で沈む顔を起こす、撮影用の弱い補助光。
+  if (!on || outdoors) return
   rim.color.set({ blue: 0x4c94ff, red: 0xff5a48, gold: 0xffc161 }[result.dataset.side])
   rim.intensity = 5
   sun.intensity = 2.3
@@ -2181,7 +2253,8 @@ function drawFinale(now) {
 
   // 勝者が決まった直後と名前が出る瞬間に客席を沸かせ、その後も波を続ける。
   const wave = show.glad && show.kind !== 'lose' ? (s < slamAt ? s + 0.4 : (s - slamAt) % 4.4) : 9
-  drawCrowd(now, wave, true, 0.42)
+  // 屋外は日中の明るさを残し、勝者と文字が浮き立つ程度に背景を抑える。
+  drawCrowd(now, wave, true, outdoors ? 0.78 : 0.42)
   const view = stageShow.draw(s, now, innerWidth / innerHeight, innerHeight, players.map(rig => rig.appeal))
   renderer.setViewport(0, 0, innerWidth, innerHeight)
   renderer.setScissor(0, 0, innerWidth, innerHeight)

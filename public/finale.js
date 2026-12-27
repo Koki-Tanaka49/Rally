@@ -230,7 +230,10 @@ export function finale(parent, calm) {
   const tint = { value: new T.Color() }
   const props = new T.Group()
   parent.add(props)
-  const light = beams(props, tint), floor = halo(props, tint), sparks = fountains(props), flakes = paper(props)
+  // 天井からの光の筋は、屋内でだけ見せる。
+  const ceiling = new T.Group()
+  props.add(ceiling)
+  const light = beams(ceiling, tint), floor = halo(props, tint), sparks = fountains(props), flakes = paper(props)
   const cup = trophy(props)
   const actors = [true, false].map(blue => {
     const side = new T.Group(), holder = new T.Group()
@@ -244,7 +247,7 @@ export function finale(parent, calm) {
   const aim = new T.Vector3()
   let show
 
-  /** winner は 0 が青、1 が赤。kind は win・lose・cup・rally、gear と left は席ごとの用具と利き手。 */
+  /** winner は 0 が青、1 が赤。kind は win・lose・cup・rally、gear と left は席ごとの用具と利き手。outdoors は屋外のステージ。 */
   function start(next) {
     show = next
     const { winner, kind } = show
@@ -257,6 +260,7 @@ export function finale(parent, calm) {
       selectPaddle(racket, show.gear[i] ?? '')
     })
     cup.visible = kind === 'cup'
+    ceiling.visible = !show.outdoors
   }
   const handles = [1, -1].map(x => new T.Vector3(x * 0.67, -0.74, 0))
   const choices = ['raise', 'shoulder', 'flip']
