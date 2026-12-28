@@ -8,14 +8,15 @@
 | `stands.webp` / `stands-up.webp` / `stands-down.webp` | 客席。静かなとき、歓声の2コマ | `crowd.py` で観客を造形し、`stadium.py` でレンダリング |
 | `surroundings.webp` | 選手と用具に映り込む会場の全天球画像 | `stadium.py env` |
 | `light-court.webp` / `light-table.webp` | 床と天板のライトマップ | `stadium.py court` / `table` |
-| `title.webp` / `versus.webp` / `sign-*.webp` / `logo-*.webp` / `share.jpg` | トップと対人戦の背景、会場に立つ題名、ほかの画面のロゴ、リンクを共有したときの画像 | `poses.json` の構図を `pose.mjs` で姿勢に直し、`keyart.py` でレンダリング |
+| `title.webp` / `versus.webp` / `share.jpg` | トップと対人戦の背景、リンクを共有したときの画像 | `poses.json` の構図を `pose.mjs` で姿勢に直し、`keyart.py` でレンダリング |
+| `logo-*.svg` | ロゴ。レコードの溝を刻んだラケットの記号と、線で描いた文字 | SVG を直接編集する。書体は使っていない |
 | `rubber.webp` / `grip.webp` | スマホ画面にするラケットの赤い面と、下端の柄 | `face.py` |
 | `rally.webp` | ラリーチャレンジの背景 | 以前のトップ画像 `docs/images/matchpoint.jpg` を縮小 |
 | `sky-*.webp` / `sea-*.webp` / `forest-*.webp` | 空・海・森のステージ。遠景、足元、日陰の濃さ、全天球 | `nature.py`（雲と山は `clouds.py`、足元と木立は `nature_sets.py`、草木は `woods.py`） |
 | `space-*.webp` / `space-stars.bin` | 宇宙のステージ。天の川、地表と雲、街明かり、足元、日陰の濃さ、全天球、星の一覧 | `space.py`（足元は `nature_sets.py`） |
 | `welcome.mp4` / `welcome.webp` | スマホだけで開いた人への案内。試合画面と、同じ動きのスマホを重ねた10秒の繰り返しと、その最初のコマ | 試合画面をコマ送りで撮影し、Three.js製のスマホとモニターに合成。ゲーム名は会場とスマホの面に写るだけで、文字は入れていない。撮影の道具はここにはなく、写っている名前は以前の「RALLY」のまま |
 | `venue-*.webp` | ステージ選択の見本 | 試合画面のスクリーンショット |
-| `ui.woff2` / `display.woff2` / `logo.woff2` | 見出し、得点、題名の書体 | `fonts.py` で使う文字だけを抜き出す |
+| `ui.woff2` / `display.woff2` | 見出しと得点の書体 | `fonts.py` で使う文字だけを抜き出す |
 | `apple-touch-icon.png` / `icon-192.png` | スマホのホーム画面のアイコン | `icon.svg` を `icon.mjs` で書き出す。タブ用の `favicon.svg` は、小さくても見えるように溝を省いて別に描いている |
 | `guide-*.webp` | スマホの握り、トス、フォア、バック | 制作時のThree.js製の右手モデル（ゲーム本体とは別）を正投影。打球は動作の0・50・100%を並べ、端末の先端軌道を矢印にして1208×604で出力。握りとトスの端末画面は、文字のない球の絵に描き直している |
 
@@ -36,7 +37,7 @@ sh art/render.sh
 - 会場の寸法、光の強さ、撮影位置は `layout.json` にまとめています。`stand`、`court`、`view` を変えたら `public/stage.js` の冒頭の値もそろえてください。背景の画像は撮影位置から3Dの客席へ投影しています。
 - 明るさは8bitに圧縮しています。シェーダーでは、客席は `16·c³`、全天球は `64·c⁴`、ライトマップは `4·c^2.2` で戻します。
 - 電光表示の文字は Inter Bold（SIL Open Font License 1.1）です。
-- 見出しは LINE Seed JP、得点と英字は Barlow Condensed、題名は Shrikhand です。いずれも SIL Open Font License 1.1 で、全文は `OFL-*.txt` にあります。画面の文言に新しい漢字を加えたら `fonts.py` で作り直してください。含まれない字は端末の書体で表示されます。
+- 見出しは LINE Seed JP、得点と英字は Barlow Condensed です。どちらも SIL Open Font License 1.1 で、全文は `OFL-*.txt` にあります。画面の文言に新しい漢字を加えたら `fonts.py` で作り直してください。含まれない字は端末の書体で表示されます。
 
 ### 森・海・空
 
@@ -94,11 +95,11 @@ node art/pose.mjs
 
 4コアのCPUで1枚5〜10分です。できた `art/render/*.png` を品質80前後の WebP にして `public/` に置きます。
 
-`title` は、同じ照明とカメラのまま3枚を描きます。`title.png` は背景(題名は照り返しにだけ写る)、`sign.png` は手前のラケットと球の形に切り抜いた題名、`logo.png` は正面から写したロゴです。後の2枚は `public/name.js` の `paintings` の名前で保存します。題名の位置と大きさは `poses.json` の `sign` です。`share.jpg` は `title.png` に `sign.png` を重ね、1200×630に切り抜いた画像です。
+`share.jpg` は `title.png` にロゴを重ね、1200×630に切り抜いた画像です。
 
 ### ゲーム名を変える
 
-`public/name.js` の `gameName` を変えると、題名、日英の文言、共有の表示、試合中の会場と用具の文字がすべて変わります。立体のロゴは、新しい名前の画像を置くまで文字のロゴになります。画像に写る名前は次の手順で描き直します。
+`public/name.js` の `gameName` を変えると、題名、日英の文言、共有の表示、試合中の会場と用具の文字がすべて変わります。ロゴは、新しい名前の `logo-*.svg` を置くまで得点の書体の文字になります。画像に写る名前は次の手順で描き直します。
 
 1. `pose.mjs` と、`stadium.py` の `title` / `versus` を上の手順で実行し、`public/` に置く。
 2. `sh art/render.sh` で客席と映り込みを描き直す。
