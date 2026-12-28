@@ -335,7 +335,7 @@ export function fluff(mesh, team, maps, glow) {
       // 遠くの毛は層を減らす。
       const bone = mesh.userData.bone ?? mesh
       const far = at.setFromMatrixPosition(bone.matrixWorld).distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)) * Math.tan(camera.fov * Math.PI / 360)
-      shells.value = geometry.instanceCount = far < 0.9 ? 22 : far < 2 ? 14 : 8
+      shells.value = geometry.instanceCount = far < 0.9 ? 22 : far < 1.6 ? 14 : far < 2.4 ? 10 : 7
       trim.value = T.MathUtils.smoothstep(mesh.material.opacity, 0.5, 1)
       material.uniformsNeedUpdate = true
     }

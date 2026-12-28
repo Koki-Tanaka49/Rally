@@ -405,7 +405,8 @@ def make(av, out):
     import multiprocessing
     t0 = time.time()
     global jobs
-    jobs = [(name, i, l[0], p['step'], l[2] * av.detail, av.name) for name, p in av.parts.items() for i, l in enumerate(p['layers'])]
+    # 毛を重ねる面は層の数だけ描くので、粗くして軽くする。毛先に隠れて差は見えない。
+    jobs = [(name, i, l[0], p['step'], l[2] * av.detail * (.32 if l[1].fur else 1), av.name) for name, p in av.parts.items() for i, l in enumerate(p['layers'])]
     with ProcessPoolExecutor(4, multiprocessing.get_context('fork')) as pool:
         shapes = list(pool.map(run, range(len(jobs))))
     print(f'{av.name}: 形 {time.time() - t0:.0f}秒', flush=True)
