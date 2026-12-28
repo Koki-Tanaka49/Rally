@@ -9,7 +9,7 @@ from shoes import dress
 from studio import Avatar
 
 rig = Rig(.196)
-avatar = av = Avatar('clock', rig)
+avatar = av = Avatar('clock', rig, detail=0.85)
 VELVET = cloth('#3a1c49', .66, bump=fabric(drift=.0002))
 SATIN = Paint('#121018', .30, bump=lambda p, n: .0004 * noise(p, 30))
 IVORY = cloth('#e9e2d2', 0.66)

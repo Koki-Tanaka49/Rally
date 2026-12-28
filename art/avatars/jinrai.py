@@ -11,7 +11,7 @@ from shoes import greaved
 from studio import Avatar
 
 rig = Rig()
-avatar = av = Avatar('jinrai', rig)
+avatar = av = Avatar('jinrai', rig, detail=0.68)
 LACQUER = mat('#0d0c10', 0.20)
 CRIMSON = mat('#5e0d12', 0.20)
 MASK = mat('#1a171c', 0.36)

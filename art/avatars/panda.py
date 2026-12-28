@@ -140,13 +140,13 @@ def eri(s):
 
 
 lapel = both(grow(coat_, .0065), lambda x, y, z: np.abs(gap(x, y, z) - .021) - .021, lambda x, y, z: -.02 - z, above(-.446), k=.005)
-nape = both(shell(loft([[.095, .150, .118, .002], [.150, .128, .112, .020], [.19, .120, .108, .032]], 2.0), .009), between(.105, .168), behind(.03), k=.006)
+nape = both(shell(loft([[.095, .150, .118, .002], [.150, .128, .112, .020], [.19, .120, .108, .032]], 2.0), .009), between(.095, .146), behind(.03), k=.006)
 cords = [curve([(s * .068, -.245, .236), (s * .040, -.262, .249), (0, -.268, .2535)], 6) for s in (1, -1)]
 rope = union(*[path(list(c), .0062) for c in cords], *[path(curve([(0, -.268, .256), (s * .020, -.250, .262), (s * .040, -.262, .258), (s * .020, -.276, .258), (0, -.268, .258)], 9), .0048) for s in (1, -1)], ball((0, -.268, .259), .0105))
 tassel = union(*[union(path([(0, -.270, .258), (s * .012, -.300, .262), (s * .018, -.326, .262)], .0038), capsule((s * .018, -.326, .262), (s * .022, -.368, .262), .0066, .0098)) for s in (1, -1)])
 GOLDEN = Paint('#d79a35', .55, kind=CLOTH, bump=lambda p, n: .0007 * np.abs(np.sin((p[:, 0] + p[:, 1] + p[:, 2]) * 700)))
 
-av.part('trunk', (union(body, stub, k=.03), INK(SNOW, .024, where=lambda s: np.clip(np.where(s.p[:, 1] < -.452, 1, np.clip((-.006 - at(front)(s.p)) / .02, 0, 1)), 0, 1)), .9),
+av.part('trunk', (union(body, stub, k=.03), INK(SNOW, .024, where=lambda s: np.clip(np.where((s.p[:, 1] < -.452) | (s.p[:, 1] > .138), 1, np.clip((-.006 - at(front)(s.p)) / .02, 0, 1)), 0, 1)), .9),
         (cut(opened(grow(coat_, .002), lambda x, y, z: -.452 - y, .05), front, k=.004), HAPPI, 1.0, 1.1), (lapel, cloth('#f3efe6', .82, paint=eri, bump=total(fabric(), seam(lambda x, y, z: gap(x, y, z) - .021, .0007, .0005))), 1.2, 1.2), (nape, TRIM, 1),
         (rope, GOLDEN, 1.4), (tassel, Paint('#d79a35', .6, kind=HAIR, bump=hairy), 1.2), step=.0034, reach=.10)
 
@@ -162,7 +162,7 @@ def cuff(s):
     s.mix(edge(np.abs(d + .037) - .0020), '#f3efe6', team=0)
 
 
-av.part('arm', (arm_body, INK(comb=tuple(rig.lower * .9), where=lambda s: np.clip((at(mouth_)(s.p) + .020) / .02, 0, 1) * np.clip((.36 - at(mouth_)(s.p)) / .05, .25, 1)), .8, .8), (opened(wide_arm, mouth_, .10), cloth((1, 1, 1), .80, team=1, paint=cuff, bump=total(fabric(), seam(lambda x, y, z: mouth_(x, y, z) + .031, .0009, .0009))), 1.1, 1.1), step=.0032, reach=.09)
+av.part('arm', (arm_body, INK(comb=tuple(rig.lower * .9), where=lambda s: np.clip((at(mouth_)(s.p) + .020) / .02, 0, 1) * np.clip((.36 - at(mouth_)(s.p)) / .05, .25, 1)), .8, .8), (opened(grow(wide_arm, .0075), mouth_, .09), cloth((1, 1, 1), .80, team=1, paint=cuff, bump=total(fabric(), seam(lambda x, y, z: mouth_(x, y, z) + .031, .0009, .0009))), 1.1, 1.1), step=.0032, reach=.09)
 av.part('leg', (leg_body, INK(comb=tuple(rig.shin * .9), long=.020), .8, .8), step=.0034, reach=.1)
 foot = union(ellipsoid((0, -0.040, 0.060), (0.104, 0.074, 0.160)), ellipsoid((0, 0.02, -0.010), (0.092, 0.090, 0.092)), *[ellipsoid((x, -.052, z), (.030, .046, .040)) for x, z in ((-.062, .168), (-.021, .196), (.021, .196), (.062, .168))], k=0.030)
 foot = both(foot, above(-0.106), k=0.02)

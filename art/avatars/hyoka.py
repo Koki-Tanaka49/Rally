@@ -9,7 +9,7 @@ from shoes import greaved
 from studio import Avatar
 
 rig = Rig(.200)
-avatar = av = Avatar('hyoka', rig)
+avatar = av = Avatar('hyoka', rig, detail=0.65)
 brushed = lambda p, n: .00022 * noise(p * [1, .12, 1], 380) + .0002 * noise(p, 60)
 
 

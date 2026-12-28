@@ -9,7 +9,7 @@ from shoes import last, footprint
 from studio import Avatar
 
 rig = Rig(.226)
-avatar = av = Avatar('comet', rig)
+avatar = av = Avatar('comet', rig, detail=.36)
 SHELL = Paint('#e9ebed', .24, bump=lambda p, n: .00012 * noise(p, 90))
 GREY = Paint('#343941', .48, bump=lambda p, n: .0002 * noise(p, 380))
 GOLDVISOR = mat((1.0, 0.52, 0.12), 0.045, 1.0)
@@ -40,7 +40,7 @@ legs = mirror(union(capsule(rig.hip, rig.knee, .118, .102), capsule(rig.knee, ri
 trunkish = union(both(grow(B, .012), above(-.60), below(.19), k=.01), barrel, k=.05)
 inner = union(trunkish, arms, legs, k=.04)
 suit, sleeve_, whole = top(rig, 'comet-top', inner, grow(union(trunkish, arms, k=.045), .010), hem=-.455, neck=.160, end=.060, extra=.035, wide=.03, sleeve=(.09, .11), arm_wide=.03, gravity=.35, stiff=9)
-pants = trousers(rig, 'comet-leg', inner, grow(union(both(trunkish, below(-.30), k=.01), legs, k=.045), .010), waist=-.415, end=.055, extra=(.07, .09), wide=.03, gravity=.35, stiff=9, edge=.0105, step=.0036)
+pants = trousers(rig, 'comet-leg', inner, grow(union(both(trunkish, below(-.30), k=.01), legs, k=.045), .010), waist=-.415, end=.055, extra=(.050, .050), wide=.03, gravity=.35, stiff=9, edge=.0105, step=.0036)
 soft_ = total(fabric(), lambda p, n: .0010 * noise(p, 30))
 quilted = lambda t, pitch: .0030 * np.abs(np.sin(np.pi * t / pitch)) ** .5
 SUIT = cloth('#e2e2dd', .70)
@@ -73,11 +73,16 @@ LEGSUIT = SUIT.but(paint=legband, bump=total(soft_, lambda p, n: quilted(leg_y(p
 BODYSUIT = SUIT.but(bump=total(soft_, lambda p, n: quilted(p[:, 1], .055)))
 
 
-def ringed(m, y, r0, r1, t=.0105, folds_=1):
-    """関節の輪。じゃばらのように重ねる。"""
-    rows = [[y - .10, r0, r0, 0], [y + .10, r1, r1, 0]]
-    tubes = [both(loft([[a, b + t * .35, c + t * .35, d] for a, b, c, d in rows], 2), lambda x, yy, z, k=k: np.abs(yy - y - (k - (folds_ - 1) / 2) * t * 2.1) - t, k=t * .9) for k in range(folds_)]
-    return place(union(*tubes, k=.002), m)
+def ringed(f, m, y, high, t=.0095, folds_=2):
+    """関節の輪。布の表面に沿わせ、じゃばらのように重ねる。"""
+    rows = [both(grow(f, high), place(lambda x, yy, z, k=k: np.abs(yy - y - (k - (folds_ - 1) / 2) * t * 2.0) - t, m), place(lambda x, yy, z: np.sqrt(x * x + z * z) - .16, m), k=t * .8) for k in range(folds_)]
+    return union(*rows, k=.0015)
+
+
+def padded(f, m, where, high):
+    """布の上に載せる硬い当て物と、その縁取り。where は手足の座標での輪郭（内側が負）。"""
+    near = lambda x, y, z: np.maximum(where(x, y, z), np.sqrt(x * x + z * z) - .16)
+    return both(grow(f, high), place(near, m), k=.009), both(grow(f, high * .72), place(lambda x, y, z: np.maximum(near(x, y, z) - .0065, -near(x, y, z) - .02), m), k=.004)
 
 
 # ---- 胸の硬い胴着と、計器、背中の生命維持装置 ----
@@ -118,21 +123,18 @@ hose = mirror(path(curve([(.055, -.098, f_ - .012), (.115, -.185, f_ + .004), (.
 ribbed = lambda p, n: .0016 * np.sin((p[:, 0] + p[:, 2] * 1.3 + p[:, 1]) * 620)
 belt = both(grow(whole, .0100), between(-.352, -.312), lambda x, y, z: np.abs(x) - .24, k=.006)
 buckle = box(onto(belt, 0, -.332) + (0, 0, .004), (.030, .024, .007), .005)
-waist_ring = both(shell(loft([[-.50, .186, .158, .002], [-.38, .184, .156, .004]], 2.4), .010), lambda x, y, z: np.abs(np.abs(y + .432) - .0125) - .0115, k=.009)
-name_ = both(grow(hard, .0025), lambda x, y, z: np.maximum(np.abs(x - .070) - .030, np.abs(y - .040) - .0110), ahead(0), k=.002)
+waist_ring = union(*[both(grow(whole, .0080), lambda x, y, z, c=c: np.abs(y - c) - .0105, lambda x, y, z: np.abs(x) - .24, k=.008) for c in (-.422, -.442)], k=.0015)
 av.part('trunk', (suit, sewn(suit, BODYSUIT), 1, 1), (hard, SHELL, 1.1, 1), (hard_rim, GREY, 1, .7), (console, GREY, 1.3, 1), (dials, STEEL, 1.4), (screen, Paint('#04140c', .2, paint=readout), 1.2, 1.5), (leds, AMBER, 1.4), (toggles, STEEL, 1.4), (pack, SHELL, .9, .9), (stripe, TEAM, 1, .8), (vents, GREY, 1, .8),
-        (nozzle, DARKSTEEL, 1.2), (burn, LAMP), (hose, GREY.but(bump=ribbed), 1.1, .9), (belt, TEAM.but(kind=CLOTH, rough=.6, bump=lambda p, n: .0005 * np.sin(p[:, 1] * 900)), 1.1), (buckle, STEEL, 1.4), (waist_ring, GREY, 1, .8), (name_, TEAM, 1.2, .8), step=.0034, reach=.10)
+        (nozzle, DARKSTEEL, 1.2), (burn, LAMP), (hose, GREY.but(bump=ribbed), 1.1, .9), (belt, TEAM.but(kind=CLOTH, rough=.6, bump=lambda p, n: .0005 * np.sin(p[:, 1] * 900)), 1.1), (buckle, STEEL, 1.4), (waist_ring, GREY, 1, .8), step=.0034, reach=.10)
 
 # ---- 腕と脚。輪と硬い当て物を重ねる ----
-wrist_ring = ringed(rig.forearm, -.170, .066, .070, .0095, 3)
-collar_ring = ringed(rig.upperArm, -.150, .089, .092, .0095, 2)
-cap = place(both(shell(ellipsoid((-.002, .200, 0), (.120, .098, .116)), .0085), lambda x, y, z: .172 - y - .25 * x, k=.008), rig.upperArm)
-cap_rim = place(both(shell(ellipsoid((-.002, .200, 0), (.120, .098, .116)), .0110), lambda x, y, z: np.abs(.172 - y - .25 * x + .006) - .0050, k=.003), rig.upperArm)
-pad = place(both(shell(ellipsoid((0, .222, -.010), (.092, .078, .094)), .0075), lambda x, y, z: length(x, y - .222, (z + .06) * .4) - .062, lambda x, y, z: z - .02, k=.006), rig.forearm)
+wrist_ring = ringed(whole, rig.forearm, -.160, .0070, .0085, 3)
+collar_ring = ringed(whole, rig.upperArm, -.145, .0070, .0085, 2)
+im, um = rig.forearm, rig.upperArm
+cap, cap_rim = padded(whole, um, lambda x, y, z: np.maximum(.128 - y - .35 * x + .9 * np.abs(z) * .4, .012 - x), .0140)
+pad, pad_rim = padded(whole, im, lambda x, y, z: np.maximum(length(x, (y - .215) * .9) - .056, z + .010), .0120)
 device = place(union(box((.078, .020, 0), (.016, .066, .040), .010), box((.066, .020, 0), (.012, .076, .048), .008), k=.004), rig.forearm)
 glass_ = place(box((.0945, .024, 0), (.0022, .044, .027), .002), rig.forearm)
-im = rig.forearm
-
 
 def watch(s):
     q = inside(im, s.p)
@@ -144,12 +146,11 @@ def watch(s):
 
 
 side = rig.shoulder[0] + .024
-av.part('arm', (sleeve_, sewn(sleeve_, SUIT).but(paint=armband, bump=ARMSUIT.bump), 1.1, 1), (wrist_ring, GREY, 1.1, .8), (collar_ring, GREY, 1.1, .8), (cap, SHELL, 1.2, 1), (cap_rim, TEAM, 1.1, .8), (pad, SHELL, 1.2, .9), (device, SHELL, 1.2, .9), (glass_, Paint('#04140c', .2, paint=watch), 1.2, 1.3), step=.0032, reach=.09)
-knee_ring = ringed(rig.shins, -.170, .092, .097, .0105, 2)
-thigh_ring = ringed(rig.thighs, -.135, .114, .117, .0105, 2)
-kneepad = place(both(shell(ellipsoid((0, .240, .006), (.108, .096, .116)), .0085), lambda x, y, z: length(x, y - .240, (z - .07) * .4) - .082, ahead(.02), k=.008), rig.shins)
-knee_rim = place(both(shell(ellipsoid((0, .240, .006), (.108, .096, .116)), .0110), lambda x, y, z: np.abs(length(x, y - .240, (z - .07) * .4) - .078) - .0046, ahead(.02), k=.003), rig.shins)
-av.part('leg', (pants, sewn(pants, SUIT).but(paint=legband, bump=LEGSUIT.bump), 1, 1), (knee_ring, GREY, 1, .8), (thigh_ring, GREY, 1, .8), (kneepad, SHELL, 1.1, .9), (knee_rim, TEAM, 1.1, .8), step=.0034, reach=.10)
+av.part('arm', (sleeve_, sewn(sleeve_, SUIT).but(paint=armband, bump=ARMSUIT.bump), 1.1, 1), (wrist_ring, GREY, 1.1, .8), (collar_ring, GREY, 1.1, .8), (cap, SHELL, 1.2, 1), (cap_rim, GREY, 1.1, .8), (pad, SHELL, 1.2, .9), (device, SHELL, 1.2, .9), (glass_, Paint('#04140c', .2, paint=watch), 1.2, 1.3), step=.0032, reach=.09)
+knee_ring = ringed(pants, rig.shins, -.150, .0075, .0095, 2)
+thigh_ring = ringed(pants, rig.thighs, -.120, .0075, .0095, 2)
+kneepad, knee_rim = padded(pants, rig.shins, lambda x, y, z: np.maximum(length(x, (y - .240) * .86) - .072, .015 - z), .0150)
+av.part('leg', (pants, sewn(pants, SUIT).but(paint=legband, bump=LEGSUIT.bump), 1, 1), (knee_ring, GREY, 1, .8), (thigh_ring, GREY, 1, .8), (kneepad, SHELL, 1.1, .9), (knee_rim, GREY, 1.1, .8), step=.0034, reach=.10)
 
 # ---- 月面を歩く長靴 ----
 boot_ = union(last(1.42, .010, -.090), loft([[-.050, .062, .076, -.018], [.000, .070, .082, -.016], [.060, .080, .088, -.010], [.100, .084, .090, -.006]], 2.2), k=.05)
@@ -159,9 +160,9 @@ print_ = footprint(1.42, .0090)
 sole = both(lambda x, y, z: print_(x, z), lambda x, y, z: y + .070 - rise(z), lambda x, y, z: -.108 + rise(z) - y, k=.008)
 sole = cut(sole, lambda x, y, z: np.maximum(np.abs(((z + 1 + .25 * np.abs(x)) % .034) - .017) - .0050, y + .092 - rise(z)), k=.003)
 toe = both(grow(boot_, .0060), lambda x, y, z: .150 - z - .4 * (y + .06) + 3 * x * x, above(-.080), k=.005)
-way = lambda x, y, z: y + .35 * z
-straps = union(*[both(grow(boot_, .0065), lambda x, y, z, c=c: np.abs(way(x, y, z) - c) - .0110, lambda x, y, z: -.03 - z, k=.004) for c in (.018, .058)])
-clasp = union(*[both(grow(boot_, .0125), lambda x, y, z, c=c: np.maximum(np.abs(way(x, y, z) - c) - .0135, np.abs(z - .025) - .0100), lambda x, y, z: -x, k=.004) for c in (.018, .058)])
+way = lambda x, y, z: z - .55 * y
+straps = union(*[both(grow(boot_, .0065), lambda x, y, z, c=c: np.abs(way(x, y, z) - c) - .0110, above(-.072), k=.004) for c in (.050, .092)])
+clasp = union(*[both(grow(boot_, .0125), lambda x, y, z, c=c: np.maximum(np.abs(way(x, y, z) - c) - .0135, np.abs(y + .042) - .0090), lambda x, y, z: -x, k=.004) for c in (.050, .092)])
 cuff = both(grow(boot_, .0100), lambda x, y, z: np.abs(y - .090) - .0095, k=.007)
 av.part('shoe', (boot_, SHELL.but(rough=.42, bump=seams), 1.2, 1.1), (toe, GREY, 1.2, .9), (sole, GREY, 1.2, .9), (straps, TEAM.but(kind=CLOTH, rough=.55), 1.2, .8), (clasp, STEEL, 1.3, .7), (cuff, GREY, 1.1, .8), step=.0030, reach=.06)
 hand(av, Paint('#cfd0cc', .66, kind=CLOTH, bump=lambda p, n: .0005 * noise(p, 70) + .0002 * noise(p, 420)), back=GREY, big=1.13)

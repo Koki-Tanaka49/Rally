@@ -82,8 +82,8 @@ def fit(rig, sex='male', muscle=.5, girth=1.0, arm=1.0, leg=1.0, depth=1.0, wais
     return out
 
 
-def body(rig, step=.004, **k):
-    """体の距離の形。"""
+def body(rig, step=.004, soft=.0065, **k):
+    """体の距離の形。soft の幅でならして、もとの面の角を消す。"""
     v = fit(rig, **k)
     file = cache / f"body-{hashlib.sha1(np.round(v, 5).tobytes()).hexdigest()[:12]}.pkl"
     cache.mkdir(parents=True, exist_ok=True)
@@ -95,4 +95,5 @@ def body(rig, step=.004, **k):
         a, b = p.min(0) - .03, p.max(0) + .03
         file.write_bytes(pickle.dumps((distance(p, t, a, b, step), a)))
     grid, lo = pickle.loads(file.read_bytes())
-    return grid_field(grid, lo, step)
+    from scipy.ndimage import gaussian_filter
+    return grid_field(gaussian_filter(grid, soft / step), lo, step)

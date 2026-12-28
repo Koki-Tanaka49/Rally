@@ -11,7 +11,7 @@ from studio import Avatar
 from visage import enlarged
 
 rig = Rig(.186)
-avatar = av = Avatar('kitsune', rig)
+avatar = av = Avatar('kitsune', rig, detail=0.72)
 big, seat_at = 1.10, (0, .004, -.010)
 PORCELAIN = Paint('#f1ebe1', .15)
 VERMILION = Paint('#b3161a', .25)

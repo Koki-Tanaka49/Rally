@@ -9,7 +9,7 @@ from rig import Rig
 from studio import Avatar
 
 rig = Rig(.220)
-avatar = av = Avatar('ryuga', rig)
+avatar = av = Avatar('ryuga', rig, detail=0.80)
 rng = np.random.default_rng(2)
 
 

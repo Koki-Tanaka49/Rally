@@ -372,8 +372,10 @@ def packed(weights):
 
 
 class Avatar:
-    def __init__(self, name, rig=None):
+    def __init__(self, name, rig=None, detail=1.0, quality=(72, 82, 72)):
+        """detail は三角形の多さ。細かな凹凸は画像に焼くので、部品の多いアバターは減らして軽くする。"""
         from rig import Rig
+        self.detail, self.quality = detail, quality
         self.name, self.parts, self.chains, self.rig = name, {}, {}, rig or Rig()
 
     def part(self, name, *layers, step=0.003, reach=0.09, tex=1.0, group=None):
@@ -398,12 +400,12 @@ def shape_job(job):
         raise ValueError(f'{who} の {name} の {i} 番目: {e}')
 
 
-def make(av, out, quality=(72, 82, 72)):
+def make(av, out):
     from concurrent.futures import ProcessPoolExecutor
     import multiprocessing
     t0 = time.time()
     global jobs
-    jobs = [(name, i, l[0], p['step'], l[2], av.name) for name, p in av.parts.items() for i, l in enumerate(p['layers'])]
+    jobs = [(name, i, l[0], p['step'], l[2] * av.detail, av.name) for name, p in av.parts.items() for i, l in enumerate(p['layers'])]
     with ProcessPoolExecutor(4, multiprocessing.get_context('fork')) as pool:
         shapes = list(pool.map(run, range(len(jobs))))
     print(f'{av.name}: 形 {time.time() - t0:.0f}秒', flush=True)
@@ -479,7 +481,7 @@ def make(av, out, quality=(72, 82, 72)):
             count += 0 if lite else len(I) * (2 if name in ('arm', 'leg') else 1)
     names = ('color', 'normal', 'finish')
     images = {}
-    for name, m, q in zip(names, maps, quality):
+    for name, m, q in zip(names, maps, av.quality):
         data = picture(m, q)
         images[name] = [put(data), len(data)]
     head['maps'] = images

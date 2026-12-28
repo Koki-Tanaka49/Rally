@@ -10,7 +10,7 @@ from shoes import trainer
 from studio import Avatar
 
 rig = Rig(0.192)
-avatar = av = Avatar('neon', rig)
+avatar = av = Avatar('neon', rig, detail=0.88)
 big, seat_at = 1.16, (0, .004, -.012)
 INK, LIME = '#353849', '#c9f31d'
 PINK, CYAN = '#f0418f', '#22c4dc'
