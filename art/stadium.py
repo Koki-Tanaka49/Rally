@@ -8,6 +8,7 @@ import json
 import math
 import pickle
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -254,6 +255,9 @@ def screen_material(name, image, strength):
     return m
 
 
+GAME = re.search(r"gameName = '([^']+)'", (here.parent / 'public/name.js').read_text())[1]
+
+
 def picture(name, w, h, paint):
     from PIL import Image, ImageDraw, ImageFont
     im = Image.new('RGB', (w, h))
@@ -263,14 +267,17 @@ def picture(name, w, h, paint):
     return bpy.data.images.load(str(path))
 
 
-def wordmark(im, d, font, x, y, size, color, slant=0.2):
+def wordmark(im, d, font, x, y, size, color, room, slant=0.2):
+    """名前を中央に書き、書いた幅を返す。room に収まらないときは小さくする。"""
     from PIL import Image, ImageDraw
+    size = int(size * min(1, room / d.textlength(GAME, font=font(size))))
     f = font(size)
-    w = int(d.textlength('RALLY', font=f)) + size
-    layer = Image.new('L', (w, int(size * 1.4)))
-    ImageDraw.Draw(layer).text((size * 0.4, size * 0.05), 'RALLY', font=f, fill=255)
+    width = d.textlength(GAME, font=f)
+    layer = Image.new('L', (int(width) + size, int(size * 1.4)))
+    ImageDraw.Draw(layer).text((size * 0.4, size * 0.05), GAME, font=f, fill=255)
     layer = layer.transform(layer.size, Image.AFFINE, (1, slant, -slant * size * 0.7, 0, 1, 0), Image.BICUBIC)
-    im.paste(color, (int(x - w / 2), int(y - size * 0.62)), layer)
+    im.paste(color, (int(x - layer.width / 2), int(y - size * 0.62)), layer)
+    return width
 
 
 def board(im, d, font):
@@ -280,8 +287,10 @@ def board(im, d, font):
     for i in range(-8, 24):
         x = i * w / 16
         d.polygon([(x, 0), (x + 26, 0), (x + 26 - h * 0.5, h), (x - h * 0.5, h)], fill=(6, 36, 92))
-    wordmark(im, d, font, w * 0.47, h * 0.5, int(h * 0.50), (232, 242, 255))
-    d.ellipse((w * 0.765, h * 0.52, w * 0.765 + h * 0.2, h * 0.72), fill=(255, 132, 24))
+    width = wordmark(im, d, font, w * 0.47, h * 0.5, int(h * 0.50), (232, 242, 255), w * 0.78)
+    r = width * 0.065
+    dot = w * 0.47 + width / 2 + r * 0.2
+    d.ellipse((dot, h * 0.5 + width * 0.07 - r, dot + r, h * 0.5 + width * 0.07), fill=(255, 132, 24))
 
 
 def ribbon(im, d, font):
@@ -289,7 +298,7 @@ def ribbon(im, d, font):
     d.rectangle((0, 0, w, h), fill=(3, 14, 44))
     for i in range(8):
         x = (i + 0.5) * w / 8
-        wordmark(im, d, font, x, h * 0.5, int(h * 0.62), (150, 200, 255))
+        wordmark(im, d, font, x, h * 0.5, int(h * 0.62), (150, 200, 255), w / 8 - 150)
         for j in range(4):
             d.rectangle((x + w / 16 - 40 + j * 22, h * .25, x + w / 16 - 28 + j * 22, h * .75), fill=(255, 120, 26) if j < 1 else (30, 96, 200))
 
@@ -306,8 +315,8 @@ def fence_picture(im, d, font):
                 d.polygon([(at + h * .17, 0), (at + h * .17 + 4 + j, 0), (at - h * .17 + 4 + j, h), (at - h * .17, h)], fill=(15, 87, 216))
             at = x + s * (w / 8 - 215)
             d.polygon([(at + h * .17, 0), (at + h * .17 + 12, 0), (at - h * .17 + 12, h), (at - h * .17, h)], fill=(255, 122, 28))
-        wordmark(im, d, font, x, h * .5, int(h * .72), (238, 245, 255))
-        d.ellipse((x + 170, h * .62, x + 192, h * .62 + 22), fill=(255, 138, 42))
+        dot = x + wordmark(im, d, font, x, h * .5, int(h * .72), (238, 245, 255), 470) / 2
+        d.ellipse((dot, h * .62, dot + 22, h * .62 + 22), fill=(255, 138, 42))
 
 
 big = screen_material('screen', picture('screen', 1600, 720, board), 1.5)

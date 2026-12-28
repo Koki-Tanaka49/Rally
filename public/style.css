@@ -103,7 +103,7 @@ body {
 }
 [data-mode="menu"] .scene::after {
   background:
-    linear-gradient(90deg, #040916f2 4%, #040916b8 30%, transparent 58%),
+    linear-gradient(90deg, #040916d9 4%, #040916a0 30%, transparent 56%),
     linear-gradient(0deg, #040916e0, transparent 30%);
 }
 /* 2人が向き合う絵は右寄りに撮ってある。接続画面では2人の間を画面の中央に合わせて寄る。 */
@@ -144,8 +144,10 @@ body {
   height: .8em;
   background: var(--stripes);
 }
-#menu h1 { margin: 0 0 3.5vh }
-#menu h1 svg { display: block; width: 84%; filter: drop-shadow(0 6px 22px #0008) }
+.logo { display: block; width: 100%; overflow: visible; fill: currentColor; font: 800 100px/1 var(--display) }
+.logo tspan { fill: #ff7a1a }
+#menu h1 { margin: 1.2vh 0 3.5vh }
+#menu h1 .logo { filter: drop-shadow(0 6px 22px #0008) }
 #challenge-title {
   margin: -1.2vh 0 .7vh 3%;
   font: 800 clamp(17px, 2.7vmin, 30px)/1.2 var(--ui);

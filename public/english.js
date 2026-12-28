@@ -1,8 +1,10 @@
+import { gameName } from './name.js'
+
 // 画面の文言の英訳。鍵は日本語の原文。{0} には値が入る。
 // 同じ日本語を訳し分けるときは、鍵の「|」の後ろに場面を書く。後ろの部分は画面に出ない。
 export const english = {
-  'Rally • 卓球': 'Rally • Table Tennis',
-  'Rally • コントローラー': 'Rally • Controller',
+  [`${gameName} • 卓球`]: `${gameName} • Table Tennis`,
+  [`${gameName} • コントローラー`]: `${gameName} • Controller`,
   '卓球コート': 'Table tennis court',
 
   // スマホだけで開いた人への案内
@@ -27,7 +29,7 @@ export const english = {
   'スマホをしっかり握る': 'Hold your phone firmly',
   '周りに人や物がない': 'Play in an open space,',
   '広い場所で遊ぶ': 'clear of people and objects',
-  'スマホの飛び出し・落下によるけがや破損': 'Rally is not responsible for injury or damage',
+  'スマホの飛び出し・落下によるけがや破損': `${gameName} is not responsible for injury or damage`,
   'について、当ゲームは責任を負いません。': 'caused by a thrown or dropped phone.',
 
   // トップと対戦の選択

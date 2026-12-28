@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 865 264" width="865" height="264">
+  <!-- レコードの溝を刻んだラケット。中心は球。 -->
+  <g transform="translate(154 110) scale(1.1)" fill="#fff">
+    <mask id="cut" maskUnits="userSpaceOnUse" x="-110" y="-110" width="220" height="300"><path fill="#fff" d="M-110-110h220v300h-220Z"/><g fill="none" stroke="#000" stroke-linecap="round"><circle r="50" fill="#000" stroke="none"/><path d="M56.6 -25.2A62 62 0 0 1 31.0 53.7M-56.6 25.2A62 62 0 0 1 -31.0 -53.7M73.1 -32.5A80 80 0 0 1 40.0 69.3M-73.1 32.5A80 80 0 0 1 -40.0 -69.3" stroke-width="5.6"/><path d="M-110 88h220" stroke-width="9"/></g></mask><g transform="rotate(45)"><g mask="url(#cut)"><circle r="100"/><path d="M-72 69C-46 96-31 102-31 126V160q0 13 13 13H18q13 0 13-13V126C31 102 46 96 72 69Z"/></g></g><circle r="42" fill="#ff7a1a"/>
+  </g>
+  <g transform="translate(292 18)" fill="none" stroke="#fff" stroke-width="27">
+    <path transform="translate(0 0)" d="M105 13.5H40.5Q13.5 13.5 13.5 40.5V105M13.5 52.5H90"/>
+    <path transform="translate(117 0)" d="M13.5 0V64.5Q13.5 91.5 40.5 91.5H64.5Q91.5 91.5 91.5 64.5V0"/>
+    <path transform="translate(234 0)" d="M13.5 0V105M13.5 13.5H64.5Q91.5 13.5 91.5 40.5V105"/>
+    <path transform="translate(351 0)" d="M13.5 0V105"/>
+    <path transform="translate(468 0)" d="M13.5 0V28.2Q13.5 55.2 40.5 55.2H64.5Q91.5 55.2 91.5 28.2V0M52.5 52V105"/>
+    <path transform="translate(0 123)" d="M98 13.5H33Q13.5 13.5 13.5 33T33 52.5H65Q84.5 52.5 84.5 72T65 91.5H0"/>
+    <path transform="translate(110 123)" d="M13.5 0V105M13.5 13.5H92.5Q119.5 13.5 119.5 40.5V105M66.5 13.5V105"/>
+    <path transform="translate(255 123)" d="M13.5 105V40.5Q13.5 13.5 40.5 13.5H57.5Q84.5 13.5 84.5 40.5V105M13.5 63H84.5"/>
+    <path transform="translate(365 123)" d="M98 13.5H33Q13.5 13.5 13.5 33T33 52.5H65Q84.5 52.5 84.5 72T65 91.5H0"/>
+    <path transform="translate(475 123)" d="M13.5 0V105M84.5 0V105M13.5 52.5H84.5"/>
+    <path d="M424 0h32l-37.4 52.5 37.4 52.5h-32l-53-52.5Z" fill="#fff" stroke="none"/>
+  </g>
+</svg>
