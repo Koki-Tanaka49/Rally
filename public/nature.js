@@ -25,6 +25,10 @@ export const places = {
     sun: color(2.1, 1.75, 1.2), at: toward(-38, 50), sky: color(0.34, 0.38, 0.29), shade: [1.1, 1.0, 0.9],
     exposure: 1.25, backdrop: color(0.10, 0.14, 0.07), floorTop: -0.075, wide: 11.5, far: -17, leaves: true, table: 1.5, ambient: 1.35,
   },
+  space: {
+    sun: color(1.75, 1.62, 1.45), at: toward(52, 27), sky: color(0.33, 0.37, 0.42), shade: [0.941, 0.856, 0.735],
+    exposure: 1.05, backdrop: color(0.002, 0.003, 0.006), gloss: 0.42, blur: 2.4,
+  },
 }
 
 const noise = `
@@ -400,6 +404,164 @@ function mooring(group) {
   group.add(coils)
 }
 
+// ---- 宇宙 ----
+// 地球の中心の向きと見かけの半径。地図は art/nature.json の map と同じ。
+const earth = { at: toward(4, -62.2), radius: T.MathUtils.degToRad(52), dawn: toward(52, -24) }
+const chart = { centre: [33, 147], half: new T.Vector2(0.54, 0.44) }
+// 真下に見える地点と、奥を向く方位。
+const below = { lat: 14, lon: 150, heading: -5 }
+
+function globe(lat, lon) {
+  const a = T.MathUtils.degToRad(lat), b = T.MathUtils.degToRad(lon)
+  return new T.Vector3(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a))
+}
+/** 画面の中の地表の向きを、地図の向き（右、上、中心）へ直す行列。 */
+function charting() {
+  const up = earth.at.clone().negate(), ahead = new T.Vector3(0, 0, -1).addScaledVector(up, up.z).normalize(), side = ahead.clone().cross(up)
+  const top = globe(below.lat, below.lon), east = new T.Vector3(0, 0, 1).cross(top).normalize(), north = top.clone().cross(east)
+  const turn = T.MathUtils.degToRad(below.heading)
+  const front = north.clone().multiplyScalar(Math.cos(turn)).addScaledVector(east, Math.sin(turn)), right = front.clone().cross(top)
+  const middle = globe(...chart.centre), x = new T.Vector3(0, 0, 1).cross(middle).normalize(), y = middle.clone().cross(x)
+  const local = new T.Matrix4().makeBasis(side, up, ahead.clone().negate()).transpose()
+  const world = new T.Matrix4().makeBasis(right, top, front.negate())
+  const map = new T.Matrix4().makeBasis(x, y, middle).transpose()
+  return map.multiply(world).multiply(local)
+}
+
+// 大気の縁からの高さ（地球の半径を1とする）と、その場所での太陽の高さ。星も地球に隠れ、大気でかすむ。
+const horizon = `
+  uniform vec3 earth, dawn; uniform vec2 ring;
+  const float air = .0042;
+  float height(vec3 v) { float b = dot(v, earth); return b > 0. ? sqrt(max(1. - b * b, 0.)) / ring.x - 1. : 9.; }`
+
+function cosmos(uniforms) {
+  const mesh = new T.Mesh(new T.SphereGeometry(50, 32, 16), new T.ShaderMaterial({
+    uniforms, side: T.BackSide, depthWrite: false, toneMapped: false, vertexShader: lookout,
+    fragmentShader: `varying vec3 dir; uniform sampler2D map, ground, lights; uniform vec3 frame; uniform mat3 sway, chart; uniform vec2 sheet; uniform float time, dim; ${noise} ${horizon}
+      void main() {
+        vec3 v = normalize(dir), color = vec3(0.);
+        float h = height(v), veil, s;
+        if (h > 0.) {
+          vec3 w = sway * v;
+          float ahead = max(-w.z, .02);
+          vec2 uv = vec2(.5 + w.x / ahead / frame.x * .5, (w.y / ahead - frame.y) / (frame.z - frame.y));
+          vec2 edge = smoothstep(vec2(-.02), vec2(.05), uv) * smoothstep(vec2(1.02), vec2(.95), uv);
+          vec3 c = texture2D(map, clamp(uv, .001, .999)).rgb;
+          color = c * c * c * vec3(3.0, 3.5, 4.3) * edge.x * edge.y;
+          veil = .88 * exp(-h / air);
+          s = dot(normalize(v * dot(v, earth) - earth), dawn);
+        } else {
+          float far = 1. / ring.x, b = dot(v, earth);
+          vec3 n = v * (far * b - sqrt(max(1. - far * far * (1. - b * b), 0.))) - earth * far;
+          vec3 g = chart * n;
+          vec2 uv = .5 + .5 * g.xy / max(g.z, .1) / sheet;
+          vec2 slip = max(abs(uv - .5) - .49, 0.);
+          float here = exp(-80. * dot(slip, slip) * 60.);
+          float mu = max(-dot(v, n), 0.);
+          s = dot(n, dawn);
+          vec3 white = pow(texture2D(ground, uv).rgb, vec3(2.2)) * here;
+          vec3 lamp = texture2D(lights, uv).rgb;
+          lamp *= lamp * lamp * 3. * here;
+          // 月明かりの雲と海。夜明けの側は、低い日差しで赤く染まる。
+          color = white * vec3(.150, .195, .290) + lamp * 9. * smoothstep(.0, -.10, s);
+          color += white * mix(vec3(1.5, .55, .22), vec3(1.5, 1.35, 1.15), smoothstep(.0, .22, s)) * smoothstep(-.03, .20, s);
+          veil = 1. - exp(-.11 / (mu + .052));
+          color *= 1. - veil * vec3(.55, .72, .92);
+        }
+        // 夜の側はごく淡い青、日の出の側は地表近くから橙、白、青の層になる。
+        float top = max(h, 0.) / air;
+        vec3 sky = vec3(.010, .024, .055);
+        sky += vec3(.10, .34, 1.) * 2.1 * smoothstep(-.34, .06, s) * smoothstep(-.34, .06, s);
+        sky += vec3(1., .36, .09) * 1.9 * exp(-pow((s + .02) / .11, 2.)) * exp(-top * 1.6);
+        color += sky * veil;
+        color += vec3(.06, .22, .80) * .7 * pow(smoothstep(-.42, .10, s), 3.) * exp(-top * .30) * step(0., h);
+        // 高さ約95kmで光る大気光。
+        float layer = exp(-pow((h - .0160) / .0017, 2.)) + .35 * exp(-pow((h - .028) / .010, 2.)) * step(0., h);
+        color += mix(vec3(.022, .058, .032), vec3(.040, .024, .018), smoothstep(.016, .032, h)) * layer * (1. - smoothstep(-.15, .1, s));
+        gl_FragColor = vec4(color * dim, 1.);
+      }`,
+  }))
+  mesh.frustumCulled = false
+  mesh.renderOrder = 5
+  return mesh
+}
+
+const turning = new T.Matrix4(), axis = new T.Vector3()
+/** ゆっくり軌道を進む。地図の端に出ないよう、長い時間をかけて行き来する。 */
+function fly({ time, sway, chart }, orbit) {
+  const along = Math.sin(time.value / 620)
+  // 進む向きは手前。地表が奥から近づき、星は地平線から昇る。
+  axis.set(0, 0, -1).cross(earth.at).normalize()
+  chart.value.setFromMatrix4(turning.makeRotationAxis(axis, 0.075 * along).premultiply(orbit))
+  sway.value.setFromMatrix4(turning.makeRotationAxis(axis, 0.045 * along))
+}
+
+// 1つ8バイト。向き、等級、色。実際の星表と、天の川に沿って散らした暗い星からなる。
+function starlight(data, uniforms) {
+  const count = data.byteLength / 8 | 0
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Int16Array(data), 4), 3, 0, true))
+  geometry.setAttribute('look', new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Uint8Array(data), 8), 2, 6, true))
+  geometry.setDrawRange(0, count)
+  const mesh = new T.Points(geometry, new T.ShaderMaterial({
+    uniforms: { ...uniforms, rows: { value: 1080 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+    vertexShader: `attribute vec2 look; varying vec3 glow; varying float size; uniform mat3 sway; uniform float rows, time, dim; ${horizon}
+      void main() {
+        vec3 v = normalize(position) * sway;
+        float mag = look.x * 14. - 2., bv = look.y * 2.4 - .4;
+        float h = height(v), power = pow(10., -.32 * (mag - 5.));
+        // 明るい星ほど、にじみの輪が広い。
+        float fine = max(rows / 1080., .6);
+        size = fine * clamp(3.2 + 2.2 * sqrt(power), 3.2, 17.);
+        vec3 tint = bv < .4 ? mix(vec3(.62, .76, 1.25), vec3(1.), clamp((bv + .3) / .7, 0., 1.)) : mix(vec3(1.), vec3(1.35, .82, .44), clamp((bv - .4) / 1.3, 0., 1.));
+        float shimmer = 1. + .16 * sin(time * (1.1 + fract(position.x * 91.7) * 1.7) + position.y * 400.) * smoothstep(7., 3., mag);
+        glow = tint * min(power * 1.7, 20.) * shimmer * dim * smoothstep(.0, 1., 1. - .95 * exp(-h / air)) * step(0., h);
+        gl_Position = h < 0. ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(v * 40. + cameraPosition, 1.);
+        gl_PointSize = size;
+      }`,
+    fragmentShader: `varying vec3 glow; varying float size; uniform float rows;
+      void main() {
+        float r = length(gl_PointCoord - .5) * size / max(rows / 1080., .6);
+        float halo = .022 / (1. + r * r * .7) * smoothstep(.5, .3, length(gl_PointCoord - .5));
+        gl_FragColor = vec4(glow * (exp(-r * r * 1.25) + halo), 1.);
+      }`,
+  }))
+  mesh.onBeforeRender = renderer => { mesh.material.uniforms.rows.value = renderer.getRenderTarget()?.height ?? innerHeight }
+  mesh.frustumCulled = false
+  mesh.renderOrder = 6
+  return mesh
+}
+
+// 手すりと、縁に埋めた灯り。寸法は art/nature_sets.py の handrail_parts と同じ。
+function handrail(group) {
+  const metal = new T.MeshStandardMaterial({ color: 0xd9dce0, metalness: 0.9, roughness: 0.3 })
+  const grip = new T.MeshStandardMaterial({ color: 0xe8a21c, metalness: 0.1, roughness: 0.42 })
+  const edge = court.x - 0.09, far = court.far + 0.09, pitch = 1.62, long = court.near - court.far, middle = (court.near + court.far) / 2 + 0.045
+  const place = (material, items) => {
+    const mesh = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 2, 14), material, items.length), m = new T.Matrix4(), q = new T.Quaternion()
+    const lie = { x: new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI / 2), z: new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2), y: q }
+    items.forEach(([axis, x, y, z, thick, reach], i) => mesh.setMatrixAt(i, m.compose(new T.Vector3(x, y, z), lie[axis], new T.Vector3(thick, reach, thick))))
+    mesh.receiveShadow = true
+    group.add(mesh)
+  }
+  const posts = [], bars = [], feet = []
+  const post = (x, z) => {
+    posts.push(['y', x, 0.5, z, 0.021, 0.5])
+    feet.push(['y', x, 0.012, z, 0.062, 0.012], ['y', x, 0.52, z, 0.031, 0.034], ['y', x, 1.0, z, 0.034, 0.036])
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= Math.floor(long / pitch); i++) post(side * edge, far + i * pitch)
+    for (const y of [0.52, 1.0]) bars.push(['z', side * edge, y, middle, 0.019, long / 2 - 0.045])
+  }
+  for (let i = 1; i < 6; i++) post(-edge + i * 2 * edge / 6, far)
+  for (const y of [0.52, 1.0]) bars.push(['x', 0, y, far, 0.019, edge])
+  place(metal, [...posts, ...feet])
+  place(grip, bars)
+  const strip = new T.MeshBasicMaterial({ color: color(0.75, 1.5, 2.4), toneMapped: false })
+  const rail = court.x - 0.015
+  group.add(merged([[0, -0.03, court.far + 0.004, court.x, 0.012, 0.008], ...[-1, 1].map(s => [s * rail, -0.03, middle, 0.012, 0.012, long / 2])], strip))
+}
+
 function merged(parts, material) {
   const mesh = new T.InstancedMesh(new T.BoxGeometry(2, 2, 2), material, parts.length)
   const m = new T.Matrix4()
@@ -482,7 +644,7 @@ function dappled(place) {
 
 /** 選ばれそうな場所の画像を先に取りに行く。 */
 export function fetchAhead(name) {
-  const parts = name === 'forest' ? ['far', 'mid', 'near', 'leaves'] : ['back']
+  const parts = { forest: ['far', 'mid', 'near', 'leaves'], space: ['galaxy', 'ground', 'lights'] }[name] ?? ['back']
   for (const part of [...parts, 'floor', 'shade', 'env']) new Image().src = `/${name}-${part}.webp`
 }
 
@@ -492,7 +654,7 @@ export function nature(name, { film, renderer, ready }) {
   const group = new T.Group()
   group.visible = false
   const files = []
-  let leaves, dapple
+  let leaves, dapple, orbit
   let waiting = 0, dropped = false, light
   const arrive = () => {
     if (--waiting || dropped) return
@@ -510,9 +672,23 @@ export function nature(name, { film, renderer, ready }) {
     files.push(map)
     return map
   }
-  const uniforms = { map: { value: image(name === 'forest' ? 'far' : 'back') }, frame: { value: new T.Vector3(half, place.low ?? low, high) }, time: { value: 0 }, dim: { value: 1 } }
+  const uniforms = { map: { value: image({ forest: 'far', space: 'galaxy' }[name] ?? 'back') }, frame: { value: new T.Vector3(half, place.low ?? low, high) }, time: { value: 0 }, dim: { value: 1 } }
   if (name === 'sea') group.add(sea(uniforms, place))
   else if (name === 'sky') group.add(backdrop(uniforms, drifting))
+  else if (name === 'space') {
+    Object.assign(uniforms, {
+      ground: { value: image('ground') }, lights: { value: image('lights') }, sway: { value: new T.Matrix3() }, chart: { value: new T.Matrix3() }, sheet: { value: chart.half },
+      earth: { value: earth.at }, dawn: { value: earth.dawn }, ring: { value: new T.Vector2(Math.sin(earth.radius), 0) },
+    })
+    uniforms.ground.value.anisotropy = uniforms.lights.value.anisotropy = 8
+    group.add(cosmos(uniforms))
+    waiting++
+    fetch('/space-stars.bin').then(file => file.ok ? file.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0)).then(data => {
+      if (!dropped) group.add(starlight(data, uniforms))
+      arrive()
+    })
+    orbit = charting()
+  }
   else {
     const far = grove(uniforms.map.value, uniforms, { side: 38, back: -34, near: 30, round: 20 })
     const mid = grove(image('mid'), uniforms, { side: 17, back: -20, near: 14, round: 9, cut: true })
@@ -532,6 +708,7 @@ export function nature(name, { film, renderer, ready }) {
   group.add(floor)
   if (name === 'sky') railing(group, uniforms)
   if (name === 'sea') mooring(group)
+  if (name === 'space') handrail(group)
   if (place.leaves) {
     leaves = image('leaves')
     dapple = dappled(place)
@@ -553,6 +730,7 @@ export function nature(name, { film, renderer, ready }) {
       uniforms.time.value = quiet.matches ? 12 : now / 1000 % 36000
       uniforms.dim.value = dim
       floor.material.uniforms.gain.value.setScalar(dim)
+      if (orbit) fly(uniforms, orbit)
       if (leaves) floor.material.uniforms.stir.value = uniforms.time.value + 1
     },
     dispose() {

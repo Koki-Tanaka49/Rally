@@ -69,6 +69,8 @@ export const english = {
   '沖に浮かぶ木のデッキ': 'A timber deck out on the water',
   '空': 'Sky',
   '雲海を見下ろすテラス': 'A terrace above the clouds',
+  '宇宙': 'Space',
+  '星空と地球を望むデッキ': 'A deck among the stars, high above Earth',
   '白グリッド': 'White Grid',
   '白一色の静かな空間': 'A quiet, all-white space',
 

@@ -529,3 +529,112 @@ def forest(stage):
         for c in list(o.users_collection):
             c.objects.unlink(o)
         layers['near'].objects.link(o)
+
+
+# ---- 宇宙: 地球を見下ろす宇宙ステーションのデッキ ----------------------------------------
+def handrail_parts(edge=4.84, far=-7.2, near=13.0, pitch=1.62):
+    """手すり。支柱と横棒の位置は public/nature.js と同じ。"""
+    posts, bars = [], []
+    for s in (-1, 1):
+        for i in range(int((near - far) / pitch) + 1):
+            posts.append(((s * (edge - .09), .5, far + .09 + i * pitch), (.022, .5, .022)))
+        for y in (.52, 1.0):
+            bars.append(((s * (edge - .09), y, (near + far) / 2 + .045), (.019, .019, (near - far) / 2 - .045)))
+    for i in range(1, 6):
+        posts.append(((-edge + .09 + i * (2 * edge - .18) / 6, .5, far + .09), (.022, .5, .022)))
+    for y in (.52, 1.0):
+        bars.append(((0, y, far + .09), (edge - .09, .019, .019)))
+    return posts, bars
+
+
+def space(stage):
+    def panel(title, pale, deep, rough):
+        """塗装した外板。塗りのむら、擦り傷、手あかでつやが変わる。"""
+        s = Shade(stage, title)
+        at = shifted(s)
+        one, two = tone(s)
+        cloud = s.noise(at, 1.6, 8, .62, .4)
+        fine = s.noise(at, 42, 4, .7)
+        scratch = s.noise(s.place((90, 1.4, 20)), 1, 3, .6, .6)
+        across = s.noise(s.place((1.7, 70, 20)), 1, 3, .6, .8)
+        color = s.mix(deep, pale, s.ramp(cloud, (.30, .25), (.66, 1.)))
+        color = s.mix(color, s.ramp(one, (0, (.80, .82, .85)), (.6, (1., 1., 1.)), (1, (1.16, 1.15, 1.12))), 1, 'MULTIPLY')
+        worn = s.math('MAXIMUM', s.ramp(scratch, (.66, 0.), (.74, 1.)), s.ramp(across, (.68, 0.), (.75, 1.)))
+        color = s.mix(color, (.42, .43, .45), s.math('MULTIPLY', worn, .22))
+        gloss = s.math('ADD', s.math('MULTIPLY', cloud, .22), s.math('MULTIPLY', two, .08))
+        s.finish(color, s.math('ADD', gloss, rough), s.bump(fine, .06, .002, s.bump(cloud, .08, .006)))
+        return s.m
+    dark = panel('graphite', (.085, .091, .104), (.066, .071, .082), .24)
+    pale = panel('ceramic', (.50, .51, .52), (.44, .45, .465), .28)
+    trim = panel('titanium', (.17, .176, .188), (.135, .14, .152), .22)
+    gold = stage.material('gold', (.62, .36, .07), .32, .9)
+    steel = stage.material('bolt', (.50, .50, .52), .28, 1)
+    under = stage.material('under', (.012, .013, .015), .8)
+
+    edge, far, near = 4.84, -7.2, 13.0
+    rng = random.Random(5)
+    gap, border = .007, .46
+    columns = 6
+    wide = (2 * edge - 2 * border) / columns
+    groups = {'dark': [], 'pale': [], 'trim': [], 'gold': []}
+    bolts = []
+
+    def add(kind, x0, x1, z0, z1, studs=True):
+        groups[kind].append((x0 + gap, x1 - gap, z0 + gap, z1 - gap))
+        if studs:
+            for x in np.linspace(x0 + .055, x1 - .055, max(2, round((x1 - x0) / .36) + 1)):
+                bolts.extend([(x, z0 + .055), (x, z1 - .055)])
+            for z in np.linspace(z0 + .055, z1 - .055, max(2, round((z1 - z0) / .36) + 1))[1:-1]:
+                bolts.extend([(x0 + .055, z), (x1 - .055, z)])
+    row, z = 0, far + border
+    while z < near:
+        for i in range(columns):
+            x = -edge + border + i * wide
+            kind = 'pale' if i in (0, columns - 1) and row % 4 != 2 else 'dark'
+            cut = rng.random()
+            if cut < .16:
+                # 点検口。ひとまわり小さなふたを、枠の中に収める。
+                m = wide * .20
+                add(kind, x, x + wide, z, z + m, False)
+                add(kind, x, x + wide, z + wide - m, z + wide, False)
+                add(kind, x, x + m, z + m, z + wide - m, False)
+                add(kind, x + wide - m, x + wide, z + m, z + wide - m, False)
+                add('trim', x + m, x + wide - m, z + m, z + wide - m)
+            elif cut < .32:
+                for a in range(2):
+                    add(kind, x + a * wide / 2, x + (a + 1) * wide / 2, z, z + wide)
+            elif cut < .44:
+                for a in range(2):
+                    add(kind, x, x + wide, z + a * wide / 2, z + (a + 1) * wide / 2)
+            else:
+                add(kind, x, x + wide, z, z + wide)
+        z += wide
+        row += 1
+    # 縁を回る枠と、その内側を走る金色の配管
+    long = wide * 2
+    for s_ in (-1, 1):
+        z = far + border
+        while z < near:
+            a, b = sorted((s_ * edge, s_ * (edge - border + .10)))
+            add('trim', a, b, z, z + long)
+            z += long
+        a, b = sorted((s_ * (edge - border + .10), s_ * (edge - border)))
+        groups['gold'] += [(a + .02, b - .02, z0 + .01, z0 + wide - .01) for z0 in np.arange(far + border, near, wide)]
+    for i in range(4):
+        a = -edge + i * edge / 2
+        add('trim', a, a + edge / 2, far, far + border)
+    for title, material, chamfer in (('dark', dark, .006), ('pale', pale, .006), ('trim', trim, .008), ('gold', gold, .012)):
+        slabs(stage, title, groups[title], material, chamfer, tilt=.0005)
+    # 頭の低いボルト
+    v, f = [], []
+    for x, z in bolts:
+        at = len(v)
+        for r, y in ((.0125, 0), (.0115, .0035), (.0055, .0035), (.0055, .0005)):
+            v += [G(x + r * math.cos(k * math.pi / 5), y, z + r * math.sin(k * math.pi / 5)) for k in range(10)]
+        f += [(at + j * 10 + k, at + (j + 1) * 10 + k, at + (j + 1) * 10 + (k + 1) % 10, at + j * 10 + (k + 1) % 10) for j in range(3) for k in range(10)]
+        f.append(tuple(at + 30 + k for k in range(10)))
+    stage.mesh('bolts', v, f, steel)
+    stage.boxes('bed', [((0, -.10, (near + far) / 2), (edge - .01, .08, (near - far) / 2 - .01))], under)
+    posts, bars = handrail_parts()
+    for o in (stage.boxes('posts', posts, steel), stage.boxes('bars', bars, steel)):
+        o.visible_camera = False
