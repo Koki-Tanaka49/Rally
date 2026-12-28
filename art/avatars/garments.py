@@ -56,7 +56,7 @@ def shift_at(stops, more, at):
 
 def sleeve(rig, name, body, tube, end=0.055, extra=(0.10, 0.12), wide=0.05, start=-0.20, **k):
     """袖。body は腕の形、tube は袖の始まりの形。肩口と袖口を留める。end は手首から袖口までの長さ。"""
-    top = rig.shoulder + rig.upper * start * 0.46
+    top = rig.shoulder + rig.upper * start * rig.arm
     hem = rig.wrist - rig.lower * end
     stops = [top, rig.elbow, hem]
     k = dict(dict(edge=0.0105, stiff=5, gravity=.7, frames=45), **k)

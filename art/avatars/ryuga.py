@@ -6,10 +6,12 @@ from hair import Hair, strands
 from hands import hand
 from human import body
 from rig import Rig
+from physique import Physique
 from studio import Avatar
 
 rig = Rig(.220)
 avatar = av = Avatar('ryuga', rig, detail=0.80)
+av.physique = Physique(rig, Rig(.282, .030, hip=.130, seat=-.470, arm=.54, leg=.475), wide={-.34: 1.24, -.1: 1.25}, deep={-.45: 1.14, -.26: 1.24, -.06: 1.10, .1: 1.2}, arm=(1.40, 1.34, 1.16), leg=(1.14, 1.08, 1.02), head=1.16, foot=1.24)
 rng = np.random.default_rng(2)
 
 
@@ -182,7 +184,7 @@ def trimmed(s):
 
 sm = rig.shins
 bound = lambda p, n: (lambda q: .0022 * (((q[:, 1] + .015 * np.arctan2(q[:, 0], q[:, 2])) / .026) % 1) ** .8 + .0004 * noise(p, 90))(inside(sm, p))
-gaiter = both(grow(B, .0085), place(between(-.262, -.080), sm), lambda x, y, z: -x, capsule(rig.knee, rig.ankle, .13, .08), k=.004)
+gaiter = both(grow(B, .0085), place(between(-.262, -.098), sm), lambda x, y, z: -x, capsule(rig.knee, rig.ankle, .13, .08), k=.004)
 tiedown = place(lambda x, y, z: np.sqrt((np.sqrt(x * x + z * z * .86) - .064) ** 2 * .7 + (y + .106) ** 2) - .0125, sm)
 av.part('leg', (baggy, sewn(baggy, PANTS.but(paint=trimmed)), 1.1, 1.1), (gaiter, WRAP.but(bump=bound), 1.2, .9), (tiedown, SASH, 1.2, .8), step=.0030, reach=.10)
 

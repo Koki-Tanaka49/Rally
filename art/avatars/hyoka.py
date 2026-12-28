@@ -6,10 +6,12 @@ from hands import hand
 from human import body
 from rig import Rig, local, place
 from shoes import greaved
+from physique import Physique
 from studio import Avatar
 
 rig = Rig(.200)
 avatar = av = Avatar('hyoka', rig, detail=0.65)
+av.physique = Physique(rig, Rig(.190, .050, hip=.106, seat=-.525, arm=.50, leg=.635), wide={-.34: .88}, deep={-.34: .90, 0: .97}, arm=(.95, .92, .94), leg=(.95, .92, .92), head=.95)
 brushed = lambda p, n: .00022 * noise(p * [1, .12, 1], 380) + .0002 * noise(p, 60)
 
 

@@ -58,6 +58,7 @@ export function streamer(root, anchor, body, { chains, spring, drag, weight }, g
     if (moved) p.copy(spot.applyMatrix4(trunk))
   }
   function swing() {
+    const size = root.scale.x
     for (const { rest, now, last, spans } of strands) {
       now[0].copy(rest[0]).applyMatrix4(place)
       for (let i = 1; i < now.length; i++) {
@@ -68,7 +69,7 @@ export function streamer(root, anchor, body, { chains, spring, drag, weight }, g
         goal.copy(rest[i]).applyMatrix4(place)
         p.lerp(goal, spring * (1 - 0.65 * i / now.length))
         clear(p, rest[i])
-        move.subVectors(p, now[i - 1]).setLength(spans[i - 1])
+        move.subVectors(p, now[i - 1]).setLength(spans[i - 1] * size)
         p.copy(now[i - 1]).add(move)
       }
     }

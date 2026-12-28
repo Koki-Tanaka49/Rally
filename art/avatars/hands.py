@@ -5,7 +5,7 @@ from studio import Paint
 rows = (('finger0', .050, .0136, .0126), ('finger1', .036, .0126, .0116), ('finger2', .030, .0117, .0096))
 
 
-def hand(av, skin, nail=None, back=None, seam=None, big=1.0, pad=None):
+def hand(av, skin, nail=None, back=None, seam=None, big=1.0, pad=None, gauntlet=None):
     """skin は手のひらと指、nail を渡すと爪、back を渡すと甲と指に載せる当て革や装甲。"""
     from cloths import painted
     skin, nail, back = (m and painted(m) for m in (skin, nail, back))
@@ -22,6 +22,9 @@ def hand(av, skin, nail=None, back=None, seam=None, big=1.0, pad=None):
     if back:
         layers.append((both(grow(palm, .005), below(-.006), lambda x, y, z: np.abs(z - .004) - .044, lambda x, y, z: np.abs(x) - .050 * b, k=.007), back, 1.6, 1))
         layers.append((union(*[ellipsoid(((i - 1.5) * .0305 * b, -.0165, .054), (.0135 * b, .0085, .0125)) for i in range(4)]), back, 1.6, 1))
+    if gauntlet:
+        # 手首を曲げても袖口とのすき間が見えないよう、手袋の筒を袖の中まで伸ばす。
+        layers += [(f, painted(m), 1.3, 1) for f, m in gauntlet]
     av.part('palm', *layers, step=.0024, reach=.05)
     for name, l, r0, r1 in rows:
         tip = name == 'finger2'

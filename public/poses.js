@@ -43,7 +43,7 @@ const signatures = {
   // 無重力に身を任せて浮き、手を差し伸べる。
   comet: {
     windup: { body: [0, 1.38, 0], lean: [0.2, 0, 0], right: [-0.6, -0.4, 0.2], left: [0.55, -0.4, 0.2] },
-    hold: { body: [0, 1.62, 0], hop: 0.2, lean: [0.12, 0.24, 0.16], head: [-0.1, -0.2, -0.06], right: [-0.74, 0.16, -0.02], racket: [0.1, PI, -0.95], left: [0.42, 0.12, 0.62], palmL: [0, 1, 0.3], open: 0.75, airR: 1, airL: 1, legR: [-0.26, -0.72, -0.46], legL: [0.2, -0.6, 0.3] },
+    hold: { body: [0, 1.62, 0], hop: 0.3, lean: [0.1, 0.3, -0.2], head: [-0.06, -0.24, 0.08], right: [-0.78, 0.1, 0.16], racket: [0.1, PI, -0.95], left: [0.74, 0.3, 0.3], palmL: [0.2, -0.2, 1], open: 0.8, airR: 1, airL: 1, legR: [-0.38, -1.28, -0.36], legL: [0.42, -1.18, 0.36], toes: [0.7, 0.12] },
     live(p, t, on) {
       p.hop += 0.06 * on * Math.sin(t * 1.3)
       p.lean[2] += 0.07 * on * Math.sin(t * 0.8)
@@ -90,7 +90,7 @@ const signatures = {
   // 腰を落とし、両腕を張って威圧する。
   magma: {
     windup: { body: [0, 1.58, -0.04], lean: [-0.2, 0, 0], head: [-0.2, 0, 0], right: [-0.72, 0.1, 0.1], racket: [0.1, PI, -1.2], left: [0.72, 0.1, 0.1] },
-    hold: { body: [0, 1.36, 0.04], lean: [0.3, 0.1, 0], head: [-0.06, -0.06, 0], right: [-0.62, -0.22, 0.42], racket: [0.15, PI, -0.9], left: [0.66, -0.2, 0.42], palmL: [-1, 0, -0.4], open: 0.1, footR: [-0.5, 0], footL: [0.5, 0.06] },
+    hold: { body: [0, 1.36, 0.04], lean: [0.3, 0.1, 0], head: [-0.06, -0.06, 0], right: [-0.52, -0.2, 0.44], racket: [0.15, PI, -0.42], left: [0.66, -0.2, 0.42], palmL: [-1, 0, -0.4], open: 0.1, footR: [-0.5, 0], footL: [0.5, 0.06] },
     live(p, t, on) {
       const heave = on * Math.sin(t * 2)
       p.body[1] += 0.022 * heave

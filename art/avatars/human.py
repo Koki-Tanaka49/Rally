@@ -32,7 +32,7 @@ def fit(rig, sex='male', muscle=.5, girth=1.0, arm=1.0, leg=1.0, depth=1.0, wais
     """rig の姿勢に合わせた頂点。girth、arm、leg は太さ、depth は胴の厚み、waist は腰まわりの倍率。"""
     v, j = figure(sex, muscle, **more)
     S, H = j['l-shoulder'], j['l-upper-leg']
-    ky = .551 / (S[1] - H[1])
+    ky = (rig.shoulder[1] - rig.hip[1]) / (S[1] - H[1])
     k = ky * girth
     left = v * [1, 1, 1]
     left[:, 0] = np.abs(left[:, 0])
@@ -47,12 +47,12 @@ def fit(rig, sex='male', muscle=.5, girth=1.0, arm=1.0, leg=1.0, depth=1.0, wais
     # 胴。肩と股の位置が rig と重なるように、高さごとに幅を合わせる。
     y = left[:, 1]
     t = np.clip((y - H[1]) / (S[1] - H[1]), -.3, 1.4)
-    wide = (.112 / H[0]) * (1 - t) + rig.shoulder[0] / S[0] * t
+    wide = (rig.hip[0] / H[0]) * (1 - t) + rig.shoulder[0] / S[0] * t
     # 首と頭は幅を広げすぎない。
     up = np.clip((y - S[1] - .1) / .6, 0, 1)
     wide = wide * (1 - up) + k * up
     waisted = 1 + (waist - 1) * np.exp(-((t - .38) / .22) ** 2)
-    trunk = np.stack([left[:, 0] * wide * waisted, (y - S[1]) * ky + .035, (left[:, 2] - (S[2] + H[2]) / 2) * k * depth * waisted], 1)
+    trunk = np.stack([left[:, 0] * wide * waisted, (y - S[1]) * ky + rig.shoulder[1], (left[:, 2] - (S[2] + H[2]) / 2) * k * depth * waisted], 1)
     # 首は rig の頭の付け根へ、少し前に傾ける。
     trunk[:, 2] += .20 * np.clip(trunk[:, 1] - .10, 0, .2)
     put('trunk', trunk)

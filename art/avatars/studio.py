@@ -377,6 +377,8 @@ class Avatar:
         from rig import Rig
         self.detail, self.quality = detail, quality
         self.name, self.parts, self.chains, self.rig = name, {}, {}, rig or Rig()
+        # 作り終えてから別の体型へ移すときの Physique。
+        self.physique = None
 
     def part(self, name, *layers, step=0.003, reach=0.09, tex=1.0, group=None):
         """layers は (形, 素材[, 面の細かさ[, 画像の細かさ]])。group が同じ部品どうしは影を落とし合う。"""
@@ -446,6 +448,7 @@ def make(av, out):
         mine = [k for k, j in enumerate(jobs) if j[0] == name]
         lo, hi = lo_hi[name]
         for lite in (False, True):
+            lo, hi = lo_hi[name]
             V, N, U, I, K, base, furs = [], [], [], [], [], 0, []
             for k in mine:
                 paint = p['layers'][jobs[k][1]][1]
@@ -463,6 +466,14 @@ def make(av, out):
                 base += len(v)
             V, N, U, I, K = (np.concatenate(a) for a in (V, N, U, I, K))
             V = np.clip(V, lo, hi)
+            still, anchor = V, name in av.chains and av.chains[name]['anchor']
+            if av.physique:
+                N = av.physique.turn(name, V, N, anchor)
+                V = av.physique.move(name, V, anchor).astype(F)
+                if not lite:
+                    edges = V.min(0) - 1e-3, V.max(0) + 1e-3
+                lo, hi = edges
+                V = np.clip(V, lo, hi)
             entry = dict(lo=np.round(lo.astype(float), 5).tolist(), size=np.round((hi - lo).astype(float), 5).tolist(), vertices=len(V), triangles=len(I), uv=True)
             if furs:
                 entry['fur'] = furs
@@ -470,11 +481,11 @@ def make(av, out):
                       I.astype('<u4' if len(V) > 65535 else '<u2')]
             skin = name if name in skins else None
             if name in av.chains:
-                index, w = chain_weights(av.chains[name]['chains'], V)
+                index, w = chain_weights(av.chains[name]['chains'], still)
                 entry['soft'] = True
                 blocks += [index.astype('u1'), np.round(w * 255).astype('u1')]
             elif skin:
-                index, w = packed(skins[skin](av.rig, V.astype(float)))
+                index, w = packed(skins[skin](av.rig, still.astype(float)))
                 entry['soft'] = True
                 blocks += [index.astype('u1'), w.astype('u1')]
             entry['at'] = put(*blocks)
@@ -487,7 +498,7 @@ def make(av, out):
         images[name] = [put(data), len(data)]
     head['maps'] = images
     if av.chains:
-        head[''] = av.chains
+        head[''] = {name: dict(c, chains=[av.physique.move(name, k, c['anchor']).round(5).tolist() for k in c['chains']]) if av.physique else c for name, c in av.chains.items()}
     text = json.dumps(head, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     out.mkdir(exist_ok=True)

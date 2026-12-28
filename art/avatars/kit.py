@@ -152,20 +152,24 @@ def limbtube(rows, power=2.1, y0=-0.24, y1=0.24):
     return loft([[y, w, d, c] for y, w, d, c in rows], power)
 
 
-def upper_arm(r=0.066, power=2.1):
-    return union(limbtube([[-0.25, r * .78, r * .80, 0], [-0.12, r * .90, r * .95, 0], [0.03, r * 1.0, r * 1.10, 0.002], [0.14, r * 1.12, r * 1.18, 0], [0.235, r * 1.02, r * 1.05, 0], [0.29, r * .62, r * .62, 0]], power), ball((0, -0.23, 0), r * .80), k=0.02)
+def lengthened(rows, k):
+    return [[y * k, *rest] for y, *rest in rows]
 
 
-def lower_arm(r=0.055, wrist=0.036, power=2.1):
-    return union(limbtube([[-0.215, wrist, wrist, 0], [-0.12, wrist * 1.12, wrist * 1.2, 0], [0.04, r * .96, r * 1.02, 0.002], [0.14, r * 1.04, r * 1.08, 0.002], [0.235, r * .98, r * .98, 0]], power), ball((0, 0.23, 0), r * .98), k=0.02)
+def upper_arm(r=0.066, power=2.1, long=0.46):
+    return union(limbtube(lengthened([[-0.25, r * .78, r * .80, 0], [-0.12, r * .90, r * .95, 0], [0.03, r * 1.0, r * 1.10, 0.002], [0.14, r * 1.12, r * 1.18, 0], [0.235, r * 1.02, r * 1.05, 0], [0.29, r * .62, r * .62, 0]], long / 0.46), power), ball((0, -0.23 * long / 0.46, 0), r * .80), k=0.02)
 
 
-def upper_leg(r=0.094, power=2.15):
-    return union(limbtube([[-0.27, r * .72, r * .76, 0.006], [-0.14, r * .84, r * .92, 0.008], [0.02, r * .98, r * 1.10, 0.006], [0.15, r * 1.05, r * 1.16, 0], [0.24, r * .98, r * 1.05, 0], [0.30, r * .6, r * .6, 0]], power), ball((0, -0.26, 0.004), r * .73), k=0.02)
+def lower_arm(r=0.055, wrist=0.036, power=2.1, long=0.46):
+    return union(limbtube(lengthened([[-0.215, wrist, wrist, 0], [-0.12, wrist * 1.12, wrist * 1.2, 0], [0.04, r * .96, r * 1.02, 0.002], [0.14, r * 1.04, r * 1.08, 0.002], [0.235, r * .98, r * .98, 0]], long / 0.46), power), ball((0, 0.23 * long / 0.46, 0), r * .98), k=0.02)
 
 
-def lower_leg(r=0.074, ankle=0.046, power=2.1):
-    return union(limbtube([[-0.24, ankle, ankle * 1.08, 0.002], [-0.14, ankle * 1.12, ankle * 1.24, -0.004], [0.02, r * .94, r * 1.12, -0.014], [0.12, r * 1.0, r * 1.16, -0.012], [0.22, r * .90, r * .94, 0]], power), ball((0, 0.255, 0.004), r * .92), k=0.02)
+def upper_leg(r=0.094, power=2.15, long=0.52):
+    return union(limbtube(lengthened([[-0.27, r * .72, r * .76, 0.006], [-0.14, r * .84, r * .92, 0.008], [0.02, r * .98, r * 1.10, 0.006], [0.15, r * 1.05, r * 1.16, 0], [0.24, r * .98, r * 1.05, 0], [0.30, r * .6, r * .6, 0]], long / 0.52), power), ball((0, -0.26 * long / 0.52, 0.004), r * .73), k=0.02)
+
+
+def lower_leg(r=0.074, ankle=0.046, power=2.1, long=0.52):
+    return union(limbtube(lengthened([[-0.24, ankle, ankle * 1.08, 0.002], [-0.14, ankle * 1.12, ankle * 1.24, -0.004], [0.02, r * .94, r * 1.12, -0.014], [0.12, r * 1.0, r * 1.16, -0.012], [0.22, r * .90, r * .94, 0]], long / 0.52), power), ball((0, 0.255 * long / 0.52, 0.004), r * .92), k=0.02)
 
 
 def head_skin(jaw=1.0, chin=1.0):

@@ -3,10 +3,11 @@ from kit import *
 from garments import *
 from cloths import *
 from hands import hand
-from rig import Rig
+from visage import enlarged
+from rig import Rig, unit
 from studio import Avatar
 
-rig = Rig(.244)
+rig = Rig(.335, .020, hip=.168, seat=-.500, arm=.53, leg=.43, flank=.03)
 avatar = av = Avatar('magma', rig, detail=.52, quality=(62, 70, 62))
 
 
@@ -26,6 +27,9 @@ def heat(s):
     """奥ほど白熱し、表に近いところは赤く冷める。"""
     n = np.clip(.5 + .6 * noise(s.p, 34) + .35 * noise(s.p, 90, 1), 0, 1)
     s.color[:] = np.stack([np.full(len(n), .90), .060 + .22 * n ** 2, .004 + .030 * n ** 4], 1)
+    # 冷えて固まりかけた皮が、ところどころに浮く。
+    a, b = cells(s.p + .010 * noise(s.p, 40)[:, None], 34, 5)
+    s.mix(np.clip((b - a) * 7 - .75 + .5 * noise(s.p, 50, 7), 0, 1) * .96, '#241c1a', glow=0)
 
 
 LAVA = Paint((.9, .1, .01), .6, glow=.52, paint=heat, bump=lambda p, n: .0014 * noise(p, 70))
@@ -63,7 +67,7 @@ BASALT = Paint('#453d3a', .86, kind=ROCK, paint=rock_paint, bump=craggy)
 DARKROCK = Paint('#2a2525', .82, kind=ROCK, paint=rock_paint, bump=craggy)
 
 
-def rocks(f, seed, count, lo, hi, gap=.0030, rise=.012, skin=.012):
+def rocks(f, seed, count, lo, hi, gap=.0016, rise=.012, skin=.013):
     """ボロノイの境目で岩を割り、かけらごとに高さを変える。"""
     rng = np.random.default_rng(seed)
     pts = (rng.uniform(0, 1, (count, 3)) * (np.array(hi) - lo) + lo).astype(F)
@@ -106,24 +110,34 @@ eyes = mirror(turn(ellipsoid((0.050, 0.004, 0.124), (0.030, 0.0125, 0.024)), 'z'
 jaw = both(box((0, -0.105, 0.078), (0.084, 0.036, 0.062), 0.016), k=.004)
 fang = mirror(union(capsule((0.050, -0.090, 0.138), (0.054, -0.044, 0.146), .013, .003), capsule((0.020, -0.086, 0.142), (0.021, -0.062, 0.148), .009, .002)))
 horn = union(*[crystal(b, t, r) for b, t, r in (((.0, .08, -.02), (0, .275, -.075), .036), ((.052, .072, -.02), (.110, .235, -.065), .030), ((-.052, .072, -.02), (-.110, .220, -.065), .030), ((.030, .05, -.09), (.060, .200, -.185), .026), ((-.030, .05, -.09), (-.060, .190, -.185), .026))])
-skull = rocks(head, 5, 34, (-.14, -.16, -.14), (.14, .15, .14), gap=.0018, rise=.006, skin=.008)
-av.part('head', (cut(skull, grow(eyes, .006), k=.004), scorched(skull), 1.3, 1.3), (head, LAVA, .6), (brow, DARKROCK, 1.5), (eyes, mat((1, .62, .16), .4, glow=1), 1.6), (jaw, DARKROCK, 1.4), (fang, Paint('#c9b9a0', .5, bump=lambda p, n: .0008 * noise(p * [1, .2, 1], 160)), 1.6), (horn, SHARD, 1.2), step=.0042, reach=.05)
-body = union(loft([[-0.50, 0.150, 0.130, 0], [-0.40, 0.150, 0.128, 0.004], [-0.26, 0.176, 0.146, 0.006], [-0.10, 0.232, 0.176, 0.006], [0.03, 0.246, 0.178, -0.008], [0.12, 0.190, 0.150, -0.020], [0.20, 0.10, 0.10, 0.0]], 2.3), mirror(ellipsoid((0.105, -0.045, 0.118), (0.108, 0.088, 0.070))), k=.05)
-hump = union(crystal((.09, .06, -.13), (.20, .27, -.24), .046), crystal((-.09, .06, -.13), (-.19, .25, -.25), .046), crystal((0, .05, -.15), (0, .20, -.32), .040), crystal((.15, -.05, -.13), (.28, .06, -.27), .032), crystal((-.15, -.05, -.13), (-.28, .05, -.27), .032))
-core = union(ball((0, -.052, .204), .044), k=.01)
-ring = union(torus((0, -.052, .212), .054, .013, 'z'), k=.01)
-stone('torso', body, 11, 74, (-.27, -.52, -.2), (.27, .2, .2), (hump, SHARD, .9), (core, LAMP, 1.2), (ring, IRON, 1.2))
-hips = seat(.186, .146)
-belt = both(grow(hips, .030), between(-.462, -.412), k=.010)
-stone('pelvis', hips, 7, 26, (-.2, -.63, -.16), (.2, -.38, .16), (belt, IRON, 1.0), (box((0, -.437, .172), (.046, .040, .018), .008), TEAM, 1.2))
-arm = upper_arm(.092)
-boulder = union(ellipsoid((.022, .195, 0), (.150, .128, .142)), arm, k=.03)
-stone('upperArm', boulder, 3, 40, (-.14, -.25, -.15), (.18, .32, .15), (union(crystal((.09, .27, 0), (.17, .42, -.02), .032), crystal((.12, .23, .06), (.24, .32, .07), .024), crystal((.12, .23, -.06), (.23, .33, -.09), .026)), SHARD, 1.0))
-fore = union(lower_arm(.092, .070), ellipsoid((0, .02, 0), (.108, .150, .112)), k=.03)
-stone('forearm', fore, 9, 34, (-.12, -.24, -.12), (.12, .28, .12), (both(grow(fore, .032), between(-.150, -.108), k=.008), IRON, .9), (both(grow(fore, .041), between(-.137, -.121), k=.004), LAMP, .8))
-stone('thigh', upper_leg(.128), 21, 34, (-.15, -.3, -.15), (.15, .3, .16))
-stone('shin', union(lower_leg(.108, .088), ellipsoid((0, .21, .05), (.09, .09, .08)), k=.03), 23, 32, (-.13, -.27, -.14), (.13, .31, .14), (both(grow(lower_leg(.108, .088), .030), between(-.150, -.108), k=.008), IRON, .8))
-outline = lambda x, y, z: (length(np.abs(x) / .112, (z - .058) / .182) - 1) * .11
-foot = union(both(outline, lambda x, y, z: y - (.036 - .30 * np.clip(z, 0, .2)), above(-.098), k=.04), k=.01)
-stone('shoe', foot, 31, 18, (-.12, -.11, -.13), (.12, .06, .25))
-hand(av, BASALT.but(paint=ashen), back=DARKROCK, big=1.20)
+skull = grow(head, .008)
+skull.crack = rocks(head, 5, 30, (-.14, -.16, -.14), (.14, .15, .14)).crack
+av.part('head', *enlarged([(cut(skull, grow(eyes, .006), k=.004), scorched(skull), 1.3, 1.3), (brow, DARKROCK, 1.5), (eyes, mat((1, .62, .16), .4, glow=1), 1.6), (jaw, DARKROCK, 1.4), (fang, Paint('#c9b9a0', .5, bump=lambda p, n: .0008 * noise(p * [1, .2, 1], 160)), 1.6), (horn, SHARD, 1.2)], 1.22, (0, 0, .01)), step=.0042, reach=.05)
+# 肩と背中が盛り上がり、腰へ向かって細くなる、逆三角の大きな胴。首は岩に埋もれる。
+body = union(loft([[-0.52, 0.205, 0.165, 0.004], [-0.42, 0.216, 0.176, 0.010], [-0.28, 0.244, 0.200, 0.014], [-0.12, 0.326, 0.236, 0.006], [0.02, 0.352, 0.232, -0.020], [0.13, 0.290, 0.200, -0.050], [0.22, 0.180, 0.150, -0.080], [0.28, 0.08, 0.08, -0.09]], 2.3),
+             mirror(ellipsoid((0.150, -0.060, 0.158), (0.150, 0.112, 0.086))), mirror(ellipsoid((.200, .130, -.050), (.140, .100, .130))), ellipsoid((0, -.02, -.170), (.230, .200, .100)), k=.05)
+hump = union(crystal((.13, .10, -.20), (.27, .37, -.33), .064), crystal((-.13, .10, -.20), (-.25, .33, -.35), .060), crystal((0, .06, -.23), (.01, .27, -.44), .054), crystal((.22, -.05, -.18), (.40, .09, -.34), .044), crystal((-.22, -.05, -.18), (-.40, .07, -.35), .046), crystal((.06, -.16, -.22), (.10, -.09, -.41), .038), crystal((-.08, -.14, -.22), (-.15, -.05, -.40), .036))
+core = union(ball((0, -.095, .262), .060), k=.01)
+ring = union(torus((0, -.095, .268), .074, .020, 'z'), k=.01)
+stone('torso', body, 11, 92, (-.38, -.54, -.28), (.38, .28, .26), (hump, SHARD, .9), (core, LAMP, 1.2), (ring, IRON, 1.2))
+hips = union(seat(.250, .186), mirror(ellipsoid((.13, -.50, 0), (.150, .120, .165))), k=.06)
+belt = both(grow(hips, .030), between(-.470, -.410), k=.010)
+stone('pelvis', hips, 7, 30, (-.29, -.65, -.2), (.29, -.36, .2), (belt, IRON, 1.0), (box((0, -.440, .214), (.056, .046, .020), .008), TEAM, 1.2))
+# 手足の部品は、まんなかが原点で、+Y が胴側。
+up, low = rig.arm / 2, rig.leg / 2
+boulder = union(ellipsoid((.030, up - .030, 0), (.195, .175, .190)), ellipsoid((.004, -.03, .012), (.128, .190, .132)), capsule((0, up, 0), (0, -up, 0), .105), k=.05)
+stone('upperArm', boulder, 3, 46, (-.18, -.30, -.2), (.24, .42, .2), (union(crystal((.12, up + .06, 0), (.25, up + .26, -.03), .044), crystal((.16, up + .02, .08), (.34, up + .13, .10), .034), crystal((.16, up + .02, -.08), (.33, up + .15, -.13), .036)), SHARD, 1.0))
+# 岩の籠手のような、太い前腕。手首で少しくびれる。
+fore = union(ellipsoid((0, .035, 0), (.158, .205, .162)), capsule((0, up, 0), (0, -up + .02, 0), .108, .064), k=.05)
+wrist = capsule((0, up, 0), (0, -up + .02, 0), .150, .064)
+band = lambda more, a, b, k: both(grow(wrist, more), between(a, b), k=k)
+stone('forearm', fore, 9, 42, (-.18, -.28, -.18), (.18, .30, .18), (band(.027, -.205, -.150, .008), IRON, .9), (band(.033, -.185, -.170, .004), LAMP, .8), (union(crystal((.10, .09, -.05), (.235, .20, -.09), .034), crystal((.12, .01, -.03), (.225, .07, -.06), .024)), SHARD, 1.0))
+# 脚は短く太い柱。
+column = union(capsule((0, low, 0), (0, -low, 0), .150, .122), ellipsoid((0, .03, .012), (.156, .17, .160)), k=.04)
+stone('thigh', column, 21, 32, (-.18, -.28, -.18), (.18, .28, .18))
+pillar = union(capsule((0, low, 0), (0, -low + .02, 0), .118, .122), ellipsoid((0, low - .03, .052), (.108, .105, .092)), ellipsoid((0, -low + .05, 0), (.150, .11, .150)), k=.04)
+stone('shin', pillar, 23, 32, (-.17, -.26, -.17), (.17, .29, .17), (both(grow(pillar, .030), between(-.080, -.036), k=.008), IRON, .8))
+outline = lambda x, y, z: (length(np.abs(x) / .158, (z - .060) / .225) - 1) * .15
+foot = union(both(outline, lambda x, y, z: y - (.046 - .26 * np.clip(z, 0, .25)), above(-.098), k=.04), k=.01)
+stone('shoe', foot, 31, 18, (-.17, -.11, -.18), (.17, .07, .30))
+hand(av, BASALT.but(paint=ashen), back=DARKROCK, big=1.28)

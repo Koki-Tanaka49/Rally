@@ -297,9 +297,10 @@ export function finale(parent, calm) {
       p.holdL.radius = p.holdR.radius = 0.017
     }
     if (name === 'clap') p.holdL.reach = p.holdR.reach = [0, 0.7, 0.7]
-    body.strike(p, now, move)
+    const held = body.strike(p, now, move)
     if (lead && kind === 'cup') {
-      cup.position.set(p.body[0], p.body[1] + p.right[1] - 0.14, p.right[2])
+      cup.scale.setScalar(held.wide)
+      cup.position.set(p.body[0], held.y - 0.14 * held.wide, held.z)
     }
   }
 
@@ -320,17 +321,18 @@ export function finale(parent, calm) {
     const wide = 2 * Math.tan(degToRad(camera.fov / 2))
     const intro = smoothstep(s, 0.1, slamAt - 0.15), settle = smoothstep(s, tableAt, tableAt + 0.75)
     // 掲げたラケットやカップの先まで入れ、下の3割は名前の帯に空ける。
-    const top = findEmote(motion())?.top ?? tops[leadPose()]
+    const lower = Math.min(...actors.flatMap((_, i) => i === show.winner || show.pair ? show.outfits?.[i]?.look?.form?.lower ?? 0 : []))
+    const top = (findEmote(motion())?.top ?? tops[leadPose()]) - lower
     // 細い画面でも腕が切れない距離まで下がる。
     const room = Math.max(1, (show.pair ? 1.75 : 1.2) / aspect)
-    const frame = (top - 1.02) / 0.68
+    const frame = Math.max(1.8, (top - 1.02) / 0.68)
     const near = lerp(tall ? 2.6 : 3.5, Math.min(7.2, frame / wide * room), intro) + 0.12 * Math.max(0, Math.min(s, tableAt) - slamAt)
     const far = (tall ? 6 : Math.max(6.5, top * 2.12) * (show.pair ? 1.14 : 1)) * Math.max(1, (tall ? (show.pair ? 0.86 : 0.72) : 1.5) / aspect)
     const punch = s > slamAt ? 0.34 * Math.exp(-(s - slamAt) * 7) : 0
     const distance = lerp(near, far, settle) - punch
     const angle = lerp(lerp(-0.36, 0.1, intro), 0.05, settle) + (calm ? 0 : 0.018 * Math.sin(time * 0.4) * settle)
     const span = distance * wide
-    const look = lerp(lerp(1.4, top - span * 0.5, intro), tall ? top - span * 0.46 : top * 0.36 + 0.55, settle)
+    const look = lerp(lerp(1.4 - lower, top - span * 0.5, intro), tall ? top - span * 0.46 : top * 0.36 + 0.55, settle)
     const shake = s > slamAt && !calm ? 0.035 * Math.exp(-(s - slamAt) * 9) * Math.sin((s - slamAt) * 75) : 0
     // 成績の表が右に入るぶん、勝者を左へ寄せる。
     const shift = tall ? 0 : settle * span * aspect * 0.25
