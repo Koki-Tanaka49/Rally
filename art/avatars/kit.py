@@ -246,3 +246,21 @@ def boot(av, leather, sole, trim=None, height=0.10, r=0.062, toe=None):
     if toe:
         comps.append((both(grow(body, 0.005), ahead(0.142), k=0.006), toe))
     av.part('shoe', *comps)
+
+
+def crystal(base, tip, r):
+    """六角の結晶。"""
+    a, b = np.array(base, F), np.array(tip, F)
+    d = (b - a) / np.linalg.norm(b - a)
+    u = np.cross(d, [0, 0, 1] if abs(d[2]) < .9 else [1, 0, 0])
+    u /= np.linalg.norm(u)
+    w = np.cross(d, u)
+    l = np.linalg.norm(b - a)
+
+    def f(x, y, z):
+        q = [x - a[0], y - a[1], z - a[2]]
+        dot = lambda v: q[0] * v[0] + q[1] * v[1] + q[2] * v[2]
+        t, p, s = dot(d), dot(u), dot(w)
+        side = np.max(np.broadcast_arrays(*[p * np.cos(i * np.pi / 3) + s * np.sin(i * np.pi / 3) for i in range(6)]), 0)
+        return np.maximum(np.maximum(side - r, side + (t - l) * (r / (l * .38)) * .9), -t) * .85
+    return f

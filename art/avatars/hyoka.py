@@ -1,16 +1,46 @@
 """氷華。氷の結晶を冠とマントにした、極北の騎士。"""
 from kit import *
-from magma import crystal
+from garments import *
+from cloths import *
+from hands import hand
+from human import body
+from rig import Rig, local, place
+from shoes import greaved
+from studio import Avatar
 
-avatar = av = Avatar('hyoka')
-PLATE = mat((0.62, 0.70, 0.80), 0.20, 1.0)
-NAVYPLATE = mat((0.10, 0.15, 0.27), 0.28, 1.0)
-SILVER = mat((0.82, 0.86, 0.92), 0.16, 1.0)
-ICE = mat('#6db9e6', 0.07, grain=CRYSTAL)
-DEEPICE = mat('#4fa7dd', 0.08, glow=.10, grain=CRYSTAL)
-MAIL = mat((0.22, 0.25, 0.30), 0.42, 1.0, grain=SCALES)
-CAPE = cloth('#e8eef6', .62)
+rig = Rig(.200)
+avatar = av = Avatar('hyoka', rig)
+brushed = lambda p, n: .00022 * noise(p * [1, .12, 1], 380) + .0002 * noise(p, 60)
 
+
+def frosted(s):
+    """上を向いた面ほど白く、陰は青く沈む。"""
+    s.mix(np.clip(s.n[:, 1] * .8, 0, 1) * .5, (.86, .93, 1.0))
+    s.mix(np.clip(-s.n[:, 1] * .8 + .1, 0, 1) * .5, (.30, .42, .62))
+
+
+PLATE = Paint((.66, .76, .88), .30, .42, bump=brushed, paint=frosted)
+NAVYPLATE = Paint((.055, .095, .20), .30, .50, bump=brushed)
+SILVER = Paint((.84, .89, .95), .24, .75, bump=brushed)
+GOLD = Paint((.92, .72, .38), .24, 1.0)
+
+
+def clear(s):
+    """面の向きごとに濃さの変わる、澄んだ氷。内側に淡いひびが走る。"""
+    f = np.sin(s.n @ np.array((12.9, 7.2, 9.7), F)) * .5 + .5
+    s.color *= (.62 + .55 * f)[:, None]
+    s.mix(np.clip(s.n[:, 1] * .9, 0, 1) * .5, '#e6f6ff')
+    a, b = cells(s.p + .012 * noise(s.p, 30)[:, None], 22)
+    s.mix(np.clip(1 - (b - a) * 9, 0, 1) * .28, '#ffffff')
+    s.mix(np.clip(noise(s.p, 55, 4) - .25, 0, 1) * .6, '#d8f0ff')
+
+
+ICE = Paint('#5fb0e2', .08, kind=CRYSTAL, paint=clear, bump=lambda p, n: .0006 * noise(p, 60))
+DEEPICE = ICE.but(color='#6fbdea')
+MAIL = Paint((.24, .27, .33), .40, 1.0, kind=SCALES, bump=mail, paint=mail_paint)
+SUIT = cloth('#1b2133', .75)
+
+# ---- 兜 ----
 skull = union(ellipsoid((0, 0.030, -0.006), (0.118, 0.138, 0.140)), ellipsoid((0, -0.070, 0.036), (0.078, 0.078, 0.096)), k=.06)
 ridge = both(grow(skull, .012), lambda x, y, z: np.abs(x) - .010 - .05 * np.clip(.16 - y, 0, 1) * (z > 0) * .3, above(.030), k=.010)
 slit = union(turn(box((.040, .012, .15), (.046, .0085, .10), .004), 'z', .20, (.0, .012, 0)), k=.002)
@@ -26,29 +56,67 @@ crown = union(*[crystal((.092 * np.sin(a), .105, -.02 + .098 * np.cos(a)), (.150
 band = both(shell(grow(skull, .001), .012), lambda x, y, z: np.abs(y - .094 - .25 * z) - .011, k=.004)
 plume = None
 gorget = tiers(loft([[-.225, .118, .112, .004], [-.12, .080, .088, .016]], 2.0), .034, .006, -.12)
-av.part('head', (helm, PLATE, 1.7), (cut(ridge, slit, k=.003), SILVER, 1.4), (glowing, LAMP, .6), (both(breaths, grow(skull, .0015), k=.001), BLACK, .8), (wings, SILVER, 1.2), (crown, ICE, 1.2), (band, GOLD, 1.0), (ellipsoid((0, .104, .150), (.013, .020, .010)), LAMP, 1.4), (gorget, NAVYPLATE, 1.0), step=.0036)
+av.part('head', (helm, PLATE, 1.7), (cut(ridge, slit, k=.003), SILVER, 1.4), (glowing, LAMP, .6), (both(breaths, grow(skull, .0015), k=.001), BLACK, .8), (wings, SILVER, 1.2), (crown, ICE, 1.2), (band, GOLD, 1.0), (ellipsoid((0, .104, .150), (.013, .020, .010)), LAMP, 1.4), (gorget, NAVYPLATE, 1.0), step=.0030, reach=.07)
 
-body = bust(.194, .184, .126, .128, .100, 2.3, hip=.150)
-breast = union(grow(body, .014), mirror(ellipsoid((.082, -.050, .108), (.082, .078, .050))), k=.03)
-breast = both(breast, above(-.245), lambda x, y, z: y - .095 + 1.4 * np.clip(np.abs(x) - .13, 0, 1), k=.012)
-keel = lambda x, y, z: np.abs(x) - .0035
-breast2 = groove(groove(breast, lambda x, y, z: y + .165 - .55 * np.abs(x), .0026, .007), lambda x, y, z: np.abs(x) - .006, .002, .005)
-trim = both(grow(breast, .006), lambda x, y, z: np.abs(y + .165 - .55 * np.abs(x) + .017) - .0052, k=.003)
-abdomen = tiers(both(grow(body, .008), between(-.440, -.215), k=.010), .052, .008, -.215, .55)
-bloom = union(*[turn(ellipsoid((0, .040, .172), (.0085, .030, .012)), 'z', a, (0, -.002, 0)) for a in np.arange(6) * np.pi / 3], *[turn(ellipsoid((0, .026, .170), (.005, .018, .010)), 'z', a + np.pi / 6, (0, -.002, 0)) for a in np.arange(6) * np.pi / 3], k=.002)
-bloom = move(bloom, (0, -.052, .006))
-collar = both(shell(loft([[.085, .150, .130, -.010], [.215, .148, .140, -.012]], 2.1), .009), lambda x, y, z: y - .150 - .10 * np.clip(-z, 0, 1) * 4, above(.09), lambda x, y, z: z - .040, k=.006)
-brooch = mirror(union(ellipsoid((.150, .100, .070), (.026, .026, .016))))
-av.part('torso', (breast2, PLATE, 1.2), (trim, GOLD, .9), (abdomen, NAVYPLATE, .9), (grow(body, .002), MAIL, .6), (bloom, ICE, 1.4), (ball((0, -.054, .182), .012), LAMP, 1.6), (collar, SILVER, 2.0), (brooch, GOLD, 1.2), (both(grow(body, .020), between(-.480, -.435), k=.006), TEAM, .9), step=.0042)
-hips = seat(.160, .120)
+# ---- 体と、鎧の下に着るもの ----
+B = body(rig, muscle=.60, vshape=.5, leg=.97)
+U, L, T, S = (local(B, m, r) for m, r in ((rig.upperArm, .09), (rig.forearm, .075), (rig.thighs, .13), (rig.shins, .095)))
+barrel = loft([[-.500, .164, .132, .002], [-.44, .152, .124, .004], [-.36, .140, .118, .008], [-.24, .158, .132, .014], [-.10, .180, .148, .014], [.0, .172, .130, .004], [.08, .118, .09, .0]], 2.3)
+torso = union(both(grow(B, .009), below(.17), above(-.52), lambda x, y, z: np.abs(x) - .195, k=.02), barrel, k=.05)
+side = rig.shoulder[0] + .024
+av.part('trunk', (both(grow(B, .004), above(-.52), below(.20), lambda x, y, z: np.abs(x) - side - .004, k=.003), MAIL, .9, .9), step=.0032, reach=.10)
+av.part('arm', (both(grow(B, .004), lambda x, y, z: side - .004 - x, union(capsule(rig.shoulder, rig.elbow, .16, .12), capsule(rig.elbow, rig.wrist, .11, .06)), plane(rig.wrist + rig.lower * .012, rig.lower), k=.003), limbwise(rig, MAIL), .9, .9), step=.0032, reach=.08)
+pants_tube = union(both(grow(B, .010), below(-.34), k=.01), loft([[-.58, .10, .10, .0], [-.50, .156, .122, .0], [-.40, .150, .116, .0]], 2.3), k=.04)
+av.part('leg', (both(pants_tube, lambda x, y, z: -x, below(-.40), union(capsule(rig.hip, rig.knee, .17, .12), capsule(rig.knee, rig.ankle, .12, .09)), plane(rig.ankle - rig.shin * .02, rig.shin), k=.004), limbwise(rig, MAIL, 'leg'), .9, .9), step=.0032, reach=.10)
+
+# ---- 胸当て。中央に稜線が立ち、脇へ筋が流れる ----
+arch = lambda x, y, z: y - .062 + 1.9 * np.clip(np.abs(x) - .105, 0, 1) - .3 * np.clip(-z, 0, .1)
+waistcut = lambda x, y, z: -.262 - .10 * np.clip(.10 - np.abs(x), 0, .1) * (z > 0) - y
+keel = lambda x, y, z: .012 * np.exp(-(x / .030) ** 2) * (z > 0) * np.clip((y + .30) / .1, 0, 1)
+breast = both(lambda x, y, z: torso(x, y, z) - .012 - keel(x, y, z), arch, waistcut, k=.010)
+flute = lambda x, y, z: y + .150 - .62 * np.abs(x) + 1.1 * x * x
+breast = groove(groove(breast, flute, .0024, .006), lambda x, y, z: flute(x, y, z) - .030, .0018, .005)
+rimmed = lambda line, y0, y1: both(lambda x, y, z: torso(x, y, z) - .0155 - keel(x, y, z), lambda x, y, z: np.abs(line(x, y, z) + .005) - .0048, between(y0, y1), k=.003)
+edge1, edge2 = rimmed(arch, -.24, .2), rimmed(waistcut, -.30, -.2)
+inlay = both(lambda x, y, z: torso(x, y, z) - .0145 - keel(x, y, z), lambda x, y, z: np.abs(flute(x, y, z) - .015) - .0050, arch, lambda x, y, z: np.abs(x) - .150, k=.002)
+PITCH = .052
+part_ = lambda x, y, z: ((y + .47 + .30 * np.abs(x) * 0) / PITCH) % 1
+lame = both(lambda x, y, z: (torso(x, y, z) - .0050 - .0065 * (1 - part_(x, y, z))) * .9, between(-.470, -.235), k=.005)
+lame_rim = both(lambda x, y, z: torso(x, y, z) - .0125, lambda x, y, z: np.abs(part_(x, y, z) - .09) * PITCH - .0022, between(-.468, -.262), k=.0012)
 
 
-def fauld(a, h):
-    return turn(turn(polygon([[-.060, -.440], [.060, -.440], [.072, -.550], [0, -.550 - h], [-.072, -.550]], .006, .004, 'z', .152), 'x', -.26, (0, -.44, .15)), 'y', -a)
+def petal(l, w, a, off=0.0):
+    c, s = np.cos(a), np.sin(a)
+    return lambda x, y, z: (lambda u, v: np.maximum(np.abs(u) * l / w + np.abs(v - l * .55) - l * .52, 0 * u - 1) * w / l * .9)(x * c + (y + .052) * s, -x * s + (y + .052) * c)
 
 
-fa = [fauld(a, h) for a, h in ((.75, .07), (-.75, .07), (1.75, .08), (-1.75, .08))]
-av.part('pelvis', (grow(hips, .004), MAIL, .8), (union(*fa), PLATE, .9), (both(union(*[grow(f, .0035) for f in fa]), lambda x, y, z: np.abs(y + .465) - .005, k=.002), GOLD, .6), (mirror(crystal((.140, -.450, .02), (.205, -.560, .03), .018)), ICE, 1.0))
+face_ = lambda h: lambda x, y, z: torso(x, y, z) - h - keel(x, y, z)
+flake = both(face_(.0210), union(*[petal(.056, .013, a) for a in np.arange(6) * np.pi / 3], *[petal(.036, .008, a + np.pi / 6) for a in np.arange(6) * np.pi / 3]), ahead(0), k=.003)
+heart = onto(face_(.018), 0, -.052, .002)
+sash = both(grow(torso, .0120), between(-.505, -.452), k=.007)
+buckle = both(grow(torso, .0180), lambda x, y, z: np.abs(x) + np.abs(y + .478) * 1.1 - .036, ahead(0), k=.004)
+collar = both(shell(loft([[.070, .150, .124, -.010], [.120, .124, .116, -.008], [.200, .140, .136, -.014]], 2.1), .0065), lambda x, y, z: y - .135 - .42 * np.clip(-z + .02, 0, .12), above(.072), lambda x, y, z: z - .078 - .4 * np.abs(x), k=.005)
+collar_rim = both(shell(loft([[.070, .150, .124, -.010], [.120, .124, .116, -.008], [.200, .140, .136, -.014]], 2.1), .0088), lambda x, y, z: np.abs(y - .131 - .42 * np.clip(-z + .02, 0, .12)) - .0036, lambda x, y, z: z - .074 - .4 * np.abs(x), k=.002)
+brooch = mirror(ellipsoid(onto(torso, .118, .060, .014), (.019, .019, .011)))
+av.part('torso', (breast, PLATE, 1.3, 1.1), (edge1, GOLD, 1.1, .8), (edge2, GOLD, 1.1, .8), (inlay, TEAM, 1.2, .8), (lame, NAVYPLATE, 1.1), (lame_rim, SILVER, 1, .7), (flake, ICE, 1.5), (ball(heart, .0105), LAMP, 1.6), (sash, TEAM.but(rough=.55, kind=LEATHER, bump=leather), 1.1), (buckle, GOLD, 1.4),
+        (collar, SILVER, 1.4), (collar_rim, GOLD, 1.1, .7), (brooch, GOLD, 1.4), step=.0029, reach=.08)
+
+# ---- 草摺。腰から開く、花びらのような板 ----
+hipline = union(both(grow(B, .022), between(-.70, -.42), lambda x, y, z: np.abs(x) - .30, k=.01), loft([[-.66, .212, .176, .0], [-.56, .196, .160, 0], [-.46, .172, .142, 0]], 2.3), k=.05)
+around = lambda x, z, mid: np.abs(np.angle(np.exp(1j * (np.arctan2(x / .19, z / .155) - mid)))).astype(F)
+
+
+def fauld(mid, w, y1, y0, h):
+    out = lambda x, y, z: (around(x, z, mid) - w * (1 - .55 * np.clip((y1 - .050 - y) / (y1 - y0), 0, 1) ** 2.2)) * .17
+    return both(shell(grow(hipline, h), .0045), lambda x, y, z: y - y1, lambda x, y, z: y0 - y, out, k=.004), out
+
+
+sheets, rims_ = [], []
+for mid, w, y0, h in ((.62, .50, -.640, .010), (-.62, .50, -.640, .010), (1.62, .52, -.660, .003), (-1.62, .52, -.660, .003), (2.62, .50, -.630, .010), (-2.62, .50, -.630, .010)):
+    f, out = fauld(mid, w, -.468, y0, h)
+    sheets.append(groove(f, lambda x, y, z, m=mid: around(x, z, m) * .17 - .0012, .0014, .004))
+    rims_.append(both(shell(grow(hipline, h), .0062), lambda x, y, z, o=out, y0=y0: np.abs(np.maximum(o(x, y, z), y0 - y) + .0035) - .0034, below(-.475), k=.0015))
+av.part('pelvis', (union(*sheets), PLATE, 1.1), (union(*rims_), GOLD, 1, .7), step=.0030, reach=.08)
 # 雪の結晶のように先が割れたマント。
 cols = [[(x, .070, -.140), (x * 1.15, -.110, -.200), (x * 1.32, -.300, -.235), (x * 1.5, -.500, -.258), (x * 1.7, -.700, -.275), (x * 1.9, -.900, -.290), (x * 2.0, -1.10, -.300)] for x in (-.150, 0, .150)]
 
@@ -65,32 +133,60 @@ def sheet(thick, off=0.0):
 
 
 front = sheet(.0052)
-av.soft('cape', 'body', cols, (sheet(.0050, .0050), CAPE, .8), (sheet(.0050, -.0055), TEAMCLOTH, .7), (both(sheet(.0052, .0095), lambda x, y, z: y + .86 + .10 * np.abs(((x * 9) % 1) - .5), k=.002), DEEPICE, .7), step=.0055, spring=.02, weight=1.0, reach=.04)
-arm = upper_arm(.064)
 
 
+def snow(s):
+    """背に大きな雪の結晶、裾へ向けて散る雪。"""
+    x, y = s.p[:, 0], s.p[:, 1] + .46
+    a, r = np.arctan2(x, y), np.hypot(x, y)
+    k = np.abs((a / (np.pi / 3) + .5) % 1 - .5) * np.pi / 3
+    u, v = r * np.cos(k), r * np.sin(k)
+    d = np.maximum(v - .0055, u - .165)
+    for at_, l in ((.052, .030), (.090, .042), (.126, .026)):
+        t = np.clip(((u - at_) * .5 + v * .866), 0, l)
+        d = np.minimum(d, np.hypot(u - at_ - t * .5, v - t * .866) - .0045)
+    s.mix(edge(d, .0015), (1, 1, 1), team=1)
+    low = np.clip((-s.p[:, 1] - .55) / .5, 0, 1)
+    s.mix(low * .55, '#9fd0ee')
+    a_, b_ = cells(s.p * [1, 1, 0], 26)
+    s.mix(np.clip((.16 - a_) * 14, 0, 1) * np.clip(low * 2 - .3, 0, 1), '#ffffff')
+
+
+CAPE = cloth('#e8eef6', .60, paint=snow, bump=total(fabric(), lambda p, n: .0016 * noise(p * [3, .5, 1], 14)))
+LINING = Paint((1, 1, 1), .58, team=1, kind=CLOTH, bump=fabric())
+av.soft('cape', 'body', cols, (sheet(.0050, .0050), CAPE, .9), (sheet(.0050, -.0055), LINING, .8), (both(sheet(.0052, .0095), lambda x, y, z: y + .86 + .10 * np.abs(((x * 9) % 1) - .5), k=.002), DEEPICE, .7), step=.0038, spring=.02, weight=1.0, reach=.04)
+# ---- 肩当てと籠手 ----
 def pauldron(i):
-    c = ellipsoid((.012, .215 - .052 * i, 0), (.112 - .008 * i, .078, .108 - .006 * i))
-    return both(shell(c, .010), lambda x, y, z: .190 - .052 * i - y - .25 * x, lambda x, y, z: -.045 - x, k=.006)
+    c = ellipsoid((-.004, .205 - .046 * i, 0), (.098 - .006 * i, .074, .096 - .005 * i))
+    line = lambda x, y, z: .196 - .046 * i - y - .30 * x
+    return both(shell(c, .0055), line, lambda x, y, z: -.030 - x, k=.004), both(shell(c, .0072), lambda x, y, z: np.abs(line(x, y, z) + .004) - .0036, lambda x, y, z: -.026 - x, k=.002)
 
 
-ps = [pauldron(i) for i in range(3)]
-av.part('upperArm', (arm, MAIL, .8), (ps[0], PLATE, 1.1), (ps[1], NAVYPLATE, 1.0), (ps[2], PLATE, 1.0), (union(*[both(grow(p, .003), lambda x, y, z, i=i: np.abs(.190 - .052 * i - y - .25 * x + .010) - .0045, k=.002) for i, p in enumerate(ps)]), GOLD, .7),
-        (union(crystal((.075, .265, 0), (.200, .400, -.030), .028), crystal((.085, .250, .045), (.205, .320, .050), .021), crystal((.085, .250, -.050), (.190, .345, -.105), .022)), ICE, 1.1))
-fl = lower_arm(.054, .038)
-gaunt = both(grow(fl, .012), between(-.200, .130), k=.008)
-gaunt = groove(gaunt, lambda x, y, z: y + .02 - .7 * np.abs(z), .0024, .006)
-av.part('forearm', (fl, MAIL, .8), (gaunt, PLATE, 1.1), (both(grow(fl, .018), lambda x, y, z: np.abs(y - .120) - .009, k=.004), GOLD, .9), (both(grow(fl, .016), lambda x, y, z: np.abs(z) - .010, lambda x, y, z: -x, between(-.16, .08), k=.004), TEAM, .9), (crystal((.060, .05, 0), (.150, .200, 0), .017), ICE, 1.1),
-        (both(shell(ellipsoid((0, .232, 0), (.076, .076, .080)), .009), lambda x, y, z: z + .012, k=.006), PLATE, .9))
-ul, ll = upper_leg(.090), lower_leg(.070, .046)
-cuisse = both(grow(ul, .012), lambda x, y, z: -.035 - z, between(-.200, .130), k=.010)
-greave = both(grow(ll, .014), between(-.225, .160), k=.010)
-greave = groove(greave, lambda x, y, z: y - .06 - .9 * np.abs(x), .0024, .007)
-av.part('thigh', (ul, MAIL, .7), (groove(cuisse, lambda x, y, z: y + .06 - .7 * np.abs(x), .0026, .007), PLATE, 1.0), (both(grow(cuisse, .005), lambda x, y, z: np.abs(y + .185) - .008, k=.003), GOLD, .8))
-kneecap = both(shell(union(ellipsoid((0, .240, .014), (.084, .080, .092)), ellipsoid((0, .262, .080), (.030, .060, .036)), k=.02), .012), ahead(.028), k=.008)
-av.part('shin', (greave, PLATE, 1.1), (both(grow(ll, .020), lambda x, y, z: np.abs(x) - .009, ahead(.02), between(-.20, .13), k=.005), TEAM, .9), (kneecap, SILVER, 1.2), (mirror(crystal((.080, .235, .010), (.150, .310, -.020), .018)), ICE, 1.0))
-outline = lambda x, y, z: (length(np.abs(x) / (.080 - .16 * np.clip(z - .10, 0, 1)), (z - .072) / .200) - 1) * .076
-sab = tiers(union(both(outline, lambda x, y, z: y - (.024 - .36 * np.clip(z - .02, 0, .25)), above(-.092), k=.035), loft([[-.05, .062, .072, 0], [.06, .056, .064, 0]], 2.1), k=.03), 9, 0)
-sab = (lambda f: lambda x, y, z: f(x, y, z) - .004 * np.abs(np.sin((z + .4 * y) * 62)) ** .5 * (z > .03))(sab)
-av.part('shoe', (sab, PLATE, 1.1), (both(grow(outline, .005), below(-.086), above(-.108), k=.005), NAVYPLATE, .9), (both(grow(sab, .005), between(.028, .044), k=.003), GOLD, .8))
-glove(av, MAIL, NAVYPLATE, PLATE)
+ps = [pauldron(i) for i in range(4)]
+rerebrace = both(shell(grow(U, .010), .0045), between(-.165, .02), lambda x, y, z: -.010 - x, k=.004)
+av.part('upperArm', (ps[0][0], PLATE, 1.3, 1.1), (ps[1][0], NAVYPLATE, 1.1), (ps[2][0], PLATE, 1.1), (ps[3][0], NAVYPLATE, 1.1), (union(*[p[1] for p in ps]), GOLD, 1, .8), (rerebrace, PLATE, 1.1),
+        (union(crystal((.060, .250, 0), (.176, .385, -.028), .026), crystal((.070, .236, .040), (.180, .310, .046), .019), crystal((.070, .236, -.046), (.166, .330, -.098), .020)), ICE, 1.3), step=.0028, reach=.07)
+sleeve_ = lambda h: loft([[-.225, .058, .060, 0], [-.170, .049, .051, 0], [-.05, .053, .056, 0], [.06, .060, .063, .0], [.150, .062, .066, .0]], 2.05)
+cuff = both(shell(union(grow(L, .010), sleeve_(0), k=.01), .0055), between(-.215, .140), k=.004)
+cuff = groove(cuff, lambda x, y, z: y + .030 - .8 * np.abs(z), .0020, .005)
+cuff_rim = both(shell(union(grow(L, .010), sleeve_(0), k=.01), .0072), lambda x, y, z: np.minimum(np.abs(y + .209), np.abs(y - .134)) - .0050, k=.002)
+stripe_ = both(shell(union(grow(L, .010), sleeve_(0), k=.01), .0070), lambda x, y, z: np.abs(z) - .0080, lambda x, y, z: -x, between(-.17, .10), k=.002)
+cop = both(shell(union(grow(L, .014), ellipsoid((0, .226, -.012), (.060, .062, .064)), k=.03), .0055), lambda x, y, z: length(x, y - .222, (z + .06) * .55) - .064, lambda x, y, z: z - .012, k=.004)
+cop_rim = both(grow(cop, .0014), lambda x, y, z: np.abs(length(x, y - .222, (z + .06) * .55) - .061) - .0032, k=.001)
+av.part('forearm', (cuff, PLATE, 1.3, 1.1), (cuff_rim, GOLD, 1.1, .8), (stripe_, TEAM, 1.1, .8), (cop, SILVER, 1.3), (cop_rim, GOLD, 1, .7), (crystal((.052, .035, 0), (.142, .175, 0), .0165), ICE, 1.2), step=.0028, reach=.07)
+
+# ---- 腿当て、膝当て、すね当て ----
+cuisse = both(shell(grow(T, .017), .0055), lambda x, y, z: -.020 - z - .10 * np.abs(x), between(-.215, .110), k=.006)
+cuisse = groove(cuisse, lambda x, y, z: y + .06 - .8 * np.abs(x), .0022, .006)
+cuisse_rim = both(shell(grow(T, .017), .0072), lambda x, y, z: -.014 - z - .10 * np.abs(x), lambda x, y, z: np.minimum(np.abs(y + .210), np.abs(y - .105)) - .0045, k=.002)
+av.part('thigh', (cuisse, PLATE, 1.2, 1.1), (cuisse_rim, GOLD, 1, .8), step=.0029, reach=.08)
+calf = union(grow(S, .012), ellipsoid((0, .240, .030), (.056, .062, .054)), k=.035)
+greave = both(shell(calf, .0060), between(-.215, .185), k=.005)
+greave = groove(groove(greave, lambda x, y, z: y - .06 - .9 * np.abs(x), .0022, .006), lambda x, y, z: np.maximum(np.abs(z + .010), 0 * x - 1), .0014, .004)
+greave_rim = both(shell(calf, .0078), lambda x, y, z: np.minimum(np.abs(y + .209), np.abs(y - .180)) - .0050, k=.002)
+shinline = both(shell(calf, .0078), lambda x, y, z: np.abs(x) - .0075, ahead(.0), between(-.19, .150), k=.002)
+poleyn = both(shell(grow(calf, .008), .0060), lambda x, y, z: length(x / .070, (y - .240) / .068, 0 * z) * .068 - .068, lambda x, y, z: .000 - z, k=.005)
+poleyn_rim = both(shell(grow(calf, .008), .0076), lambda x, y, z: np.abs(length(x / .070, (y - .240) / .068, 0 * z) * .068 - .0645) - .0034, lambda x, y, z: .000 - z, k=.002)
+av.part('shin', (greave, PLATE, 1.2, 1.1), (greave_rim, GOLD, 1, .8), (shinline, TEAM, 1.1, .8), (poleyn, SILVER, 1.3), (poleyn_rim, GOLD, 1, .8), (mirror(crystal((.066, .240, .010), (.122, .315, -.012), .0155)), ICE, 1.1), step=.0029, reach=.08)
+hand(av, SUIT, back=PLATE)
+greaved(av, leather_=Paint('#1b2133', .6, kind=LEATHER), plates=PLATE, trim=GOLD, sole=Paint('#20242e', .7))

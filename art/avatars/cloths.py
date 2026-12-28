@@ -160,6 +160,21 @@ def scales(p, n):
     return .0020 * scale_at(p, n)[0]
 
 
+def mail(p, n, w=.0100):
+    """鎖かたびら。互い違いに連なる輪。"""
+    u, v = flat(p, n)
+    h = 0
+    for k in (0, 1):
+        x, y = (u / w + .5 * k) % 1 - .5, (v / w * 1.25 + .5 * k) % 1 - .5
+        d = np.hypot(x, y * .9) - .33
+        h = np.maximum(h, np.exp(-(d / .11) ** 2) * (.75 + .5 * x * (1 - 2 * k)))
+    return .0017 * h
+
+
+def mail_paint(s):
+    s.color *= np.clip(.30 + .85 * mail(s.p, s.n) / .0015, .2, 1.1)[:, None]
+
+
 def hammered(p, n):
     a, _ = cells(p, 62)
     return .0011 * a * a + .0003 * noise(p, 160)

@@ -51,7 +51,7 @@ class Spots:
 
     def mix(self, w, color=None, **k):
         """w の割合で塗り重ねる。"""
-        w = np.clip(w, 0, 1).astype(F)
+        w = np.broadcast_to(np.clip(w, 0, 1), len(self.p)).astype(F)
         if color is not None:
             c = np.array(Paint(color).color, F) if isinstance(color, str) else np.asarray(color, F)
             self.color += (c - self.color) * w[:, None]
