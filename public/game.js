@@ -295,6 +295,7 @@ function selectVenue(value) {
       dressVenue(value)
       if (finalists.visible) showStage(true)
       film.warm(camera)
+      if (mode !== 'menu') prepareFinale()
     } })
     scene.add(outdoors.group)
     dressVenue(value)
@@ -1752,6 +1753,7 @@ function choose(next, challenge = false, drills = false) {
   renderer.setScissorTest(split && !room)
   shiftHeld = false
   resize()
+  if (next !== 'menu') prepareFinale()
   begin()
 }
 const cup = $('#tournament')
@@ -2182,6 +2184,28 @@ function clock(ms) {
   const seconds = Math.round(ms / 1000)
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
 }
+// 表彰の舞台は、作る手間も初めて描く手間も大きい。決着の前後で画面が止まらないよう、最初の1球の前に一度だけ描いておく。
+let rehearsal, rehearsedAt
+const stageKey = () => document.body.dataset.venue + !!outdoors
+function prepareFinale() {
+  if (practice || rehearsedAt === stageKey()) return
+  stageShow ??= finale(finalists, reducedMotion.matches)
+  const mine = rehearsal = { ready: false }
+  film.warm(stageShow.camera).then(() => { mine.ready = true })
+}
+/** 直後に試合の画を描くので、ここで描いた画は表に出ない。 */
+function rehearseFinale() {
+  if (!rehearsal?.ready || show || (mode === 'duel' ? duel.phase : phase) !== 'idle') return
+  rehearsal = undefined
+  rehearsedAt = stageKey()
+  stageShow.start({ winner: 0, kind: 'cup', seed: 0, pair: true, outdoors: !!outdoors, glad: true, gear: [], left: [] })
+  showStage(true)
+  renderer.setViewport(0, 0, innerWidth, innerHeight)
+  renderer.setScissor(0, 0, innerWidth, innerHeight)
+  const view = stageShow.draw(slamAt + 0.4, previousFrame, innerWidth / innerHeight, innerHeight, [])
+  film.shoot(view, innerWidth, innerHeight, previousFrame - 1)
+  showStage(false)
+}
 function startFinale(a, b) {
   const vs = mode === 'duel', rally = duel.challenge || soloChallenge
   const winner = rally || a > b ? 0 : 1
@@ -2199,7 +2223,7 @@ function startFinale(a, b) {
   }
   stageShow ??= finale(finalists, reducedMotion.matches)
   stageShow.start(show)
-  film.warm(stageShow.camera)
+  rehearsal = undefined
 
   result.dataset.act = 'board'
   result.dataset.kind = kind
@@ -2531,6 +2555,7 @@ function frame(now) {
   if (mode === 'menu') return
   film.pace(now)
   if (!intro.hidden) drawIntro(guest ? hostTime : now)
+  rehearseFinale()
   if (mode === 'duel') {
     flushPose()
     return drawDuel(now, dt)
