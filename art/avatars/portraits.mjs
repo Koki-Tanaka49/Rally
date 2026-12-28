@@ -82,18 +82,24 @@ window.serve = (id, rank) => {
   view.lookAt(0.03, 0.0, 0)
   return develop(view)
 }
+const frames = {
+  robot: [-0.2, 1.88, 20], ace: [-0.3, 1.72, 21], panda: [-0.14, 1.85, 24], comet: [-0.15, 1.85, 24], neon: [-0.24, 1.82, 22], kitsune: [-0.14, 1.85, 23],
+  clock: [0.1, 1.9, 19], magma: [-0.12, 1.5, 22], jinrai: [0.22, 1.42, 20], hyoka: [0, 1.6, 21], ryuga: [-0.12, 1.6, 21],
+}
 window.shoot = async (id, rank, moving) => {
   backdrop(rank)
   // 決め動作は、いちばん絵になる瞬間を、ロボットで見せる。
   const at = { beckon: 1.3, bow: 1.2, shuffle: 0.95, spin: 1.2, skycatch: 2.2, freeze: 1.25, levitate: 2.8, flash: 1.04, thunder: 1.12, throne: 2.6 }[id]
-  const look = { seat: 0, outfit: await outfit(moving ? 'robot' : id), motion: moving ? id : undefined, open: true }
+  const look = { seat: 0, outfit: await outfit(moving ? 'robot' : id), motion: moving ? id : undefined, signature: moving ? undefined : id, open: true }
   let view
-  for (let s = moving ? at - 0.3 : 0; s <= (at ?? 0.6); s += 1 / 90) view = show.portrait(look, s, s * 1000, 0.8)
+  for (let s = moving ? at - 0.3 : 0; s <= (at ?? 1.6); s += 1 / 90) view = show.portrait(look, s, s * 1000, 0.8)
   group.traverse(mesh => { if (mesh.geometry?.type === 'PlaneGeometry' && mesh.position.y === 0.006) mesh.visible = false })
   if (!moving) {
-    view.position.set(-0.5, 1.95, 5.2)
-    view.fov = id === 'clock' ? 17 : 15.5
-    view.lookAt(-0.02, id === 'clock' ? 1.92 : 1.86, 0)
+    // 顔を大きく保ちながら、決めポーズの腕とラケットが分かる範囲を切り取る。値は中心の横、縦、画角。
+    const [x, y, fov] = frames[id]
+    view.position.set(x - 0.5, 1.95, 5.2)
+    view.fov = fov
+    view.lookAt(x, y, 0)
   } else view.fov = id === 'thunder' ? 26 : 23
   return develop(view)
 }

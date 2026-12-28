@@ -134,6 +134,7 @@ export function locker({ styles, remember, change, closed }) {
       return {
         seat, spin, wide: innerWidth / innerHeight > 1.05,
         avatar: wearing ? id : styles[seat].avatar,
+        signature: wearing ? id : undefined,
         motion: tab !== 'motion' || id === 'none' ? undefined : id === 'auto' ? motionFor(plain, scene, turns) : id,
         ball: tab === 'ball' ? { avatar: styles[seat].avatar, ball: id } : undefined,
         time: (now - startedAt) / 1000,

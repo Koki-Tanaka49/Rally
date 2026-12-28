@@ -11,6 +11,7 @@ import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
 import { avatars, ballFor, motionFor, pack, plain, unpack } from './catalog.js'
 import { findEmote } from './emotes.js'
+import { settled } from './poses.js'
 import { locker } from './locker.js'
 import { outfit } from './looks.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
@@ -1606,7 +1607,7 @@ $('#open-locker').onclick = () => {
 // 着せ替え中に見せる一式。読み込みが終わるまでは、前の姿のままにする。
 let tryOn, tryOnId = 'robot', tryOnReady = true
 function drawWardrobe(now) {
-  const { seat, spin, wide, avatar, motion, time, again, ball: sample } = wardrobe.scene(now)
+  const { seat, spin, wide, avatar, motion, signature, time, again, ball: sample } = wardrobe.scene(now)
   if (avatar !== tryOnId) {
     tryOnId = avatar
     // 名前と違う姿を見せないよう、読み込みが済むまで舞台を空けておく。
@@ -1619,10 +1620,12 @@ function drawWardrobe(now) {
   }
   if (!finalists.visible) showStage(true, 'blue')
   if (motion && time > findEmote(motion).play + 1.3) again()
+  // 決めポーズは、姿が現れてから始める。
+  if (signature && !tryOnReady) again()
   film.pace(now)
   drawCrowd(now, 9, false, outdoors ? 0.7 : 0.4)
-  const s = motion && reducedMotion.matches ? findEmote(motion).play : time
-  const view = stageShow.portrait({ seat, away: !tryOnReady, outfit: tryOn, motion, open: !!outdoors }, s, now, innerWidth / innerHeight,
+  const s = !reducedMotion.matches ? time : motion ? findEmote(motion).play : settled
+  const view = stageShow.portrait({ seat, away: !tryOnReady, outfit: tryOn, motion, signature, open: !!outdoors }, s, now, innerWidth / innerHeight,
     { spin, ...(wide ? { shift: 0.23 } : { rise: 0.24 }) })
   showBall(sample, now)
   shootStage(view)

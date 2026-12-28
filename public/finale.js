@@ -3,6 +3,7 @@ import { athlete } from './athlete.js'
 import { gripHeight, paddle, selectPaddle } from './equipment.js'
 import { unreflected } from './picture.js'
 import { between, chainFrames, emotePose, findEmote, idlePose, rounded, stand } from './emotes.js'
+import { signaturePose } from './poses.js'
 
 // 試合後の演出。会場に勝者を立たせ、決めポーズ、名前、成績の順に見せる。
 // 時刻はすべて、画面が切り替わった瞬間からの秒数。
@@ -341,8 +342,8 @@ export function finale(parent, calm) {
     camera.updateProjectionMatrix()
     return camera
   }
-  // 1人だけを映す。登場の場面と、着せ替えの画面で使う。
-  function portrait({ seat, away = false, outfit, gear = '', left = false, motion, open }, s, now, aspect, { spin = 0, shift = 0, rise = 0, push = 0 } = {}) {
+  // 1人だけを映す。登場の場面と、着せ替えの画面で使う。signature は、決めポーズをとらせるアバターの名前。
+  function portrait({ seat, away = false, outfit, gear = '', left = false, motion, signature, open }, s, now, aspect, { spin = 0, shift = 0, rise = 0, push = 0 } = {}) {
     tint.value.set(seat ? redLight : blueLight)
     cup.visible = false
     ceiling.visible = !open
@@ -352,7 +353,7 @@ export function finale(parent, calm) {
     selectPaddle(racket, gear)
     body.wear(outfit)
     holder.visible = true
-    const p = motion ? emotePose(motion, s) : idlePose(now / 1000)
+    const p = motion ? emotePose(motion, s) : signature ? signaturePose(signature, s) : idlePose(now / 1000)
     if (motion) Object.assign(p, { glow: motion, s })
     side.position.set(0, p.hop, 0)
     side.rotation.y = spin
@@ -366,7 +367,7 @@ export function finale(parent, calm) {
     camera.fov = 26
     const wide = 2 * Math.tan(degToRad(13))
     // 頭上のラケットまで入れ、細い窓では左右が切れない距離まで下がる。
-    const top = motion ? Math.max(2.95, findEmote(motion).top + 0.1) : 2.72
+    const top = motion ? Math.max(2.95, findEmote(motion).top + 0.1) : signature ? 2.95 : 2.72
     const distance = Math.max((top + 0.42) / (1 - 1.7 * rise) / wide, 2.7 / wide / aspect) * (1 - 0.1 * push)
     const span = distance * wide
     camera.position.set(-0.55 + shift * span * aspect, 1.25, distance)

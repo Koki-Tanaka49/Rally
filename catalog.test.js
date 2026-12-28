@@ -14,7 +14,10 @@ const stand = {
 }
 registerHooks({ resolve: (name, context, next) => next(stand[name] ?? name, context) })
 const { emotePose, findEmote } = await import('./public/emotes.js')
+const { signaturePose } = await import('./public/poses.js')
 const { effects } = await import('./public/trail.js')
+const finite = value => typeof value !== 'object' || value === null
+  ? typeof value !== 'number' || Number.isFinite(value) : Object.values(value).every(finite)
 
 test('ロボットのほかに10体、動きが10個、球が11種類あり、造形・絵・動きがそろっている', () => {
   assert.equal(avatars.length, 11)
@@ -29,8 +32,6 @@ test('ロボットのほかに10体、動きが10個、球が11種類あり、�
 })
 
 test('どの動きも、最初から最後まで姿勢の値が壊れない', () => {
-  const finite = value => typeof value !== 'object' || value === null
-    ? typeof value !== 'number' || Number.isFinite(value) : Object.values(value).every(finite)
   for (const { id } of emotes) for (let s = 0; s <= findEmote(id).play + 1; s += 1 / 60)
     assert.ok(finite(emotePose(id, s)), `${id} ${s}`)
 })
@@ -94,5 +95,15 @@ test('決め動作では、ラケットを顔の高さで正面に出さない',
     ]
     const up = new Vector3(0, 0.335, 0.064).applyEuler(new Euler(...p.lean, 'YXZ')).add(new Vector3(...p.body))
     if (at[2] > up.z) assert.ok(Math.hypot(at[0] - up.x, at[1] - up.y) > 0.3, `${id} ${s.toFixed(2)}`)
+  }
+})
+
+test('どのアバターにも、顔にラケットがかからない決めポーズがある', () => {
+  for (const { id } of avatars) for (let s = 0; s <= 8; s += 1 / 30) {
+    const p = signaturePose(id, s)
+    assert.ok(finite(p), `${id} ${s.toFixed(2)}`)
+    const blade = new Vector3(0, 0.46, 0).applyEuler(new Euler(...p.racket, 'YXZ')).add(new Vector3(...p.right)).add(new Vector3(...p.body))
+    const face = new Vector3(0, 0.335, 0.064).applyEuler(new Euler(...p.lean, 'YXZ')).add(new Vector3(...p.body))
+    if (blade.z > face.z) assert.ok(Math.hypot(blade.x - face.x, blade.y - face.y) > 0.45, `${id} ${s.toFixed(2)}`)
   }
 })
