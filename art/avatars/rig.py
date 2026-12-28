@@ -1,12 +1,11 @@
 """体を貼り合わせずに作るための、基準の姿勢。
 
 継ぎ目のない服や肌は、この姿勢のまま胴の座標で造形する。ゲームでは手足の骨に沿って曲がる。
-数値を変えたら public/skeleton.js の値もそろえる。左側だけを作り、右側は鏡映する。
+体型はアバターごとに変え、同じ値を public/looks.js の form に書く。左側だけを作り、右側は鏡映する。
 """
 import numpy as np
 
 F = np.float32
-ARM, LEG = 0.46, 0.52
 
 
 def unit(v):
@@ -27,13 +26,16 @@ class Rig:
     upper, lower = unit((0.60, -0.80, -0.02)), unit((0.44, -0.72, 0.42))
     thigh, shin = unit((0.13, -0.98, 0.10)), unit((0.05, -0.985, -0.15))
 
-    def __init__(self, shoulder=0.204):
-        self.shoulder = np.array((shoulder, 0.035, 0.0))
-        self.elbow = self.shoulder + self.upper * ARM
-        self.wrist = self.elbow + self.lower * ARM
-        self.hip = np.array((0.112, -0.516, 0.0))
-        self.knee = self.hip + self.thigh * LEG
-        self.ankle = self.knee + self.shin * LEG
+    def __init__(self, shoulder=0.204, high=0.035, hip=0.112, seat=-0.516, arm=0.46, leg=0.52, flank=0.0):
+        """shoulder と hip は中心からの幅、high と seat はその高さ、arm と leg は上下それぞれの骨の長さ。
+        flank は、脇より下で胴が肩幅からはみ出す量。そこは腕を振っても動かさない。"""
+        self.arm, self.leg, self.flank = arm, leg, flank
+        self.shoulder = np.array((shoulder, high, 0.0))
+        self.elbow = self.shoulder + self.upper * arm
+        self.wrist = self.elbow + self.lower * arm
+        self.hip = np.array((hip, seat, 0.0))
+        self.knee = self.hip + self.thigh * leg
+        self.ankle = self.knee + self.shin * leg
         bend = -np.cross(self.upper, self.lower)
         self.upperArm = frame(self.shoulder, self.elbow, unit(bend))
         self.forearm = frame(self.elbow, self.wrist, unit(bend))
@@ -69,7 +71,7 @@ BODY, SWING, HALF, UPPER, LOWER = range(5)
 
 def outward(rig, p):
     """胴から腕へ移る割合。脇の下の布が腕に引かれすぎないよう、横への出方で決める。"""
-    return smooth((p - rig.shoulder) @ unit((.985, -.17, 0)), -0.045, 0.080)
+    return smooth((p - rig.shoulder) @ unit((.985, -.17, 0)) - rig.flank * smooth(rig.shoulder[1] - p[:, 1], .02, .25), -0.045, 0.080)
 
 
 def arm_weights(rig, p):

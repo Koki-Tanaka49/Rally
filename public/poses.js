@@ -90,7 +90,7 @@ const signatures = {
   // 腰を落とし、両腕を張って威圧する。
   magma: {
     windup: { body: [0, 1.58, -0.04], lean: [-0.2, 0, 0], head: [-0.2, 0, 0], right: [-0.72, 0.1, 0.1], racket: [0.1, PI, -1.2], left: [0.72, 0.1, 0.1] },
-    hold: { body: [0, 1.36, 0.04], lean: [0.3, 0.1, 0], head: [-0.06, -0.06, 0], right: [-0.62, -0.22, 0.42], racket: [0.15, PI, -0.9], left: [0.66, -0.2, 0.42], palmL: [-1, 0, -0.4], open: 0.1, footR: [-0.5, 0], footL: [0.5, 0.06] },
+    hold: { body: [0, 1.36, 0.04], lean: [0.3, 0.1, 0], head: [-0.06, -0.06, 0], right: [-0.52, -0.2, 0.44], racket: [0.15, PI, -0.42], left: [0.66, -0.2, 0.42], palmL: [-1, 0, -0.4], open: 0.1, footR: [-0.5, 0], footL: [0.5, 0.06] },
     live(p, t, on) {
       const heave = on * Math.sin(t * 2)
       p.body[1] += 0.022 * heave

@@ -9,14 +9,16 @@ from rig import Rig, smooth
 from shoes import trainer
 from studio import Avatar
 
-rig = Rig(0.192)
+rig = Rig(0.160, hip=.104, arm=.42, leg=.50)
+# 手足の部品の座標で、手首と足首の側へずらす量。
+wrist_, ankle_ = .23 - rig.arm / 2, .26 - rig.leg / 2
 avatar = av = Avatar('neon', rig, detail=0.88)
-big, seat_at = 1.16, (0, .004, -.012)
+big, seat_at = 1.36, (0, .004, -.012)
 INK, LIME = '#353849', '#c9f31d'
 PINK, CYAN = '#f0418f', '#22c4dc'
 rng = np.random.default_rng(11)
 
-B = body(rig, sex='female', muscle=.55, leg=.95)
+B = body(rig, sex='female', muscle=.42, arm=.90, leg=.92)
 
 # ---- ネコ耳のヘルメット ----
 form = union(ellipsoid((0, .036, -.014), (.127, .142, .146)), ellipsoid((0, -.050, .012), (.094, .078, .100)), k=.075)
@@ -118,8 +120,8 @@ def faded(s):
 av.soft('twintail', 'head', axes, (tails.scaled(big, seat_at), Paint(PINK, .36, kind=HAIR, comb=strands(.42), paint=faded), 1, 1.1), spring=.05, weight=.9, reach=.05)
 
 # ---- 大きめのパーカー ----
-puffy = loft([[-.500, .172, .138, .004], [-.44, .186, .150, .006], [-.30, .190, .154, .010], [-.12, .194, .150, .010], [.01, .186, .128, 0], [.075, .150, .100, -.004], [.13, .110, .090, 0]], 2.3)
-sleeves = mirror(union(capsule(rig.shoulder, rig.elbow, .080, .072), capsule(rig.elbow, rig.wrist - rig.lower * .05, .072, .062), k=.03))
+puffy = loft([[-.500, .164, .134, .004], [-.44, .178, .146, .006], [-.30, .176, .148, .010], [-.12, .166, .140, .010], [.01, .152, .120, 0], [.075, .122, .096, -.004], [.13, .092, .086, 0]], 2.2)
+sleeves = mirror(union(capsule(rig.shoulder, rig.elbow, .072, .070), capsule(rig.elbow, rig.wrist - rig.lower * .05, .070, .062), k=.03))
 tube = union(both(grow(B, .018), above(-.56), below(.20), k=.01), puffy, sleeves, k=.05)
 shirt, sleeve_, whole = top(rig, 'neon-top', B, tube, hem=-.458, neck=.165, end=.050, extra=.07, wide=.03, sleeve=(.05, .15), arm_wide=.03, gravity=.55)
 slope_ = lambda x, y, z: y + .105 - .40 * x * np.sign(z + 1e-6)
@@ -136,9 +138,10 @@ pocket_edge = lambda x, y, z: np.maximum(np.maximum(np.abs(x) - .125 + .42 * np.
 mouth_of = lambda x, y, z: np.abs(np.abs(x) - .125 + .42 * np.clip(y + .355, 0, 1) + .006) + (z < 0)
 HOODIE = lambda paint=None, bump=None: cloth(INK, .84, paint=paint, bump=total(fabric(drift=.0002), *(bump or [])))
 pocket = both(grow(shirt, .0065), pocket_edge, k=.005)
+stretched = lambda f: lambda x, y, z: f(x * F(1.10), y, z)
 collar = loft([[.090, .132, .108, -.006], [.130, .112, .100, .000], [.185, .100, .100, .014], [.215, .100, .104, .020]], 2.1)
 vee = lambda x, y, z: np.maximum(np.abs(x) - .012 - .55 * np.clip(y - .085, 0, 1), -z + .02)
-hood_out = union(both(collar, lambda x, y, z: y - .200 + .28 * np.clip(z, 0, 1), k=.014), ellipsoid((0, .098, -.108), (.120, .080, .078)), ellipsoid((0, .040, -.128), (.062, .080, .050)), k=.045)
+hood_out = union(both(stretched(collar), lambda x, y, z: y - .200 + .28 * np.clip(z, 0, 1), k=.014), ellipsoid((0, .098, -.108), (.120, .080, .078)), ellipsoid((0, .040, -.128), (.062, .080, .050)), k=.045)
 hood_in = union(loft([[.06, .080, .078, .008], [.13, .086, .080, .006], [.24, .108, .112, .008]], 2.1), ellipsoid((0, .160, -.094), (.094, .070, .064)), k=.03)
 hood = cut(cut(hood_out, hood_in, k=.012), vee, k=.010)
 crease = lambda p, n: .0030 * noise(p * [1, 1.8, 1], 17) + .0011 * noise(p, 42, 3)
@@ -165,7 +168,7 @@ def angle(m, x, y, z):
     return np.arctan2(q[..., 0], q[..., 2])
 
 
-cuff = place(both(loft([[-.216, .035, .036, 0], [-.200, .042, .043, 0], [-.176, .046, .047, 0], [-.158, .054, .055, 0]], 2.0), between(-.212, -.160), k=.006), rig.forearm)
+cuff = place(both(loft([[y + wrist_, a, b, 0] for y, a, b in ((-.216, .035, .036), (-.200, .042, .043), (-.176, .046, .047), (-.158, .054, .055))], 2.0), between(-.212 + wrist_, -.160 + wrist_), k=.006), rig.forearm)
 av.part('arm', (sleeve_, sewn(sleeve_, HOODIE(bands)), 1.1), (cuff, cloth(LIME, .8, bump=rib(lambda x, y, z: angle(rig.forearm, x, y, z) * .045, .0058, .0012)), 1.2),
         (both(grow(B, .001), capsule(rig.wrist - rig.lower * .09, rig.wrist, .05), plane(rig.wrist + rig.lower * .01, rig.lower), k=.004), cloth(INK, .7), .8), step=.003, reach=.08)
 
@@ -192,13 +195,13 @@ def glowline(s):
     s.mix(edge(np.abs(np.abs(q[:, 2]) - .0125) - .0016) * side, LIME, glow=.0)
 
 
-sock = place(loft([[-.262, .046, .050, 0], [-.235, .052, .056, 0], [-.200, .054, .058, 0], [-.170, .058, .062, -.002], [-.140, .058, .062, -.004], [-.126, .052, .056, -.004]], 2.0), rig.shins)
+sock = place(loft([[y + ankle_, a, b, c] for y, a, b, c in ((-.262, .046, .050, 0), (-.235, .052, .056, 0), (-.200, .054, .058, 0), (-.170, .058, .062, -.002), (-.140, .058, .062, -.004), (-.126, .052, .056, -.004))], 2.0), rig.shins)
 bunch = lambda p, n: (lambda y, a: .0038 * np.abs(np.sin(y * 150 + 1.1 * np.sin(a * 2) + .7 * np.sin(a * 5 + y * 40))) ** 1.2)((p @ sm[:3, :3].T + sm[:3, 3])[:, 1], angle(rig.shins, *p.T))
 sock_f = lambda x, y, z: sock(x, y, z)
 
 
 def sockband(s):
-    y = (s.p @ sm[:3, :3].T + sm[:3, 3])[:, 1]
+    y = (s.p @ sm[:3, :3].T + sm[:3, 3])[:, 1] - ankle_
     s.mix(edge(np.abs(y + .1385) - .0045), PINK)
     s.mix(edge(np.abs(y + .1520) - .0030), CYAN)
 

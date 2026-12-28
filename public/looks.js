@@ -1,18 +1,19 @@
 import * as T from './three.module.js'
 import { costume } from './models.js'
+import { shaped } from './skeleton.js'
 
-// 体ごとの寸法。shoulder は肩の幅、face は画面になっている顔の明るさと、絵を映す高さ・幅・縦の長さ。
+// 体ごとの寸法。form は体型(skeleton.js の shaped)、face は画面になっている顔の明るさと、絵を映す高さ・幅・縦の長さ。
 const builds = {
-  ace: { shoulder: 0.198 },
-  panda: { shoulder: 0.215 },
-  comet: { shoulder: 0.226 },
-  neon: { shoulder: 0.192, face: { light: 2.4, at: [0.022, 0.330, 0.165] } },
-  kitsune: { shoulder: 0.186 },
-  clock: { shoulder: 0.196, face: { light: 1.5, at: [0.020, 0.300, 0.300] } },
-  magma: { shoulder: 0.244 },
+  ace: { form: shaped({ shoulder: [0.198, 0.035] }) },
+  panda: { form: shaped({ size: 0.90, shoulder: [0.190, 0.015], hip: [0.128, -0.440], arm: 0.33, leg: 0.25, head: [0, 0.325, 0.060], skull: 0.32, loft: 0.27, girth: [0.36, 0.36] }) },
+  comet: { form: shaped({ shoulder: [0.226, 0.035] }) },
+  neon: { form: shaped({ size: 0.82, shoulder: [0.160, 0.035], hip: [0.104, -0.516], arm: 0.42, leg: 0.50, head: [0, 0.368, 0.050], skull: 0.26, loft: 0.12 }), face: { light: 2.4, at: [0.022, 0.387, 0.193] } },
+  kitsune: { form: shaped({ shoulder: [0.186, 0.035] }) },
+  clock: { form: shaped({ shoulder: [0.196, 0.035] }), face: { light: 1.5, at: [0.020, 0.300, 0.300] } },
+  magma: { form: shaped({ size: 1.08, shoulder: [0.335, 0.020], hip: [0.168, -0.500], arm: 0.53, leg: 0.43, head: [0, 0.245, 0.185], girth: [0.40, 0.30] }) },
   jinrai: {},
-  hyoka: { shoulder: 0.200 },
-  ryuga: { shoulder: 0.220 },
+  hyoka: { form: shaped({ shoulder: [0.200, 0.035] }) },
+  ryuga: { form: shaped({ shoulder: [0.220, 0.035] }) },
 }
 
 function screen(paint, w = 768, h = 384) {
