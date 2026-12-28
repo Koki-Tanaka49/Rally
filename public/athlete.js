@@ -1,5 +1,6 @@
 import * as T from './three.module.js'
-import { attire, coat, shape } from './models.js'
+import { attire, coat, shape, tailored } from './models.js'
+import { hinge as gusset, skinned } from './skeleton.js'
 import { streamer } from './streamer.js'
 import { radius, toss } from './physics.js'
 import { unreflected } from './picture.js'
@@ -186,6 +187,8 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     }
     mount.add(mesh)
   }
+  const suits = new T.Group(), limbs = { arm: [], leg: [] }
+  root.add(suits)
   let outfit, streamers = [], glass, fabric, shoulderX = 0.204
   /** 見た目を着替える。outfit は looks.js の outfit() が返すもので、省くと標準のロボットになる。 */
   function wear(next) {
@@ -200,6 +203,11 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       mesh.skeleton.dispose()
       if (mesh.material !== fabric) mesh.material.dispose()
     }
+    for (const { children: [mesh] } of suits.children) {
+      mesh.skeleton.dispose()
+      if (mesh.material !== fabric) mesh.material.dispose()
+    }
+    suits.clear()
     fabric?.dispose()
     panels.length = 0
     panels.dressed = true
@@ -207,7 +215,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const look = outfit?.look
     shoulderX = look?.shoulder ?? 0.204
     // 手前の選手は部位ごとに透けるので、材質も部位ごとに持つ。
-    const dye = () => attire(team, { glow: lamp, ...options })
+    const dye = () => outfit.maps ? tailored(team, outfit.maps, { glow: lamp, ...options }) : attire(team, { glow: lamp, ...options })
     fabric = outfit && dye()
     glass = new T.MeshPhysicalMaterial({
       color: 0x030405, roughness: 0.09, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0xffffff, emissiveIntensity: look?.face?.light ?? 2.6, ...options,
@@ -220,6 +228,16 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       // アバターの手足は左側として作ってある。
       if (outfit && mount.userData.right) mesh.scale.x = -1
       cover(mount, mesh)
+    }
+    // 継ぎ目のない服と肌。腕と脚は左の形を裏返して右にも使う。
+    for (const name of ['trunk', 'arm', 'leg']) for (const right of name === 'trunk' ? [false] : [false, true]) {
+      const geometry = outfit?.shapes[name]
+      if (!geometry) continue
+      const mesh = skinned(name, geometry, near ? dye() : fabric, body, limbs, shoulderX, right)
+      const mount = new T.Group()
+      mount.userData.striking = name === 'arm' && right
+      suits.add(mount)
+      cover(mount, mesh, name === 'trunk' ? body : limbs[name][right ? 0 : 1].lower)
     }
     if (outfit) for (const [name, chain] of Object.entries(outfit.chains)) {
       const strip = streamer(root, chain.anchor === 'head' ? head : body, body, chain, outfit.shapes[name], near ? dye() : fabric)
@@ -253,7 +271,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     root.add(link)
     const joint = part(link, hinged), shell = part(link, cover)
     joint.userData.right = shell.userData.right = right
-    return (a, b, hinge) => {
+    const move = (a, b, hinge) => {
       link.position.lerpVectors(a, b, 0.5)
       const span = along.subVectors(a, b).length()
       // 打点が腕の長さを超える一瞬は、関節を離さず部品を伸ばす。
@@ -263,14 +281,20 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       outward.crossVectors(hinge, along).normalize()
       link.quaternion.setFromRotationMatrix(basis.makeBasis(hinge, along, outward))
     }
+    move.link = link
+    return move
   }
   const direction = new T.Vector3(), pole = new T.Vector3()
   // 2本の等長リンクで目標に届く曲げ量を求める。伸び切っても曲げ面の法線は保つ。
-  function chain(length, [proximal, root], [distal, middle], right) {
-    const upper = limb(proximal, root, length, right)
+  function chain(length, [proximal, joint], [distal, middle], right, kind) {
+    const upper = limb(proximal, joint, length, right)
     const lower = limb(distal, middle, length, right)
     const mid = new T.Vector3(), hinge = new T.Vector3(1, 0, 0)
     const axis = new T.Vector3()
+    const bones = gusset(root, kind, right)
+    bones.upper = upper.link
+    bones.lower = lower.link
+    limbs[kind].push(bones)
     return (start, end, bend) => {
       const half = direction.subVectors(end, start).length() / 2
       if (half < 1e-6) direction.set(0, -1, 0).applyQuaternion(body.quaternion)
@@ -285,10 +309,12 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       pole.normalize()
       mid.lerpVectors(start, end, 0.5).addScaledVector(pole, Math.sqrt(Math.max(0, length ** 2 - half ** 2)))
       axis.crossVectors(direction, pole).normalize()
-      if (axis.dot(hinge) < 0) axis.negate()
+      // 前後のあるアバターの手足は、ひじの内側とひざを必ず曲がる向きに合わせる。
+      if (outfit ? kind === 'leg' : axis.dot(hinge) < 0) axis.negate()
       hinge.copy(axis)
       upper(start, mid, hinge)
       lower(mid, end, hinge)
+      if (suits.children.length) bones.draw(body, bones.upper)
       return mid
     }
   }
@@ -358,7 +384,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   for (const side of [-1, 1]) {
     const index = legs.length
     const shoulder = new T.Vector3(), bend = new T.Vector3()
-    const arm = chain(armLength / 2, ['upperArm', 'shoulder'], ['forearm', 'elbow'], side < 0)
+    const arm = chain(armLength / 2, ['upperArm', 'shoulder'], ['forearm', 'elbow'], side < 0, 'arm')
     const hand = new T.Group()
     root.add(hand)
     // 手の部品は左右が逆に作られているので、親指が正しい側へ来るよう鏡映する。
@@ -475,7 +501,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       wristEnd.set(0, 0, -0.082).applyQuaternion(hand.quaternion).add(hand.position)
       arm(shoulder, armed && !racket.visible ? target : wristEnd, bend)
     })
-    const hip = new T.Vector3(), leg = chain(legLength / 2, ['thigh', 'hip'], ['shin', 'knee'], side < 0)
+    const hip = new T.Vector3(), leg = chain(legLength / 2, ['thigh', 'hip'], ['shin', 'knee'], side < 0, 'leg')
     const shoe = new T.Group(), foot = shoe.position
     root.add(shoe)
     const contact = new T.Mesh(sole, new T.MeshBasicMaterial({

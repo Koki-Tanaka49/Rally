@@ -149,10 +149,10 @@ export function outfit(id) {
 }
 async function dress(id) {
   const look = builds[id]
-  const { shapes, chains } = await costume(id)
+  const { shapes, chains, maps } = await costume(id)
   const visor = shapes.visor
-  if (!visor) return { id, look, shapes, chains }
+  if (!visor) return { id, look, shapes, chains, maps }
   const paint = id === 'clock' ? dial : goggles
   for (const geometry of [visor, shapes['visor.lite']]) project(geometry, look.face.at)
-  return { id, look, shapes, chains, faces: Object.fromEntries(['ready', 'happy', 'sad', 'tired'].map(mood => [mood, paint(mood)])) }
+  return { id, look, shapes, chains, maps, faces: Object.fromEntries(['ready', 'happy', 'sad', 'tired'].map(mood => [mood, paint(mood)])) }
 }

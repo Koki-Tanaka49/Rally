@@ -6,9 +6,9 @@ async function load(file) {
   if (!response.ok) throw new Error(file + ' を読み込めません: ' + response.status)
   const data = await response.arrayBuffer()
   const [headSize] = new Uint32Array(data, 0, 1)
-  const { '': chains = {}, ...index } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headSize)))
+  const { '': chains = {}, maps, ...index } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headSize)))
   const shapes = {}
-  for (const [name, { lo, size, vertices, triangles, at, soft }] of Object.entries(index)) {
+  for (const [name, { lo, size, vertices, triangles, at, soft, uv }] of Object.entries(index)) {
     let offset = 4 + headSize + at
     function read(Type, count) {
       const array = new Type(data, offset, count)
@@ -22,10 +22,15 @@ async function load(file) {
     const add = (key, Type, count, normalized) => geometry.setAttribute(key, new T.BufferAttribute(read(Type, vertices * count), count, normalized))
     geometry.setAttribute('position', new T.BufferAttribute(position, 3))
     add('normal', Int8Array, 3, true)
-    add('tint', Uint8Array, 4, true)
-    add('finish', Uint8Array, 4, true)
+    if (uv) {
+      add('uv', Uint16Array, 2, true)
+      add('grain', Uint8Array, 1)
+    } else {
+      add('tint', Uint8Array, 4, true)
+      add('finish', Uint8Array, 4, true)
+    }
     geometry.setIndex(new T.BufferAttribute(read(vertices > 65535 ? Uint32Array : Uint16Array, triangles * 3), 1))
-    if (file !== robot) add('grain', Uint8Array, 1)
+    if (file !== robot && !uv) add('grain', Uint8Array, 1)
     if (soft) {
       add('skinIndex', Uint8Array, 4)
       add('skinWeight', Uint8Array, 4, true)
@@ -34,7 +39,19 @@ async function load(file) {
   }
   // 影と映り込みには、同じ部品の軽い形を使う。
   for (const [name, geometry] of Object.entries(shapes)) geometry.userData.lite = shapes[name + '.lite']
-  return { shapes, chains }
+  if (!maps) return { shapes, chains }
+  // 色、法線と遮蔽、質感の3枚。計算に使う値なので、色の変換や透明の掛け合わせはさせない。
+  const images = await Promise.all(Object.entries(maps).map(async ([name, [at, length]]) => {
+    const image = await createImageBitmap(new Blob([new Uint8Array(data, 4 + headSize + at, length)], { type: 'image/avif' }),
+      { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    const map = new T.Texture(image)
+    map.flipY = false
+    map.anisotropy = 8
+    if (name === 'color') map.colorSpace = T.SRGBColorSpace
+    map.needsUpdate = true
+    return [name, map]
+  }))
+  return { shapes, chains, maps: Object.fromEntries(images) }
 }
 const robot = '/models.bin'
 const { shapes } = await load(robot)
@@ -206,6 +223,54 @@ export function attire(team, { glow = team, ...options } = {}) {
       if (kind == 1 || kind == 5 || kind == 3) reflectedLight.indirectDiffuse *= 1. + 1.9 * graze;
       if (kind == 9) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.075, .022, .012) * (.4 + graze) * shade;
       if (kind == 8) reflectedLight.indirectDiffuse += diffuseColor.rgb * (.25 + 1.5 * graze + .5 * pow(noise3(vLocal * 30.), 3.));`,
+  })
+}
+
+// 縫い目や織り目まで焼き込んだ画像を着せる素材。grain は布、肌、髪などの照り返しの種類。
+export function tailored(team, maps, { glow = team, ...options } = {}) {
+  const uniforms = {
+    team: { value: new T.Color(team) }, lamp: { value: new T.Color(glow).multiplyScalar(5) }, heat: { value: 1 },
+    dye: { value: maps.color }, relief: { value: maps.normal }, finish: { value: maps.finish },
+  }
+  const material = new T.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05, ...options })
+  material.userData.heat = uniforms.heat
+  return patch(material, 'tailored', uniforms, {
+    vertexHead: 'attribute float grain; varying vec2 vSkin; varying float vGrain;',
+    vertex: 'vSkin = uv; vGrain = grain;',
+    head: 'varying vec2 vSkin; varying float vGrain; uniform vec3 team, lamp; uniform float heat; uniform sampler2D dye, relief, finish;',
+    color: `
+      int kind = int(vGrain + .5);
+      vec3 own = texture2D(dye, vSkin).rgb, bumps = texture2D(relief, vSkin).xyz, coatOf = texture2D(finish, vSkin).xyz;
+      float shine = max(0., coatOf.y * 2. - 1.), metallic = min(1., coatOf.y * 2.) * (1. - step(.52, coatOf.y));
+      float painted = (kind == 0 ? 1. : 0.) * (1. - metallic) * smoothstep(.40, .31, coatOf.x);
+      diffuseColor.rgb *= own * mix(vec3(1.), team, coatOf.z);`,
+    rough: 'roughnessFactor = clamp(coatOf.x + painted * .10, .04, 1.);',
+    metal: 'metalnessFactor = metallic;',
+    glow: 'totalEmissiveRadiance += shine * heat * own * mix(vec3(5.), lamp, coatOf.z);',
+    bump: `{
+      vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+      vec2 s0 = dFdx(vSkin), s1 = dFdy(vSkin);
+      vec3 a1 = cross(q1, normal), a0 = cross(normal, q0);
+      vec3 tx = a1 * s0.x + a0 * s1.x, ty = a1 * s0.y + a0 * s1.y;
+      float far = max(dot(tx, tx), dot(ty, ty)), inv = far == 0. ? 0. : inversesqrt(far);
+      vec2 tilt = bumps.xy * 2. - 1.;
+      normal = normalize(inv * (tx * tilt.x + ty * tilt.y) + normal * sqrt(max(.0025, 1. - dot(tilt, tilt))));
+    }`,
+    lights: 'material.clearcoat *= painted;',
+    end: `
+      float shade = bumps.z;
+      reflectedLight.indirectDiffuse *= shade;
+      reflectedLight.directDiffuse *= mix(1., shade, .5);
+      reflectedLight.indirectSpecular *= smoothstep(0., .75, shade);
+      reflectedLight.directSpecular *= smoothstep(0., .5, shade);
+      #ifdef USE_CLEARCOAT
+      clearcoatSpecularIndirect *= smoothstep(0., .7, shade);
+      #endif
+      // 布と毛は輪郭が淡く光り、肌は影の境目に赤みが差す。氷は中から光る。
+      float graze = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+      if (kind == 1 || kind == 5 || kind == 3) reflectedLight.indirectDiffuse *= 1. + 1.6 * graze;
+      if (kind == 9) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.085, .030, .018) * (.5 + graze) * shade;
+      if (kind == 8) reflectedLight.indirectDiffuse += diffuseColor.rgb * (.25 + 1.5 * graze);`,
   })
 }
 

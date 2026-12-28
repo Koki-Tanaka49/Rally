@@ -40,21 +40,6 @@ WHITE = mat((0.72, 0.73, 0.74), 0.30)
 BLACK = mat((0.020, 0.021, 0.025), 0.30)
 
 
-class Avatar:
-    def __init__(self, name):
-        self.name, self.parts, self.chains = name, {}, {}
-
-    def part(self, name, *components, step=0.004, reach=0.09):
-        """components は (形, 素材[, 細かさ]) の並び。"""
-        self.parts[name] = (step, [(*c, 1.0)[:3] for c in components], reach)
-
-    def soft(self, name, anchor, chains, *components, step=0.004, spring=0.12, drag=0.08, weight=1.0, reach=0.05):
-        """揺れる部品。chains は付け根から先へ並べた節の座標で、anchor（head か body）の座標で書く。"""
-        self.part(name, *components, step=step, reach=reach)
-        self.chains[name] = dict(anchor=anchor, spring=spring, drag=drag, weight=weight,
-                                 chains=[[list(map(float, p)) for p in chain] for chain in chains])
-
-
 # ---- 形の道具 ---------------------------------------------------------------
 def below(h):
     return lambda x, y, z: y - h

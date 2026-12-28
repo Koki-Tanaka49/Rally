@@ -1,9 +1,18 @@
 """迅雷。稲妻の前立てを立てた、漆黒の鎧武者。"""
+from garments import *
+from garments import sleeve as sleeve_cloth
+from cloths import *
 from kit import *
+from visage import enlarged
+from hands import hand
+from rig import Rig
+from studio import Avatar
 
-avatar = av = Avatar('jinrai')
+rig = Rig()
+avatar = av = Avatar('jinrai', rig)
 LACQUER = mat('#0d0c10', 0.20)
 CRIMSON = mat('#5e0d12', 0.20)
+MASK = mat('#86141b', 0.24)
 CORD = mat((1, 1, 1), 0.7, team=1, grain=LACED)
 SILK = cloth('#25212f')
 BRASS = mat((0.90, 0.56, 0.18), 0.28, 1.0)
@@ -44,11 +53,12 @@ tuft = union(*[mirror(lock([(0.010 + i * 0.006, -0.050, 0.126), (0.034 + i * 0.0
 dark = grow(both(ellipsoid((0, 0.02, 0.0), (0.098, 0.10, 0.112))), 0)
 eyes = mirror(turn(ellipsoid((0.037, 0.017, 0.104), (0.017, 0.0052, 0.010)), 'z', 0.24, (0.037, 0.017, 0.1)))
 throat = tiers(both(loft([[-0.215, 0.086, 0.092, 0.020], [-0.10, 0.072, 0.080, 0.020]], 2.0), ahead(0.0), k=0.006), 0.026, 0.005, -0.10)
-av.part('head', (helm, LACQUER, 1.6), (rim, BRASS), (brim, CRIMSON, 1.2), *[(guard(i), CORD if i % 2 == 0 else LACQUER, .8) for i in range(3)],
+head = [(helm, LACQUER, 1.6), (rim, BRASS), (brim, CRIMSON, 1.2), *[(guard(i), CORD if i % 2 == 0 else LACQUER, .8) for i in range(3)],
         *[(both(grow(guard(i), 0.0022), lambda x, y, z, i=i: y - (0.036 - i * 0.040) + 0.042, k=0.002), BRASS, .7) for i in range(3)],
         (wing, CORD), (both(grow(wing, 0.0018), cut(lambda x, y, z: y * 0 - 1, mirror(turn(box((0.158, 0.022, 0.052), (0.029, 0.027, 0.02), 0.005), 'y', -0.55, (0.13, 0.022, 0.045))), k=0.002), k=0.002), BRASS),
-        (crest, GOLD, 1.6), (boss, GOLD, 1.5), (top, BRASS), (plate, LACQUER, 2.0), (teeth, BRASS, 1.5), (fangs, BRASS, 2), (tuft, mat('#d8d2c4', 0.6, grain=HAIR), 1.4),
-        (dark, mat('#050507', 0.8)), (eyes, EYE, 2), (throat, CRIMSON, .8), step=0.0034)
+        (crest, GOLD, 1.6), (boss, GOLD, 1.5), (top, BRASS), (plate, MASK, 2.0), (teeth, BRASS, 1.5), (fangs, BRASS, 2), (tuft, mat('#d8d2c4', 0.6, grain=HAIR), 1.4),
+        (dark, mat('#050507', 0.8)), (eyes, EYE, 2), (throat, CRIMSON, .8)]
+av.part('head', *enlarged(head, 1.14, (0, .006, -.006)), step=0.0032, tex=1.15)
 
 # ---- 胴 ----
 torso = bust(0.196, 0.190, 0.146, 0.128, 0.116, 2.6)
@@ -62,7 +72,8 @@ sash = both(folds(grow(torso, 0.024), 0.006, 90, .5, 0), between(-0.480, -0.415)
 knot = union(ellipsoid((0.0, -0.452, 0.142), (0.034, 0.026, 0.026)), mirror(ellipsoid((0.050, -0.450, 0.134), (0.040, 0.020, 0.016))), k=0.008)
 back = both(grow(torso, 0.030), lambda x, y, z: np.abs(x) - 0.030 - .1 * np.clip(y, 0, 1), behind(-0.02), between(-0.40, 0.06), k=0.006)
 # 背中に交差させた二本の指物。体と一緒に動く短い棒と雷の紋。
-av.part('torso', (bands, LACQUER, 1.0), (upper, CORD, .8), (both(grow(upper, 0.003), between(-0.080, -0.062), k=.002), BRASS, .8), (strap, CRIMSON), (crestplate, BRASS, 1.1), (thunder, LACQUER, 1.2),
+rims = both(grow(bands, .0012), lambda x, y, z: np.abs(((y + 0.42) / 0.052) % 1 - .06) * .052 - .0022, below(-.072), k=.0015)
+av.part('torso', (bands, LACQUER, 1.0), (rims, BRASS, 1), (upper, CORD, .8), (both(grow(upper, 0.003), between(-0.080, -0.062), k=.002), BRASS, .8), (strap, CRIMSON), (crestplate, BRASS, 1.1), (thunder, LACQUER, 1.2),
         (grow(torso, 0.004), SILK, .5), (neckline(0.056), SILK), (sash, TEAMCLOTH, 1.0), (knot, TEAMCLOTH, 1.2), (tiers(back, 0.05, 0.006), CRIMSON, .8),
         (mirror(cylinder((0.118, 0.030, 0.118), 0.013, 0.008, 'z', 0.004)), BRASS))
 av.soft('sash', 'body', [[(0.03, -0.45, 0.135), (0.05, -0.55, 0.17), (0.06, -0.65, 0.19), (0.065, -0.75, 0.20)], [(-0.03, -0.45, 0.135), (-0.045, -0.54, 0.17), (-0.05, -0.62, 0.185), (-0.055, -0.70, 0.195)]],
@@ -77,10 +88,9 @@ def tasset(a, w=0.075, h=0.150, r=0.176):
 
 
 tassets = union(*[tasset(a) for a in (0.62, -0.62, 1.72, -1.72, 2.6, -2.6)])
-av.part('pelvis', (grow(hips, 0.004), SILK), (tassets, CORD, .9), (union(*[turn(turn(box((0, -0.596, 0.180), (0.076, 0.006, 0.010), 0.003), 'x', -0.24, (0, -0.445, 0.156)), 'y', -a) for a in (0.62, -0.62, 1.72, -1.72, 2.6, -2.6)]), BRASS, .9))
+av.part('pelvis', (tassets, CORD, .9), (union(*[turn(turn(box((0, -0.596, 0.180), (0.076, 0.006, 0.010), 0.003), 'x', -0.24, (0, -0.445, 0.156)), 'y', -a) for a in (0.62, -0.62, 1.72, -1.72, 2.6, -2.6)]), BRASS, .9))
 
 # ---- 腕。外側（+X）に大袖 ----
-sleeve = folds(grow(upper_arm(0.066), 0.010), 0.006, 48, 1.4, 0.2)
 
 
 def sode(i):
@@ -90,21 +100,30 @@ def sode(i):
     return curved
 
 
-av.part('upperArm', (sleeve, SILK), *[(sode(i), CORD if i else LACQUER, .8) for i in range(5)],
+av.part('upperArm', *[(sode(i), CORD if i else LACQUER, .8) for i in range(5)],
         *[(both(grow(sode(i), 0.002), between(0.200 - i * 0.052 - 0.034, 0.200 - i * 0.052 - 0.025), k=.002), BRASS, .6) for i in range(5)],
         (both(grow(sode(0), 0.0025), between(0.216, 0.232), k=.002), BRASS))
 arm = lower_arm(0.056, 0.038)
 splint = union(*[both(grow(arm, 0.013), turn(box((0.0, 0.0, -0.06), (0.0085, 0.150, 0.06), 0.006), 'y', a), k=0.004) for a in (-.95, -.32, .32, .95)])
-av.part('forearm', (folds(grow(arm, 0.006), 0.004, 60, 1.2, 1), SILK, .9), (splint, LACQUER, 1.1), (union(*[both(grow(arm, 0.011), between(y - .008, y + .008), k=.004) for y in (-0.150, 0.0, 0.140)]), CRIMSON, .8),
+av.part('forearm', (splint, LACQUER, 1.1), (union(*[both(grow(arm, 0.011), between(y - .008, y + .008), k=.004) for y in (-0.150, 0.0, 0.140)]), CRIMSON, .8),
         (cut(shell(ellipsoid((0, 0.236, 0), (0.074, 0.074, 0.078)), 0.008), lambda x, y, z: z + 0.012, k=.006), LACQUER, .9))
 leg = upper_leg(0.100)
-hakama = folds(grow(leg, 0.016), 0.010, 30, 2.4, 0.4)
 apron = tiers(both(grow(leg, 0.030), lambda x, y, z: 0.030 - z - .55 * np.clip(x, 0, 1), between(-0.170, 0.140), lambda x, y, z: np.abs(x - .012) - 0.092, k=0.006), 0.062, 0.006, 0.14)
-av.part('thigh', (hakama, SILK), (apron, CORD, .8), (both(grow(apron, 0.0025), lambda x, y, z: np.abs(((y - .14) / .062) % 1 - .10) * .062 - .005, k=.002), BRASS, .5))
+av.part('thigh', (apron, CORD, .8), (both(grow(apron, 0.0025), lambda x, y, z: np.abs(((y - .14) / .062) % 1 - .10) * .062 - .005, k=.002), BRASS, .5))
 low = lower_leg(0.074, 0.048)
 greave = both(grow(low, 0.014), lambda x, y, z: -0.006 - z, between(-0.215, 0.150), k=0.008)
 knee = both(shell(ellipsoid((0, 0.238, 0.012), (0.086, 0.088, 0.096)), 0.010), lambda x, y, z: 0.030 - z, k=0.008)
-av.part('shin', (folds(grow(low, 0.006), 0.005, 50, 1.4, 1), SILK, .8), (groove(greave, lambda x, y, z: np.abs(x) - 0.030, 0.003, 0.006), LACQUER, 1.0), (both(grow(greave, 0.004), lambda x, y, z: np.abs(np.abs(y + .03) - 0.168) - 0.009, k=.003), BRASS, .8),
+av.part('shin', (groove(greave, lambda x, y, z: np.abs(x) - 0.030, 0.003, 0.006), LACQUER, 1.0), (both(grow(greave, 0.004), lambda x, y, z: np.abs(np.abs(y + .03) - 0.168) - 0.009, k=.003), BRASS, .8),
         (knee, LACQUER), (star((0, 0.238, 0.112), 0.030, 6, 0.014, 0.006), BRASS), (union(*[both(grow(low, 0.010), between(y - .009, y + .009), k=.004) for y in (-0.12, 0.09)]), TEAMCLOTH))
-glove(av, mat('#1a1716', 0.6, grain=LEATHER), mat('#1a1716', 0.6, grain=LEATHER), LACQUER)
+
+# 鎧の下の袖と袴。布の計算でしわを作る。
+arm_body = joined(rig, upper_arm(.062), lower_arm(.052, .036))
+leg_body = joined(rig, upper_leg(.092), lower_leg(.070, .046), 'leg', .04)
+under = sleeve_cloth(rig, 'jinrai-arm', union(arm_body, torso, k=.03), grow(joined(rig, upper_arm(.066), lower_arm(.055, .040)), .010), end=.030, extra=(.08, .06), wide=.03, gravity=.35, stiff=10)
+hakama = trousers(rig, 'jinrai-leg', union(hips, mirror(leg_body), k=.03),
+                  union(grow(hips, .012), mirror(grow(joined(rig, upper_leg(.102), lower_leg(.082, .052), 'leg', .05), .016)), k=.06), end=.455, extra=(.10, .16), wide=.06, gravity=.5, stiff=14)
+SILKY = cloth('#2b2540', .62)
+av.part('arm', (under, SILKY, 1.1), step=.003, reach=.08)
+av.part('leg', (hakama, SILKY, 1.1), (place(both(grow(low, .003), between(-.235, .13), k=.01), rig.shins), cloth('#17141f', .8), .8), step=.003, reach=.1)
+hand(av, mat('#1d1918', 0.6, grain=LEATHER), back=LACQUER)
 boot(av, mat('#141216', 0.55, grain=LEATHER), mat('#4a3b28', 0.8), BRASS, 0.075, 0.060, LACQUER)
