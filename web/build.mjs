@@ -20,6 +20,7 @@ for (const file of [
   ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
   ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
   ...['galaxy', 'ground', 'lights', 'floor', 'shade', 'env'].map(part => `space-${part}.webp`), 'space-stars.bin',
+  'favicon.svg', 'icon-192.png', 'apple-touch-icon.png',
   'menu.mp3', 'rally.mp3', 'result.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)
 const painted = paintings.every(file => existsSync('public/' + file))

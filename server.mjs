@@ -31,6 +31,7 @@ const types = {
   html: 'text/html',
   json: 'application/json',
   jpg: 'image/jpeg',
+  png: 'image/png',
   webp: 'image/webp',
   bin: 'application/octet-stream',
   css: 'text/css',
@@ -71,7 +72,7 @@ function pages(origin, files) {
 const mac = http.createServer(
   pages(screen, [
     ...(painted ? paintings : []),
-    'index.html', 'name.js', 'share.jpg',
+    'index.html', 'name.js', 'share.jpg', 'favicon.svg', 'icon-192.png', 'apple-touch-icon.png',
     'ui.woff2', 'display.woff2', 'logo.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
     'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp', 'venue-space.webp',
     ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
@@ -103,7 +104,7 @@ const mobile = https.createServer(
   credentials(ip),
   pages(phone, [
     ...(painted ? paintings : []),
-    'phone.html', 'name.js',
+    'phone.html', 'name.js', 'favicon.svg', 'icon-192.png', 'apple-touch-icon.png',
     'phone.js', 'i18n.js', 'english.js',
     'sound.js',
     'input.js',
