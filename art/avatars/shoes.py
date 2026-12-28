@@ -150,3 +150,30 @@ def dress(av, leather_, sole, spat=None, button=None, high=.10):
         layers.append((union(*dots), button, 1.6, .8))
         layers.append((both(grow(upper, .0040), lambda x, y, z: np.abs(z + .010 + .1 * y) - .0075, below(-.050), above(-.096), k=.002), leather_, 1.2, .8))
     av.part('shoe', *layers, step=.0024, reach=.05)
+
+
+def tabi(av, sock, sole, strap, top_=.075, edge_=None):
+    """指先の割れた足袋と、鼻緒の付いた草履。"""
+    foot = last(.94, .001, -.082)
+    split = lambda x, y, z: np.maximum(np.abs(x + .013 - .10 * np.clip(z - .12, 0, .1)), .135 - z)
+    foot = groove(foot, split, .0042, .016)
+    leg = loft([[-.050, .036, .052, -.030], [-.005, .036, .050, -.032], [.030, .038, .051, -.030], [top_, .043, .053, -.022]], 2.2)
+    body = union(foot, leg, k=.034)
+    back = lambda x, y, z: x + (z > -.03) * 1
+    crease = lambda p, n: .0012 * noise(p * [1, 2.2, 1], 36) + .0008 * np.sin(p[:, 1] * 330 + 3 * p[:, 2]) * np.clip((p[:, 1] + .02) / .04, 0, 1)
+    rise = lambda z: .9 * np.clip(z - .150, 0, .1) ** 2
+    print_ = footprint(1.0, .0055)
+    slab = both(lambda x, y, z: print_(x, z), lambda x, y, z: y + .0800 - rise(z), lambda x, y, z: -.108 + rise(z) - y, k=.005)
+    layer = lambda p, n: -.0012 * (np.exp(-((p[:, 1] + .0885 - rise(p[:, 2])) / .0011) ** 2) + np.exp(-((p[:, 1] + .0975 - rise(p[:, 2])) / .0011) ** 2))
+    ridge = lambda x, z: max(np.linspace(-.08, .04, 241), key=lambda y: -abs(float(body(*[np.array([v], F) for v in (x, y, z)])[0])))
+    ropes = []
+    for a, b in ((-.046, .012), (.052, .000)):
+        pts = [(-.012, ridge(-.012, .142) + .001, .142)]
+        for t in (.25, .5, .75):
+            x, z = -.012 + (a + .012) * t ** .8, .142 + (b - .142) * t
+            pts.append((x, ridge(x, z) + .004, z))
+        pts.append((a, -.076, b))
+        ropes.append(path(curve(pts, 22), .0074))
+    ropes.append(capsule((-.0125, ridge(-.012, .142) + .001, .142), (-.0125, -.080, .150), .0046))
+    av.part('shoe', (body, sock.but(bump=total(crease, seam(back, .0009, .0009))), 1.5, 1.1), (slab, sole.but(bump=layer), 1.2, 1), (union(*ropes, k=.004), strap, 1.4, .9),
+            *([(both(grow(leg, .003), between(top_ - .018, top_ - .006), k=.003), edge_, 1.2, .8)] if edge_ else []), step=.0024, reach=.05)
