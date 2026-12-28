@@ -36,6 +36,7 @@ const types = {
   js: 'text/javascript',
   svg: 'image/svg+xml',
   mp3: 'audio/mpeg',
+  mp4: 'video/mp4',
   wav: 'audio/wav',
   woff2: 'font/woff2',
 }
@@ -76,7 +77,7 @@ const mac = http.createServer(
     'stage.js', 'finale.js', 'practice.js', 'replay.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
     'game.js',
-    'safety.js', 'i18n.js', 'english.js',
+    'safety.js', 'welcome.js', 'welcome.mp4', 'welcome.webp', 'i18n.js', 'english.js',
     'sound.js',
     'input.js',
     'duel.js', 'tournament.js',

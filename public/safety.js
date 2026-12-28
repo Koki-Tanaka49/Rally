@@ -1,11 +1,10 @@
-import { t } from './i18n.js'
-
 const isPhone = navigator.userAgentData?.mobile ?? /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent)
-document.body.hidden = false
 if (isPhone) {
-  document.body.className = 'pc-notice'
-  document.body.textContent = t('PCで開いてください')
+  const { showWelcome } = await import('./welcome.js')
+  showWelcome()
 } else {
+  document.querySelector('#welcome').remove()
+  document.body.hidden = false
   showSafety()
   await import('./game.js')
 }

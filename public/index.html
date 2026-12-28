@@ -9,6 +9,27 @@
   <link rel="preload" href="/title.webp" as="image" type="image/webp" />
   <link rel="stylesheet" href="/style.css" />
   <body class="court" data-mode="menu" hidden>
+    <!-- スマホだけで開いた人への案内。PCでは safety.js が取り除く。 -->
+    <main id="welcome" hidden>
+      <video muted playsinline loop aria-hidden="true"></video>
+      <section>
+        <p id="invited" hidden>対戦の招待が届いています</p>
+        <h2><span>そのスマホが、</span><span>ラケットになる。</span></h2>
+        <p id="pitch"><span>画面はPC、振るのはこのスマホ。</span> <span>アプリも登録もいりません。</span></p>
+        <p id="hurry" hidden><span>招待は発行から3分間だけ有効です。</span> <span>リンクをPCに送って開いてください。</span></p>
+        <button id="send" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 5h26v17H3zM11 28h10M16 22v6M16 18v-9m-4 4 4-4 4 4"/></svg>
+          <span>PCにリンクを送る</span>
+        </button>
+        <button id="copy" type="button">リンクをコピー</button>
+        <p id="address"><span>PCのブラウザに入力しても開けます</span><b translate="no"></b></p>
+        <ol>
+          <li>PCで開く</li>
+          <li>QRをスマホで読む</li>
+          <li>構えて、振る</li>
+        </ol>
+      </section>
+    </main>
     <dialog id="safety" aria-labelledby="safety-title">
       <h2 id="safety-title">プレイ前のお願い</h2>
       <div>

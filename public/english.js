@@ -4,7 +4,23 @@ export const english = {
   'Rally • 卓球': 'Rally • Table Tennis',
   'Rally • コントローラー': 'Rally • Controller',
   '卓球コート': 'Table tennis court',
-  'PCで開いてください': 'Please open this page on a computer',
+
+  // スマホだけで開いた人への案内
+  'そのスマホが、': 'Your phone',
+  'ラケットになる。': 'is the racket.',
+  '画面はPC、振るのはこのスマホ。': 'Play on your computer, swing this phone.',
+  'アプリも登録もいりません。': 'No app, no sign-up.',
+  '対戦の招待が届いています': 'You have been challenged',
+  '招待は発行から3分間だけ有効です。': 'This invite lasts only 3 minutes.',
+  'リンクをPCに送って開いてください。': 'Send the link to your computer and open it there.',
+  'PCにリンクを送る': 'Send link to my computer',
+  'リンクをコピー': 'Copy link',
+  'コピーしました': 'Copied',
+  '長押ししてコピーしてください': 'Press and hold to copy',
+  'PCのブラウザに入力しても開けます': 'Or type this into your computer’s browser',
+  'PCで開く': 'Open on a computer',
+  'QRをスマホで読む': 'Scan the QR code',
+  '構えて、振る': 'Get set and swing',
 
   // プレイ前のお願い
   'プレイ前のお願い': 'Before you play',
