@@ -1,61 +1,81 @@
-"""ネオン。ツインテールにネコ耳ヘッドホンの、夜の街のストリートプレイヤー。"""
+"""ネオン。ネコ耳のヘルメットに感情を映す、夜の街のストリートプレイヤー。"""
 from visage import *
 from garments import *
 from cloths import *
-from hair import Hair, Scalp, strands
+from hair import Hair, strands
 from hands import hand
+from human import body
 from rig import Rig, smooth
 from shoes import trainer
 from studio import Avatar
 
 rig = Rig(0.192)
 avatar = av = Avatar('neon', rig)
-big, seat_at = 1.30, (0, .004, -.012)
-SKINTONE, LIP = '#eebd9f', '#d4536f'
-INK, LIME = '#23242e', '#c9f31d'
+big, seat_at = 1.16, (0, .004, -.012)
+INK, LIME = '#353849', '#c9f31d'
 PINK, CYAN = '#f0418f', '#22c4dc'
-
-# ---- 顔 ----
-face = Face(jaw=.93, chin=.95, open_=1.12, tilt=.14, nose=.82, lips=1.1)
-tone = face.complexion(SKINTONE, LIP, .5)
-
-
-def makeup(s):
-    tone.paint(s)
-    x, y, z = np.abs(s.p[:, 0]), s.p[:, 1], s.p[:, 2]
-    u, v = face.uv(s.p[:, 0], y)
-    top, _ = face.edges(u)
-    # 目じりへ抜けるアイシャドウと、ほおの2本線
-    shadow = np.clip(1 - (v - top) / .0085, 0, 1) * (v > top - .002) * np.clip((u + .012) / .03, 0, 1) * np.clip((.036 - u) / .008, 0, 1) * (z > .03)
-    s.mix(shadow * .55, PINK)
-    for i in range(2):
-        q = np.abs((x - .063) * .96 + (y + .034 + i * .0085) * -.28) / .011
-        d = np.abs((y + .034 + i * .0085) + (x - .063) * .25)
-        s.mix(edge(np.maximum(d - .0018, (q - 1) * .011)) * (s.p[:, 0] > 0) * (z > .03), CYAN, rough=.3, glow=.10)
-
-
-SCALP = Scalp()
-bun = lambda s: np.array((s * .102, .104, -.062))
-locks = Hair(10, 8)
 rng = np.random.default_rng(11)
-for s in (-1, 1):
-    # 生え際から結び目へ、頭に沿ってなでつける
-    for az, el in ((8, 60), (24, 49), (40, 40), (55, 31), (68, 22), (80, 11), (92, -2), (106, -14), (121, -23), (138, -28), (155, -30), (172, -30), (176, -8), (177, 14), (177, 36), (176, 58), (120, 82), (20, 76)):
-        a = SCALP.at(s * az, el, 1.0)
-        way = SCALP.over(a, bun(s), 5, 1.0, .055)
-        locks.add(way, .0190, .0078, out=SCALP.out(way[2]), root=.75, tip=.5, belly=.4)
-    # 顔の横に落ちる束
-    for i, (x, z, end) in enumerate(((.094, .046, -.105), (.099, .028, -.140), (.101, .010, -.092))):
-        locks.add([SCALP.at(s * (52 + i * 13), 36 - i * 6, 1.02), (s * (x + .006), .045, z + .016), (s * (x + .007), -.020, z + .014), (s * (x + .002), end * .7, z + .012), (s * (x - .014), end, z + .018)], .0125 - .001 * i, .0058, out=(s, 0, .55), belly=.45)
-# 目にかかる前髪
-for x0, x1, y1, w in ((-.062, -.082, .012, .0150), (-.044, -.060, .026, .0160), (-.026, -.036, .018, .0165), (-.008, -.013, .029, .0150), (.010, .012, .020, .0160), (.027, .035, .030, .0160), (.044, .058, .020, .0160), (.061, .081, .008, .0150)):
-    az = np.rad2deg(np.arctan2(x0 * 1.1, .10))
-    a = SCALP.at(az * .7, 66, 1.01)
-    locks.add([a, SCALP.at(az * .95, 47, 1.10), ((x0 + x1) / 2 * 1.04, .066, .126 - 1.9 * x0 * x0 * 5), (x1, y1, .1165 - 1.75 * x1 * x1 * 5)], w, .0068, out=(x1 * 4, .35, 1), belly=.5, root=.6)
-for x0, x1, y1 in ((-.034, -.022, .036), (.018, .004, .034), (.052, .046, .034)):
-    locks.add([SCALP.at(x0 * 500, 60, 1.05), SCALP.at(x0 * 620, 45, 1.125), (x1, y1, .124)], .0065, .0040, out=(0, .3, 1), belly=.4)
-line = lambda x, y, z: .046 - y + .50 * np.clip(z + .02, 0, 1) - 1.2 * np.clip(-z - .02, 0, .085)
-cap = both(ellipsoid(tuple(SCALP.c), tuple(SCALP.R * .990)), line, k=.010)
+
+B = body(rig, sex='female', muscle=.55, leg=.95)
+
+# ---- ネコ耳のヘルメット ----
+form = union(ellipsoid((0, .036, -.014), (.127, .142, .146)), ellipsoid((0, -.050, .012), (.094, .078, .100)), k=.075)
+pane = lambda x, y, z: (((np.abs(x) / .122) ** 2.8 + (np.abs(y - .020 + .10 * x * x / .12) / .063) ** 2.8) ** (1 / 2.8) - 1) * .060
+lens = both(grow(form, -.0005), pane, ahead(-.005), k=.005)
+bezel = both(grow(form, .0045), lambda x, y, z: np.abs(pane(x, y, z) - .0062) - .0052, ahead(-.012), k=.004)
+
+
+def catear(scale, half, z=-.006, lift=0):
+    t = np.array([[-.040, -.020], [-.031, .024], [-.010, .060], [-.002, .064], [.006, .061], [.028, .030], [.040, -.020]]) * scale
+    a = -.50
+    c, s = np.cos(a), np.sin(a)
+    p = [[x * c - y * s + .0745, x * s + y * c + .150 + lift] for x, y in t]
+    return mirror(polygon(p, half, .008, 'z', z))
+
+
+ears = cut(catear(1.0, .0190), cut(catear(.72, .05, lift=.002), behind(.004), k=.002), k=.004)
+earlamp = both(catear(.70, .05, lift=.002), lambda x, y, z: np.abs(z - .0015) - .0035, k=.002)
+shell_ = union(form, ears, k=.016)
+shell_ = cut(shell_, both(grow(form, .03), lambda x, y, z: pane(x, y, z) - .0070, ahead(-.012), k=.004), k=.003)
+jawline = lambda x, y, z: y + .062 - .55 * np.clip(np.abs(x) - .03, 0, 1) ** 1.2
+shell_ = groove(shell_, lambda x, y, z: np.maximum(np.abs(jawline(x, y, z)), -z - .03), .0014, .005)
+shell_ = groove(shell_, lambda x, y, z: np.maximum(np.abs(z + .052 + .10 * y), .02 - y + 0 * x), .0013, .004)
+# 口元は、ネコの口の形の溝と、両脇の空気穴。
+def lip(t):
+    x = np.linspace(0, .027, 8)
+    y = -.088 - .0105 * np.sin(x / .027 * np.pi)
+    z = [max(np.linspace(.05, .16, 221), key=lambda q: -abs(float(form(*[np.array([v], F) for v in (a, b, q)])[0]))) for a, b in zip(x, y)]
+    return path(np.stack([x, y, z], 1), t, k=.0004)
+
+
+shell_ = cut(shell_, mirror(union(lip(.0024), capsule((0, -.074, .118), (0, -.088, .112), .0022, .0022), k=.0004)), k=.0015)
+vents = mirror(union(*[turn(box((.060, -.090 + i * .0110, .070), (.0105, .0024, .06), .002), 'z', .30, (.060, -.090 + i * .011, .08)) for i in range(3)]))
+shell_ = cut(shell_, vents, k=.002)
+crest = both(grow(form, .0032), lambda x, y, z: np.abs(x) - .0150 - .02 * np.clip(-z, 0, .2), above(.088), k=.003)
+pin = both(grow(form, .0022), lambda x, y, z: np.abs(np.abs(x) - .0230 - .02 * np.clip(-z, 0, .2)) - .0018, above(.088), k=.0015)
+cup = lambda x, r, h, k: mirror(cylinder((x, .006, -.030), r, h, 'x', k))
+pod = cut(cup(.1230, .0400, .0125, .007), cup(.1370, .0270, .0055, .003), k=.002)
+ringlamp = mirror(torus((.1335, .006, -.030), .0295, .0028, 'x'))
+disc = cup(.1290, .0215, .0040, .002)
+ports = mirror(union(torus((.100, .098, -.080), .0215, .0075, 'x'), k=.004))
+nape = both(loft([[-.200, .066, .068, -.020], [-.100, .074, .080, -.014], [-.06, .080, .086, -.012]], 2.0), below(-.05), k=.004)
+
+
+def pearl(s):
+    """見る向きで色の変わる塗装を、丸みに沿った色の移り変わりで描く。"""
+    a = np.clip(.5 + .5 * s.n[:, 1], 0, 1)
+    s.mix(.55 * (1 - a), '#c9b6ee')
+    s.mix(.40 * np.clip(-s.n[:, 2], 0, 1), '#ffc2de')
+
+
+PEARL = Paint('#f1ecf7', .19, paint=pearl)
+VINYL = Paint('#14151d', .20)
+PINKGLOW = Paint('#ff3aa0', .4, glow=.85)
+head = [(shell_, PEARL, 1.7, 1.4), (bezel, VINYL, 1.4, 1), (earlamp, PINKGLOW, 1), (crest, TEAM, 1.4, 1), (pin, Paint(LIME, .35), 1.2, 1),
+        (pod, VINYL, 1.4), (ringlamp, LAMP, 1.2), (disc, Paint(LIME, .35), 1.2), (ports, Paint('#1a1a22', .45, kind=LEATHER, bump=leather), 1.2),
+        (nape, cloth(INK, .86, bump=rib(lambda x, y, z: np.arctan2(x, z) * .07, .0042, .0006)), .8, .6)]
+av.part('head', *enlarged(head, big, seat_at), step=.0024, reach=.06, tex=1.2)
+av.part('visor', (scaled(lens, big, seat_at), Paint('#000000', .05), 1.6, .2), step=.0026, group='head')
 
 
 def dyed(s):
@@ -64,59 +84,13 @@ def dyed(s):
     s.mix(np.clip((u - .55) / .45, 0, 1) * .35, '#ff8dbd')
 
 
-HAIR_ = Paint(PINK, .36, kind=HAIR, comb=strands(.42), paint=dyed)
-VINYL = Paint('#14151d', .20)
-SHELL = Paint('#e9ebf2', .22)
-PINKGLOW, CYANGLOW = Paint('#ff3aa0', .4, glow=.85), Paint('#35e2ff', .4, glow=.6)
-
-# ヘッドホン。頭の上の帯に、ネコの耳を立てる。
-crown = ellipsoid((0, .040, -.012), (.121, .139, .5))
-arch = both(shell(crown, .0095), lambda x, y, z: np.abs(z + .012) - .0145 + .10 * np.clip(.10 - y, 0, .1), above(.004), k=.007)
-pad = both(shell(ellipsoid((0, .040, -.012), (.1155, .1335, .5)), .007), lambda x, y, z: np.abs(z + .012) - .011, above(.10), k=.005)
-cup = lambda x, r, h, k: mirror(cylinder((x, .000, -.010), r, h, 'x', k))
-cushion = mirror(union(torus((.1075, .000, -.010), .034, .0125, 'x'), k=.01))
-house = cut(cup(.1245, .0430, .0115, .008), cup(.1375, .0290, .0050, .003), k=.002)
-ringlamp = mirror(torus((.1335, .000, -.010), .0310, .0030, 'x'))
-disc = cup(.1300, .0235, .0040, .002)
-yokes = mirror(both(shell(ellipsoid((0, .040, -.012), (.1255, .143, .5)), .0055), lambda x, y, z: np.abs(z + .012) - .009, between(-.010, .062), k=.004))
-
-
-def catear(scale, half, z=-.012):
-    t = np.array([[-.030, -.004], [-.022, .034], [-.004, .062], [.004, .062], [.020, .036], [.032, -.006]]) * scale
-    a = -.52
-    c, s = np.cos(a), np.sin(a)
-    p = [[x * c - y * s + .0720, x * s + y * c + .1540] for x, y in t]
-    return mirror(polygon(p, half, .005, 'z', z))
-
-
-ears = cut(catear(1.0, .0095), cut(lambda x, y, z: catear(.70, .02)(x, y - .003, z), lambda x, y, z: .0045 - np.abs(z + .012), k=.001), k=.002)
-earlamp = lambda x, y, z: catear(.66, .0062)(x, y - .0035, z)
-
-# 額に上げたゴーグル。気分を光の記号で映す。
-gy = lambda y, z: y - .104 + .36 * (z - .09)
-lens = both(ellipsoid((0, .046, -.010), (.121, .137, .146)), lambda x, y, z: np.abs(gy(y, z)) - .0225 + .10 * np.clip(np.abs(x) - .06, 0, 1), ahead(.028), k=.008)
-frame_ = both(ellipsoid((0, .046, -.012), (.1235, .140, .145)), lambda x, y, z: np.abs(gy(y, z)) - .0305 + .12 * np.clip(np.abs(x) - .06, 0, 1), ahead(.018), k=.009)
-frame_ = cut(frame_, lambda x, y, z: np.maximum(np.maximum(np.abs(gy(y, z)) - .0225 + .10 * np.clip(np.abs(x) - .06, 0, 1), .030 - z), -9), k=.003)
-strap = both(shell(ellipsoid((0, .046, -.014), (.1165, .133, .138)), .0055), lambda x, y, z: np.abs(gy(y, z) + .02 * np.clip(-z, 0, .1)) - .0125, behind(.036), k=.003)
-rest_ = both(shell(ellipsoid((0, .046, -.012), (.1195, .136, .142)), .009), lambda x, y, z: np.abs(gy(y, z)) - .031, ahead(.015), k=.004)
-STRAP = cloth(LIME, .75, bump=total(fabric(), rib(lambda x, y, z: gy(y, z), .0042, .0005)))
-ties = mirror(union(torus((.106, .106, -.064), .0165, .0085, 'x'), k=.004))
-studs = mirror(union(ball((.0915, -.034, -.002), .0040), torus((.0925, -.043, -.002), .0070, .0016, 'x')))
-head = [(face.skin, Paint(tone.color, .48, kind=SKIN, paint=makeup), 2.2, 1.5), (face.white, face.eyes('#25b6d8', '#0a1526'), 1.5, 2.0), (face.lashes(1.35), Paint('#170d16', .6), 2, 1),
-        (face.brows(angle=.10, thick=.0034, height=.031), Paint('#9a2560', .6), 1.5, 1), (locks, HAIR_, 1, 1), (cap, Paint('#a01c58', .5, kind=HAIR), .7, .5),
-        (arch, VINYL, 1.2), (pad, cloth('#2a2b36'), .8), (cushion, Paint('#1a1a22', .5, kind=LEATHER, bump=leather), 1), (house, SHELL, 1.5), (ringlamp, LAMP, 1.2), (disc, VINYL, 1.2), (yokes, SHELL, 1),
-        (ears, VINYL, 1.4), (earlamp, PINKGLOW, 1), (frame_, VINYL, 1.4), (rest_, Paint('#2a2b36', .6), .8), (strap, STRAP, 1), (ties, Paint('#c9f31d', .7, kind=CLOTH, bump=fabric()), 1), (studs, GOLD, 2)]
-av.part('head', *enlarged(head, big, seat_at), step=.0024, reach=.06, tex=1.2)
-av.part('visor', (scaled(lens, big, seat_at), Paint('#000000', .05), 1.4, .2), step=.003, group='head')
-
-
 def grown(p):
     return tuple((np.array(p) - seat_at) * big + seat_at)
 
 
 tails, axes = Hair(16, 8), []
 for s in (-1, 1):
-    axis = [(s * .112, .108, -.066), (s * .158, .112, -.092), (s * .180, .030, -.112), (s * .178, -.075, -.112), (s * .164, -.180, -.102), (s * .150, -.285, -.088)]
+    axis = [(s * .098, .098, -.078), (s * .150, .124, -.108), (s * .190, .048, -.132), (s * .184, -.075, -.132), (s * .172, -.180, -.120), (s * .160, -.285, -.104)]
     axes.append([grown(p) for p in axis])
     a = np.array(axis)
     for ring, num, rad in ((0, 9, 1.0), (1, 6, .55), (2, 5, 1.12)):
@@ -144,14 +118,10 @@ def faded(s):
 av.soft('twintail', 'head', axes, (tails.scaled(big, seat_at), Paint(PINK, .36, kind=HAIR, comb=strands(.42), paint=faded), 1, 1.1), spring=.05, weight=.9, reach=.05)
 
 # ---- 大きめのパーカー ----
-chest = bust(.182, .168, .120, .112, .094, 2.25, hip=.150)
-hip = seat(.152, .114)
-arm_body = joined(rig, upper_arm(.054), lower_arm(.045, .030))
-leg_body = joined(rig, upper_leg(.086), lower_leg(.064, .040), 'leg', .04)
-body = union(chest, hip, mirror(arm_body), k=.03)
-big_top = loft([[-.500, .178, .142, .004], [-.44, .188, .152, .006], [-.30, .190, .156, .010], [-.12, .194, .152, .010], [.01, .196, .132, 0], [.075, .168, .108, -.004], [.13, .110, .090, 0], [.17, .09, .085, .01]], 2.3)
-top = jacket(rig, 'neon-top', body, union(big_top, mirror(grow(joined(rig, upper_arm(.080), lower_arm(.07)), .012)), k=.07), hem=-.452, extra=.10, wide=.05, gravity=.5, stiff=12)
-sleeve_ = sleeve(rig, 'neon-arm', union(arm_body, chest, k=.03), grow(joined(rig, upper_arm(.080), lower_arm(.074, .064)), .012), end=.040, extra=(.05, .16), wide=.03, gravity=.5, stiff=10)
+puffy = loft([[-.500, .172, .138, .004], [-.44, .186, .150, .006], [-.30, .190, .154, .010], [-.12, .194, .150, .010], [.01, .186, .128, 0], [.075, .150, .100, -.004], [.13, .110, .090, 0]], 2.3)
+sleeves = mirror(union(capsule(rig.shoulder, rig.elbow, .080, .072), capsule(rig.elbow, rig.wrist - rig.lower * .05, .072, .062), k=.03))
+tube = union(both(grow(B, .018), above(-.56), below(.20), k=.01), puffy, sleeves, k=.05)
+shirt, sleeve_, whole = top(rig, 'neon-top', B, tube, hem=-.458, neck=.165, end=.050, extra=.07, wide=.03, sleeve=(.05, .15), arm_wide=.03, gravity=.55)
 slope_ = lambda x, y, z: y + .105 - .40 * x * np.sign(z + 1e-6)
 
 
@@ -165,7 +135,7 @@ def street(s):
 pocket_edge = lambda x, y, z: np.maximum(np.maximum(np.abs(x) - .125 + .42 * np.clip(y + .355, 0, 1), np.maximum(-.440 - y, y + .262)), -z)
 mouth_of = lambda x, y, z: np.abs(np.abs(x) - .125 + .42 * np.clip(y + .355, 0, 1) + .006) + (z < 0)
 HOODIE = lambda paint=None, bump=None: cloth(INK, .84, paint=paint, bump=total(fabric(drift=.0002), *(bump or [])))
-pocket = both(grow(top, .0065), pocket_edge, k=.005)
+pocket = both(grow(shirt, .0065), pocket_edge, k=.005)
 collar = loft([[.090, .132, .108, -.006], [.130, .112, .100, .000], [.185, .100, .100, .014], [.215, .100, .104, .020]], 2.1)
 vee = lambda x, y, z: np.maximum(np.abs(x) - .012 - .55 * np.clip(y - .085, 0, 1), -z + .02)
 hood_out = union(both(collar, lambda x, y, z: y - .200 + .28 * np.clip(z, 0, 1), k=.014), ellipsoid((0, .098, -.108), (.120, .080, .078)), ellipsoid((0, .040, -.128), (.062, .080, .050)), k=.045)
@@ -175,8 +145,8 @@ crease = lambda p, n: .0030 * noise(p * [1, 1.8, 1], 17) + .0011 * noise(p, 42, 
 rib_hem = loft([[-.498, .150, .120, .000], [-.486, .166, .134, .002], [-.452, .170, .138, .003], [-.438, .158, .126, .003]], 2.3)
 cords = mirror(path(curve([(.040, .118, .100), (.047, .070, .136), (.049, .010, .158), (.047, -.050, .172)], 9), .0040))
 tipsc = mirror(capsule((.047, -.052, .172), (.0465, -.076, .175), .0052))
-av.part('trunk', (top, HOODIE(street, [seam(lambda x, y, z: x + (z > 0) * 1, .0011, .0008)]), 1.1, 1.1), (pocket, HOODIE(None, [seam(lambda x, y, z: pocket_edge(x, y, z) + .006, .0008, .0006, .0025)]), 1, 1),
-        (hood, HOODIE(None, [crease, seam(lambda x, y, z: x + (z > 0) * 1, .0011, .0008)]), 1.2), (union(chest, neckline(.043, .26), k=.02), face.complexion(SKINTONE, LIP, 0), 1),
+av.part('trunk', (shirt, sewn(shirt, HOODIE(street, [seam(lambda x, y, z: x + (z > 0) * 1, .0011, .0008)])), 1.1, 1.1), (pocket, HOODIE(None, [seam(lambda x, y, z: pocket_edge(x, y, z) + .006, .0008, .0006, .0025)]), 1, 1),
+        (hood, HOODIE(None, [crease, seam(lambda x, y, z: x + (z > 0) * 1, .0011, .0008)]), 1.2), (both(grow(B, .002), above(.03), below(.165), lambda x, y, z: np.abs(x) - .12, k=.004), cloth(INK, .86, bump=rib(lambda x, y, z: np.arctan2(x, z) * .07, .0042, .0006)), .9, .7),
         (rib_hem, cloth(INK, .84, bump=rib(lambda x, y, z: np.arctan2(x, z) * .15, .0066, .0012)), 1.2), (cords, cloth(LIME, .7, bump=lambda p, n: .0005 * np.sin(p[:, 1] * 1800 + p[:, 0] * 900)), 1.2), (tipsc, STEEL, 1.4),
         step=.003, reach=.10)
 wm, bm = plane(rig.wrist - rig.lower * .048, rig.lower), np.linalg.inv(rig.upperArm)
@@ -196,12 +166,13 @@ def angle(m, x, y, z):
 
 
 cuff = place(both(loft([[-.216, .035, .036, 0], [-.200, .042, .043, 0], [-.176, .046, .047, 0], [-.158, .054, .055, 0]], 2.0), between(-.212, -.160), k=.006), rig.forearm)
-av.part('arm', (sleeve_, HOODIE(bands), 1.1), (cuff, cloth(LIME, .8, bump=rib(lambda x, y, z: angle(rig.forearm, x, y, z) * .045, .0058, .0012)), 1.2),
-        (place(both(lower_arm(.042, .030), below(-.15), k=.01), rig.forearm), face.complexion(SKINTONE, LIP, 0), 1), step=.003, reach=.08)
+av.part('arm', (sleeve_, sewn(sleeve_, HOODIE(bands)), 1.1), (cuff, cloth(LIME, .8, bump=rib(lambda x, y, z: angle(rig.forearm, x, y, z) * .045, .0058, .0012)), 1.2),
+        (both(grow(B, .001), capsule(rig.wrist - rig.lower * .09, rig.wrist, .05), plane(rig.wrist + rig.lower * .01, rig.lower), k=.004), cloth(INK, .7), .8), step=.003, reach=.08)
 
 # ---- 半ズボンとレギンス、くしゅっとした靴下 ----
-shorts = trousers(rig, 'neon-shorts', union(hip, mirror(leg_body), k=.03), union(grow(hip, .016), mirror(grow(joined(rig, upper_leg(.108), lower_leg(.09), 'leg', .04), .010)), k=.05), short=.215, extra=(.05,), wide=.05, gravity=.5, stiff=14)
-short_end = plane(rig.hip + rig.thigh * .207, rig.thigh)
+hips_tube = union(both(grow(B, .026), below(-.34), above(-.86), k=.02), mirror(capsule(rig.hip, rig.knee, .112, .104)), loft([[-.60, .12, .12, .0], [-.52, .176, .140, .0], [-.42, .168, .132, .0], [-.36, .155, .120, .0]], 2.3), k=.05)
+shorts = trousers(rig, 'neon-shorts', B, hips_tube, waist=-.415, short=.225, extra=(.06,), wide=.05, gravity=.55, stiff=14, edge=.0095, step=.0036)
+short_end = plane(rig.hip + rig.thigh * .217, rig.thigh)
 
 
 def trimmed(s):
@@ -232,7 +203,7 @@ def sockband(s):
     s.mix(edge(np.abs(y + .1520) - .0030), CYAN)
 
 
-av.part('leg', (leg_body, Paint('#15161e', .46, kind=CLOTH, paint=glowline, bump=fabric()), 1, 1), (opened(shorts, short_end, .06), HOODIE(trimmed, [seam(lambda x, y, z: short_end(x, y, z) + .013, .0009, .0008)]), 1.1),
+av.part('leg', (both(grow(B, .002), lambda x, y, z: -x, below(-.43), union(capsule(rig.hip, rig.knee, .16, .11), capsule(rig.knee, rig.ankle, .11, .09)), plane(rig.ankle - rig.shin * .02, rig.shin), k=.004), Paint('#222430', .5, kind=CLOTH, paint=glowline, bump=fabric()), 1, 1), (opened(shorts, short_end, .06), HOODIE(trimmed, [seam(lambda x, y, z: short_end(x, y, z) + .013, .0009, .0008)]), 1.1),
         (sock_f, cloth('#ecedf0', .85, paint=sockband, bump=bunch), 1.5, 1.1), step=.003, reach=.09)
-hand(av, face.complexion(SKINTONE, LIP, 0), nail=Paint('#22c4dc', .15), big=.94)
+hand(av, Paint(INK, .6, kind=CLOTH, bump=fabric()), back=Paint(LIME, .42, kind=LEATHER, bump=leather), big=.96)
 trainer(av, chunk=2.0, lace=Paint(LIME, .7, kind=CLOTH))

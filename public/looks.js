@@ -6,7 +6,7 @@ const builds = {
   ace: { shoulder: 0.198 },
   panda: { shoulder: 0.215 },
   comet: { shoulder: 0.226 },
-  neon: { shoulder: 0.192, face: { light: 2.4, at: [0.120, 0.330, 0.080] } },
+  neon: { shoulder: 0.192, face: { light: 2.4, at: [0.022, 0.330, 0.165] } },
   kitsune: { shoulder: 0.186 },
   clock: { shoulder: 0.196, face: { light: 1.5, at: [0.020, 0.300, 0.300] } },
   magma: { shoulder: 0.244 },
@@ -56,11 +56,21 @@ function goggles(mood) {
         c.moveTo(-66, 0)
         c.lineTo(66, 22)
       } else {
-        c.moveTo(-70, -34)
-        c.lineTo(70, -58)
-        c.lineTo(48, 50)
-        c.lineTo(-56, 50)
+        // つり目の中に、縦長の瞳を抜く。
+        c.moveTo(-74, 34)
+        c.quadraticCurveTo(-28, -58, 80, -58)
+        c.quadraticCurveTo(74, 52, -10, 56)
+        c.quadraticCurveTo(-52, 56, -74, 34)
         c.closePath()
+        c.lineWidth = 12
+        c.fillStyle = shade
+        c.fill()
+        c.stroke()
+        c.fillStyle = '#000'
+        c.beginPath()
+        c.ellipse(8, 0, 15, 44, 0.12, 0, 7)
+        c.fill()
+        c.beginPath()
       }
       c.stroke()
       c.restore()
