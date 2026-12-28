@@ -77,7 +77,7 @@ node art/pose.mjs
 
 1. `pose.mjs` と、`stadium.py` の `title` / `versus` を上の手順で実行し、`public/` に置く。
 2. `sh art/render.sh` で客席と映り込みを描き直す。
-3. `venue-arena.webp` / `venue-grid.webp` を試合画面から撮り直す。
+3. `venue-*.webp` を試合画面から撮り直す。
 
 ### スマホのラケット面
 
