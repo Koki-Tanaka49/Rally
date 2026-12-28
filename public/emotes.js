@@ -38,7 +38,10 @@ const soft = frame => frame && (frame.ease ?? 'soft') === 'soft'
 const mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], t)) : lerp(a, b, t)
 export function between(frames, s) {
   const next = frames.findIndex(frame => frame.at > s)
-  if (next <= 0) return { ...frames.at(next ? -1 : 0) }
+  if (next <= 0) {
+    const { at, ease, ...rest } = frames.at(next ? -1 : 0)
+    return rest
+  }
   const a = frames[next - 1], b = frames[next]
   const u = (s - a.at) / (b.at - a.at)
   const p = {}
