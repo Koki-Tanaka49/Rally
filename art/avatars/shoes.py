@@ -117,3 +117,36 @@ def greaved(av, leather_=None, plates=None, trim=None, sole=None, steps=6):
     toe = both(grow(foot, .0070), lambda x, y, z: .205 - z - .3 * (y + .07), lambda x, y, z: -.090 - y, k=.004)
     edges = union(*[both(grow(f, .0012), lambda x, y, z, b=.068 + i * .030: np.abs(z - .55 * (y + .05) + 2.2 * x * x - b + .003) - .0024, k=.001) for i, f in enumerate(lames)])
     av.part('shoe', (foot, (leather_ or Paint('#17151a', .6, kind=LEATHER)).but(bump=fold_), 1.3, 1), (union(*lames), plates, 1.4, 1.1), (toe, plates, 1.3, 1), (edges, trim, 1.2, .8), (base, sole or Paint('#3a2d20', .8), 1, .8), step=.0025, reach=.05)
+
+
+def dress(av, leather_, sole, spat=None, button=None, high=.10):
+    """磨いた革靴。土踏まずの浮いた底、かかと、つま先の一文字飾り。spat を渡すと足首に脚絆を巻く。"""
+    foot = last(.94, .002, -.092)
+    collar = loft([[-.050, .036, .052, -.030], [-.005, .037, .051, -.032], [.030, .039, .052, -.032], [high, .043, .053, -.022]], 2.2)
+    upper = union(foot, collar, k=.034)
+    cap = lambda x, y, z: .152 - z + 5.0 * x * x - .30 * (y + .07)
+    quarter = lambda x, y, z: z - .050 - .9 * np.clip(y + .06, 0, .1) + 3 * x * x
+    holes = lambda p, n: -.0007 * np.exp(-((np.abs(at(cap)(p)) - .0045) / .0012) ** 2) * (np.sin(p[:, 0] * 900) > .2)
+    gloss = leather_.but(bump=total(lambda p, n: .0005 * noise(p, 26) + .0010 * np.sin(p[:, 2] * 380) * np.exp(-((p[:, 2] - .118) / .016) ** 2) * np.clip(n[:, 1], 0, 1),
+                                    seam(cap, .0008, .0009), seam(quarter, .0008, .0009), holes))
+    print_ = footprint(.94, .0035)
+    lift = lambda z: 1.7 * np.clip(z - .150, 0, .1) ** 2
+    welt = both(lambda x, y, z: print_(x, z), lambda x, y, z: y + .0885 - lift(z), lambda x, y, z: -.0970 + lift(z) + .0 * x - y, k=.0025)
+    heel = both(lambda x, y, z: footprint(.94, .0015)(x, z), lambda x, y, z: z + .038 - 6 * x * x, below(-.094), above(-.108), k=.0025)
+    front = both(lambda x, y, z: footprint(.94, .0005)(x, z), lambda x, y, z: .045 - z, lambda x, y, z: y + .095 - lift(z), lambda x, y, z: -.106 + lift(z) - y, k=.0025)
+    stitch = lambda p, n: -.0007 * (np.sin(p[:, 2] * 1100 + p[:, 0] * 1100) > .3) * (n[:, 1] > .5)
+    layers = [(upper, gloss, 1.5, 1.2), (welt, sole.but(bump=stitch), 1.2, 1), (union(heel, front), sole, 1.1, .8)]
+    if spat:
+        over = lambda x, y, z: z - .075 + .55 * (y + .02) + 3.5 * x * x
+        gaiter = both(grow(upper, .0055), over, lambda x, y, z: -.060 - y - .22 * np.clip(z, 0, .1), k=.004)
+        side = lambda x, y, z: z + .012 + .25 * y
+        layers.append((gaiter, spat.but(bump=total(fabric(), lambda p, n: seam(side, .0010, .0012, .0040)(p, n) * (p[:, 0] > 0), seam(lambda x, y, z: over(x, y, z) + .006, .0006, .0005, .0022))), 1.4, 1))
+        dots = []
+        for i in range(5):
+            y = -.040 + i * .026
+            z = -.012 - .25 * y + .008
+            x = max(np.linspace(.02, .08, 121), key=lambda q: -abs(float(gaiter(*[np.array([v], F) for v in (q, y, z)])[0])))
+            dots.append(ellipsoid((x + .001, y, z), (.0035, .0050, .0050)))
+        layers.append((union(*dots), button, 1.6, .8))
+        layers.append((both(grow(upper, .0040), lambda x, y, z: np.abs(z + .010 + .1 * y) - .0075, below(-.050), above(-.096), k=.002), leather_, 1.2, .8))
+    av.part('shoe', *layers, step=.0024, reach=.05)

@@ -174,3 +174,22 @@ def wreath(head, height, r, turns=14, depth=.16, lobes=2, sink=.35):
         return (q - r * (1 - depth + depth * np.abs(np.cos(lobes * .5 * np.arctan2(e, d) - turns * t / 2 * lobes)) ** .7 * 1.6)) * .7
     f.at = lambda t: np.array([np.sin(t) * np.interp(t, a, rho), np.interp(t, a, Y), np.cos(t) * np.interp(t, a, rho)])
     return f
+
+
+def inside(m, p):
+    """胴の座標の点 p を、手足の部品の座標で見る。"""
+    i = np.linalg.inv(m)
+    return np.asarray(p) @ i[:3, :3].T + i[:3, 3]
+
+
+def angle(m, x, y, z):
+    """手足の軸まわりの向き。"""
+    q = inside(m, np.stack([x, y, z], -1))
+    return np.arctan2(q[..., 0], q[..., 2])
+
+
+def limb_axis(rig, p):
+    """ももからすねまで、滑らかにつながる脚の座標。"""
+    a, b = inside(rig.thighs, p), inside(rig.shins, p)
+    t = smooth(a[:, 1], -.30, -.20)[:, None]
+    return a * t + b * (1 - t)

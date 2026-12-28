@@ -203,6 +203,10 @@ def occlusion_rays(p, n, scene, reach, rays=48, seed=0):
     return 1 - dark / rays
 
 
+def pixels(i):
+    return texels(i)
+
+
 def bake(items, shadows):
     """items: (点, 三角形, 法線, uv, 形, 素材, 段の細かさ, 遮蔽の組)"""
     from embreex import rtcore_scene as rs
@@ -224,8 +228,17 @@ def bake(items, shadows):
         for v, t in meshes:
             TriangleMesh(s, v.astype(F)[t])
         groups[g] = s
-    for (a, b), (v, t, n, uv, f, m, step, group, reach, extra) in zip(spans, items):
+    # 画素を小分けにして、手分けして計算する。
+    global texels
+    work = []
+    for i, (a, b) in enumerate(spans):
         at = order[np.searchsorted(keys, a):np.searchsorted(keys, b)]
+        work += [(i, a, c) for c in np.array_split(at, len(at) // 120000 + 1) if len(c)]
+    work.sort(key=lambda w: -len(w[2]))
+
+    def texels(job):
+        i, a, at = work[job]
+        v, t, n, uv, f, m, step, group, reach, extra = items[i]
         k = flat[at] - a
         w = bary.reshape(-1, 2)[at]
         w = np.stack([1 - w[:, 0] - w[:, 1], w[:, 0], w[:, 1]], 1)
@@ -281,9 +294,14 @@ def bake(items, shadows):
         c[~ok] = (0, 0, 1)
         c[:, 2] = np.maximum(c[:, 2], 0.05)
         c /= np.linalg.norm(c, axis=1, keepdims=True)
-        color.reshape(-1, 3)[at] = np.clip(spot.color, 0, 1) ** (1 / 2.2)
-        normal.reshape(-1, 3)[at] = np.stack([c[:, 0] * .5 + .5, c[:, 1] * .5 + .5, np.clip(shade, 0, 1)], 1)
-        finish.reshape(-1, 3)[at] = np.stack([spot.rough, np.where(spot.glow > 0.02, .5 + .5 * spot.glow, spot.metal * .5), spot.team], 1)
+        return (np.clip(spot.color, 0, 1) ** (1 / 2.2),
+                np.stack([c[:, 0] * .5 + .5, c[:, 1] * .5 + .5, np.clip(shade, 0, 1)], 1),
+                np.stack([spot.rough, np.where(spot.glow > 0.02, .5 + .5 * spot.glow, spot.metal * .5), spot.team], 1))
+    from concurrent.futures import ProcessPoolExecutor
+    import multiprocessing
+    with ProcessPoolExecutor(4, multiprocessing.get_context('fork')) as pool:
+        for (i, a, at), (c, g, r) in zip(work, pool.map(pixels, range(len(work)))):
+            color.reshape(-1, 3)[at], normal.reshape(-1, 3)[at], finish.reshape(-1, 3)[at] = c, g, r
     from scipy.ndimage import distance_transform_edt
     _, near = distance_transform_edt(who < 0, return_indices=True)
     return [np.clip(m[near[0], near[1]] * 255 + .5, 0, 255).astype(np.uint8) for m in (color, normal, finish)]
