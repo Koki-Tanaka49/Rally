@@ -57,6 +57,21 @@ def seam(line, width=0.0012, deep=0.0011, stitch=None, gap=0.0046, along=None):
     return bump
 
 
+def sewn(f, m):
+    """素材 m の模様と縫い目を、しわになる前の布の位置で描く。f は布の計算で作った形。"""
+    o = m.but()
+    if m.paint:
+        def paint(s):
+            p = s.p
+            s.p = f.flat(p)
+            m.paint(s)
+            s.p = p
+        o.paint = paint
+    if m.bump:
+        o.bump = lambda p, n: m.bump(f.flat(p), n)
+    return o
+
+
 def rib(way, pitch=0.0052, amp=0.0011):
     """way の角度で回る、ゴム編みの縦うね。"""
     way = at(way)

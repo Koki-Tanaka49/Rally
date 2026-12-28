@@ -1,55 +1,119 @@
-"""靴。足首が原点、つま先が +Z、底は y=-0.108。"""
+"""靴。足首が原点、つま先が +Z、底は y=-0.108。左足として作り、外側が +X。"""
 from cloths import *
 
+# つま先までの各位置での、外側と内側のふくらみ、甲の高さ
+stations = np.array([
+    [-.112, .004, .004, -.050], [-.104, .022, .021, -.012], [-.085, .034, .032, .014], [-.050, .040, .037, .022], [.000, .041, .037, .020], [.040, .043, .037, .004],
+    [.080, .049, .041, -.018], [.125, .054, .047, -.038], [.165, .051, .049, -.052], [.198, .040, .043, -.061], [.222, .024, .031, -.069], [.236, .005, .012, -.080]], F)
 
-def last(wide=1.0, long=1.0):
-    """足の輪郭。内側がまっすぐで、外側がふくらむ。"""
+
+def outline(z, wide=1.0):
+    from scipy.interpolate import PchipInterpolator
+    z = np.clip(z, stations[0, 0], stations[-1, 0])
+    return [PchipInterpolator(stations[:, 0], stations[:, i] * k)(z).astype(F) for i, k in ((1, wide), (2, wide), (3, 1))]
+
+
+def last(wide=1.0, raise_=0.0, floor=-.100):
+    """足の輪郭に沿った、木型の丸み。"""
     def f(x, y, z):
-        t = (z - .066) / (.182 * long)
-        mid = .006 * np.sin(np.clip(t, -1, 1) * 1.7)
-        w = (.0545 + .0210 * np.clip(t + .15, -.3, .75) - .012 * np.clip(.1 - t, 0, 1)) * wide
-        k = np.sqrt(((x - mid) / w) ** 2 + np.abs(t) ** 2.6 + 1e-9)
-        return (k - 1) * .055
+        out, inn, top = outline(z, wide)
+        c, w = (out - inn) / 2, (out + inn) / 2
+        top = top + raise_
+        h, m = (top - floor) / 2, (top + floor) / 2
+        # 底は平ら、甲は丸い。
+        u, v = np.abs(x - c) / w, (y - m) / h
+        k = np.where(v > 0, (u ** 2.3 + np.abs(v) ** 2.0 + 1e-9) ** (1 / 2.15), (u ** 2.6 + np.abs(v) ** 5 + 1e-9) ** (1 / 2.6))
+        d = (k - 1) * np.minimum(w, h)
+        return smax_(smax_(d, z - stations[-1, 0], .008), stations[0, 0] - z, .008) * .85
     return f
 
 
-def trainer(av, upper=None, accent=None, sole=None, lace=None, chunk=1.0):
+def smax_(a, b, k):
+    return -smin(-a, -b, k)
+
+
+def footprint(wide=1.0, grow_=0.0):
+    """真上から見た輪郭。"""
+    def f(x, z):
+        out, inn, _ = outline(z, wide)
+        c, w = (out - inn) / 2, (out + inn) / 2
+        d = np.abs(x - c) - w
+        return smax_(smax_(d, z - stations[-1, 0], .012), stations[0, 0] - z, .012) - grow_
+    return f
+
+
+def trainer(av, upper=None, accent=None, sole=None, lace=None, chunk=1.0, band=None):
     """卓球用の低い靴。甲の網目、当て革、かかとの受け、段のある底。"""
-    out = last()
-    ridge = lambda z: .030 - .36 * np.clip(z - .015, 0, .13) - .10 * np.clip(z - .145, 0, .2) - .10 * np.clip(-z - .02, 0, .1) * -1
-    body = both(out, lambda x, y, z: y - ridge(z) - .05 * (.03 - np.abs(x)).clip(0, .03) + 5.2 * x * x, above(-.090), k=.040)
-    body = union(body, loft([[-.05, .050, .066, -.008], [.014, .043, .056, -.010], [.034, .046, .060, -.012]], 2.2), k=.030)
-    hole = loft([[-.03, .034, .046, -.010], [.05, .038, .052, -.012]], 2.2)
-    shoe = cut(body, hole, k=.007)
-    mesh_ = lambda p, n: -.0007 * np.clip(np.sin((p[:, 0] + .6 * p[:, 1]) * 1050) * np.sin((p[:, 2] + p[:, 1]) * 1050) * 2, 0, 1)
-    toe = lambda x, y, z: .150 - z + 2.2 * np.abs(x) - .5 * (y + .06)
-    eye = lambda x, y, z: np.maximum(np.abs(np.abs(x) - .024 - .02 * (z - .08)) - .0085, np.abs(z - .083) - .052)
-    heel = lambda x, y, z: z + .040 + .55 * (y + .02)
-    swoop = lambda x, y, z: np.maximum(np.abs(z - .010 + 1.15 * (y + .035) - 4 * (y + .035) ** 2) - .0125 + .10 * (y + .02), .020 - np.abs(x))
+    up_ = .008 * (chunk - 1)
+    body = last(1.0, 0, -.098)
+    ankle = loft([[-.050, .036, .052, -.030], [-.010, .036, .050, -.032], [.030, .038, .052, -.034], [.048, .036, .049, -.036]], 2.2)
+    body = union(body, ankle, k=.034)
+    top_line = lambda x, y, z: y - .030 - .22 * np.clip(-z - .050, 0, .1) - .18 * np.clip(z + .01, 0, .1) + .35 * np.clip(np.abs(x) - .018, 0, .1)
+    body = both(body, top_line, k=.012)
+    hole = loft([[-.036, .027, .040, -.030], [.000, .029, .042, -.032], [.060, .034, .050, -.036]], 2.2)
+    shoe = cut(body, hole, k=.008)
+    net = lambda p, n: -.0006 * np.clip(np.sin((p[:, 0] + .6 * p[:, 1]) * 1050) * np.sin((p[:, 2] + p[:, 1]) * 1050) * 2, 0, 1)
+    ridge = lambda z: outline(np.asarray(z, F))[2]
+    toe = lambda x, y, z: .186 - z + 6.5 * x * x - .55 * (y + .07)
+    foxing = lambda x, y, z: y + .083 - .30 * np.clip(z - .13, 0, .1) - .25 * np.clip(-z - .04, 0, .1)
+    eye = lambda x, y, z: np.maximum(np.abs(np.abs(x - .002) - .0190 - .06 * (z - .05)) - .0072, np.abs(z - .078) - .050)
+    heel = lambda x, y, z: z + .058 + .55 * (y + .02)
+    bar = lambda k, w: lambda x, y, z: np.maximum(np.abs(z - .020 - k + .85 * (y + .045)) - w, .014 - np.abs(x))
 
     def paint(s):
         x, y, z = s.p.T
-        for f in (toe, eye, heel):
+        for f in (toe, eye, heel, foxing):
             s.mix(edge(f(x, y, z)), (1, 1, 1), team=1, rough=.34)
-        s.mix(edge(swoop(x, y, z)), (.90, .91, .92), team=0, rough=.30)
-    UP = Paint((.80, .81, .83), .72, kind=CLOTH, paint=paint, bump=total(
-        lambda p, n: mesh_(p, n) * np.clip(np.minimum(np.minimum(at(toe)(p), at(eye)(p)), np.minimum(at(heel)(p), at(swoop)(p))) / .002, 0, 1),
-        *[lambda p, n, f=f: .0011 * edge(at(f)(p), .0012) for f in (toe, eye, heel, swoop)],
-        *[seam(lambda x, y, z, f=f: f(x, y, z) + .0030, .0005, .0005) for f in (toe, eye, heel)]))
-    base = both(grow(out, .0075), lambda x, y, z: y + .072 - .10 * np.clip(-z, 0, .1) - .10 * np.clip(z - .17, 0, .1), lambda x, y, z: -.103 - y + .20 * np.clip(z - .165, 0, .1), k=.010)
-    grooves = lambda p, n: -.0013 * np.exp(-((p[:, 1] + .0885) / .0014) ** 2) - .0010 * (np.sin(p[:, 2] * 330) > .6) * (p[:, 1] < -.0885)
-    under = both(grow(out, .0045), below(-.099), lambda x, y, z: -.108 - y + .20 * np.clip(z - .165, 0, .1), k=.003)
-    tread = lambda p, n: -.0022 * (np.sin(p[:, 2] * 300 + 9 * np.abs(p[:, 0]) * 20) > .5) * (n[:, 1] < -.5)
+        for k, w in ((0, .0100), (.022, .0036)):
+            s.mix(edge(bar(k, w)(x, y, z)), (.06, .07, .10), team=0, rough=.32)
+    patches = (toe, eye, heel, foxing, bar(0, .0100), bar(.022, .0036))
+    crease = lambda p, n: .0010 * np.sin(p[:, 2] * 420 + 40 * np.abs(p[:, 0])) * np.exp(-((p[:, 2] - .128) / .018) ** 2) * np.clip(n[:, 1], 0, 1)
+    UP = upper or Paint((.80, .81, .83), .72, kind=CLOTH, paint=paint, bump=total(
+        lambda p, n: net(p, n) * np.clip(np.min([at(f)(p) for f in patches], 0) / .002, 0, 1), crease,
+        *[lambda p, n, f=f: .0010 * edge(at(f)(p), .0012) for f in patches],
+        *[seam(lambda x, y, z, f=f: f(x, y, z) + .0030, .0005, .0005) for f in patches[:4]]))
+    # 底。つま先とかかとが少し反り、側面に段と溝を持つ。
+    print_ = footprint(1.0, .0035 + .004 * (chunk - 1))
+    rise = lambda z: 1.9 * np.clip(z - .150, 0, .1) ** 2 + 1.6 * np.clip(-z - .070, 0, .1) ** 2
+    wall = lambda x, y, z: print_(x, z) - .0035 * np.cos(np.clip((y + .094) / .026, -1, 1) * 1.6) + .0035
+    base = both(wall, lambda x, y, z: y + .079 - up_ - rise(z) - .06 * np.clip(-z, 0, .1), lambda x, y, z: -.1035 + rise(z) - y, k=.007)
+    grooves = lambda p, n: -.0011 * np.exp(-((p[:, 1] + .0915 - rise(p[:, 2])) / .0012) ** 2) - .0007 * (np.sin(p[:, 2] * 420) > .75) * (p[:, 1] - rise(p[:, 2]) < -.0915)
+    under = both(lambda x, y, z: print_(x, z) + .0015, lambda x, y, z: y + .0995 - rise(z), lambda x, y, z: -.108 + rise(z) - y, k=.0025)
+    tread = lambda p, n: -.0022 * (np.sin(p[:, 2] * 300 + 180 * np.abs(p[:, 0])) > .5) * (n[:, 1] < -.5)
     laces = []
     for i in range(6):
-        z = .046 + i * .0155
-        y = ridge(z) + .0035
-        laces.append(path([(-.026, y - .006, z - .003), (-.012, y + .0005, z), (.012, y + .0005, z + .002), (.026, y - .006, z + .006)], .0036))
-    y = ridge(.040) + .008
-    bow = [curve([(0, y, .040), (s * .016, y + .008, .034), (s * .030, y + .002, .040), (s * .014, y - .001, .046), (0, y, .042)], 9) for s in (-1, 1)]
-    laces += [path(list(b), .0026) for b in bow]
-    tongue = both(box((0, .034, .036), (.024, .034, .006), .005), lambda x, y, z: y - .060, k=.004)
-    tongue = turn(tongue, 'x', -.50, (0, .02, .040))
-    av.part('shoe', (shoe, UP, 1.5, 1.1), (base, sole or Paint((.84, .85, .86), .42, bump=grooves), 1.2, 1), (under, Paint((.03, .03, .035), .75, bump=tread), 1, .8),
-            (union(*laces), lace or Paint((.88, .89, .90), .8, kind=CLOTH), 1.5, .8), (tongue, Paint((1, 1, 1), .7, team=1, kind=CLOTH), 1, .7),
-            (cylinder((0, .02, -.010), .036, .05, 'y', .01), cloth('#e9ebee', .8), .6, .5), step=.0026, reach=.05)
+        z = .036 + i * .0155
+        y, y2 = float(ridge(z)) + .0022, float(ridge(z + .008)) + .0022
+        for s in (-1, 1):
+            laces.append(path(curve([(s * .0215, y - .0050, z), (s * .010, y + .0012, z + .003), (-s * .010, y2 + .0012, z + .008), (-s * .0220, y2 - .0050, z + .011)], 7), .0024))
+    y = float(ridge(.030)) + .007
+    for s in (-1, 1):
+        laces.append(path(curve([(0, y, .034), (s * .014, y + .007, .028), (s * .029, y + .001, .034), (s * .014, y - .001, .040), (0, y, .036)], 9), .0022))
+        laces.append(path(curve([(0, y, .036), (s * .016, y - .001, .048), (s * .026, y - .012, .058)], 6), .0022))
+    tongue = both(grow(union(last(.62, .003), ankle, k=.03), .0005), lambda x, y, z: np.abs(x) - .021, lambda x, y, z: .012 - z, lambda x, y, z: y - .048 + .5 * np.clip(z - .02, 0, .1), lambda x, y, z: z - .10, k=.004)
+    lining = both(shell(grow(hole, .001), .006), lambda x, y, z: y - .034 - .22 * np.clip(-z - .050, 0, .1), above(-.02), k=.004)
+    sock = loft([[-.03, .027, .040, -.030], [.03, .030, .042, -.028], [.085, .036, .044, -.020]], 2.1)
+    tab = both(box((0, .030, -.090), (.011, .020, .006), .004), k=.002)
+    av.part('shoe', (shoe, UP, 1.6, 1.2), (base, sole or Paint((.84, .85, .86), .42, bump=grooves), 1.3, 1), (under, Paint((.03, .03, .035), .75, bump=tread), 1, .7),
+            (union(*laces), lace or Paint((.88, .89, .90), .8, kind=CLOTH), 1.5, .8), (tongue, accent or Paint((1, 1, 1), .7, team=1, kind=CLOTH, bump=fabric()), 1.2, .8), (lining, cloth('#1b2338', .85), 1, .6), (tab, accent or Paint((1, 1, 1), .7, team=1, kind=CLOTH), 1.2, .6),
+            (sock, band or cloth('#e9ebee', .8, bump=rib(lambda x, y, z: np.arctan2(x, z) * .04, .0045, .0006)), 1, .6), step=.0024, reach=.05)
+
+
+def greaved(av, leather_=None, plates=None, trim=None, sole=None, steps=6):
+    """革の足袋に、甲の板を重ねた具足の靴。"""
+    body = last(1.0, .002, -.098)
+    ankle = loft([[-.050, .038, .054, -.030], [.000, .038, .052, -.032], [.060, .040, .054, -.028], [.110, .044, .056, -.020]], 2.2)
+    foot = union(body, ankle, k=.034)
+    fold_ = lambda p, n: .0016 * noise(p * [1, 2.4, 1], 34) + leather(p, n)
+    print_ = footprint(1.0, .0025)
+    base = both(lambda x, y, z: print_(x, z), lambda x, y, z: y + .092 - 1.6 * np.clip(z - .150, 0, .1) ** 2, lambda x, y, z: -.108 + 1.6 * np.clip(z - .150, 0, .1) ** 2 - y, k=.004)
+    # 甲の板は足首側が上に重なる。
+    lames = []
+    for i in range(steps):
+        a, b = .030 + i * .030, .068 + i * .030
+        way = lambda x, y, z: z - .55 * (y + .05) + 2.2 * x * x
+        lames.append(both(grow(foot, .0095 - i * .0006), lambda x, y, z, a=a, b=b: np.maximum(a - way(x, y, z), way(x, y, z) - b), lambda x, y, z: -.076 - y + .05 * np.clip(.1 - z, 0, .1), k=.0025))
+        lames[-1] = both(lames[-1], lambda x, y, z, b=b, i=i: -(foot(x, y, z)) - .001, k=.001)
+    toe = both(grow(foot, .0070), lambda x, y, z: .205 - z - .3 * (y + .07), lambda x, y, z: -.090 - y, k=.004)
+    edges = union(*[both(grow(f, .0012), lambda x, y, z, b=.068 + i * .030: np.abs(z - .55 * (y + .05) + 2.2 * x * x - b + .003) - .0024, k=.001) for i, f in enumerate(lames)])
+    av.part('shoe', (foot, (leather_ or Paint('#17151a', .6, kind=LEATHER)).but(bump=fold_), 1.3, 1), (union(*lames), plates, 1.4, 1.1), (toe, plates, 1.3, 1), (edges, trim, 1.2, .8), (base, sole or Paint('#3a2d20', .8), 1, .8), step=.0025, reach=.05)

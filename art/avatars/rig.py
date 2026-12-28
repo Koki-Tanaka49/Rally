@@ -67,13 +67,18 @@ def smooth(x, a, b):
 BODY, SWING, HALF, UPPER, LOWER = range(5)
 
 
+def outward(rig, p):
+    """胴から腕へ移る割合。脇の下の布が腕に引かれすぎないよう、横への出方で決める。"""
+    return smooth((p - rig.shoulder) @ unit((.985, -.17, 0)), -0.045, 0.080)
+
+
 def arm_weights(rig, p):
     """胴から肩、肩からひじへの重み。二の腕のねじれは、肩からひじまで少しずつ伝える。"""
     t, _ = along(p, rig.shoulder, rig.elbow)
     e, _ = along(p, rig.elbow, rig.wrist)
     # ひじは、上腕と前腕の二等分面からの距離で分ける。
     cut = (p - rig.elbow) @ unit(rig.upper + rig.lower)
-    return limb_weights(smooth(t, -0.16, 0.20), t, smooth(cut, -0.075, 0.075))
+    return limb_weights(np.maximum(outward(rig, p), smooth(t, .45, .6)), t, smooth(cut, -0.075, 0.075), 0.36)
 
 
 def leg_weights(rig, p):
@@ -82,9 +87,9 @@ def leg_weights(rig, p):
     return limb_weights(smooth(t, -0.16, 0.26), t, smooth(cut, -0.09, 0.09))
 
 
-def limb_weights(out, t, low):
+def limb_weights(out, t, low, start=0.1):
     w = np.zeros((len(t), 5))
-    twist = np.clip((t - 0.1) / 0.75, 0, 1) * 2
+    twist = np.clip((t - start) / (.88 - start), 0, 1) * 2
     w[:, SWING] = np.clip(1 - twist, 0, 1)
     w[:, HALF] = 1 - np.abs(twist - 1)
     w[:, UPPER] = np.clip(twist - 1, 0, 1)
@@ -92,3 +97,12 @@ def limb_weights(out, t, low):
     w[:, LOWER] = low * out
     w[:, BODY] = 1 - out
     return w
+
+
+def local(f, m, r=0.14):
+    """胴の座標の形 f を、手足の部品の座標で見る。place() の逆。軸から r より外は、ほかの手足なので除く。"""
+    m = m.astype(F)
+
+    def g(x, y, z):
+        return np.maximum(f(*(m[i, 0] * x + m[i, 1] * y + m[i, 2] * z + m[i, 3] for i in range(3))), np.sqrt(x * x + z * z) - F(r))
+    return g

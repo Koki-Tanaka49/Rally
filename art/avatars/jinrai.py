@@ -5,14 +5,16 @@ from cloths import *
 from kit import *
 from visage import enlarged
 from hands import hand
-from rig import Rig
+from human import body
+from rig import Rig, along, local, place
+from shoes import greaved
 from studio import Avatar
 
 rig = Rig()
 avatar = av = Avatar('jinrai', rig)
 LACQUER = mat('#0d0c10', 0.20)
 CRIMSON = mat('#5e0d12', 0.20)
-MASK = mat('#86141b', 0.24)
+MASK = mat('#1a171c', 0.36)
 CORD = mat((1, 1, 1), 0.7, team=1, grain=LACED)
 SILK = cloth('#25212f')
 BRASS = mat((0.90, 0.56, 0.18), 0.28, 1.0)
@@ -39,7 +41,7 @@ wing = mirror(turn(box((0.158, 0.022, 0.052), (0.034, 0.032, 0.0055), 0.005), 'y
 bolt = [[0.016, 0.0], [0.060, 0.085], [0.046, 0.090], [0.118, 0.185], [0.100, 0.188], [0.178, 0.330], [0.082, 0.205], [0.098, 0.200], [0.030, 0.108], [0.044, 0.102], [-0.006, 0.020]]
 crest = mirror(turn(move(polygon(bolt, 0.0050, 0.003), (0.004, 0.066, 0.146)), 'x', -0.16, (0, 0.066, 0.146)))
 boss = union(cylinder((0, 0.078, 0.134), 0.026, 0.014, 'z', 0.006), star((0, 0.078, 0.150), 0.020, 8, 0.010, 0.004))
-top = union(cylinder((0, 0.184, -0.016), 0.020, 0.008, 'y', 0.004), cylinder((0, 0.194, -0.016), 0.011, 0.010, 'y', 0.004))
+finial = union(cylinder((0, 0.184, -0.016), 0.020, 0.008, 'y', 0.004), cylinder((0, 0.194, -0.016), 0.011, 0.010, 'y', 0.004))
 # ---- 面頬 ----
 face = head_skin(1.04, 1.1)
 mask = both(grow(union(face, ellipsoid((0, -0.055, 0.050), (0.080, 0.070, 0.080)), k=.03), 0.006), lambda x, y, z: y + 0.004 - 0.18 * np.abs(x), ahead(-0.03), k=0.006)
@@ -51,79 +53,101 @@ teeth = both(grow(mask, -0.001), snarl, lambda x, y, z: np.abs(x) - 0.038, ahead
 fangs = mirror(union(capsule((0.026, -0.082, 0.112), (0.030, -0.056, 0.120), 0.0052, 0.0012), capsule((0.016, -0.060, 0.118), (0.017, -0.078, 0.122), 0.0045, 0.0012)))
 tuft = union(*[mirror(lock([(0.010 + i * 0.006, -0.050, 0.126), (0.034 + i * 0.009, -0.056 - i * .003, 0.122), (0.074 + i * .004, -0.082 - i * 0.012, 0.106)], 0.0075, n=6)) for i in range(4)], k=0.003)
 dark = grow(both(ellipsoid((0, 0.02, 0.0), (0.098, 0.10, 0.112))), 0)
-eyes = mirror(turn(ellipsoid((0.037, 0.017, 0.104), (0.017, 0.0052, 0.010)), 'z', 0.24, (0.037, 0.017, 0.1)))
-throat = tiers(both(loft([[-0.215, 0.086, 0.092, 0.020], [-0.10, 0.072, 0.080, 0.020]], 2.0), ahead(0.0), k=0.006), 0.026, 0.005, -0.10)
+eyes = mirror(turn(ellipsoid((0.037, 0.016, 0.106), (0.020, 0.0062, 0.012)), 'z', 0.24, (0.037, 0.016, 0.1)))
+throat = [both(shell(loft([[-0.215, .112, .122, .010], [-0.095, .078, .092, .012]], 2.0), .006), between(-.128 - i * .034, -.090 - i * .034), lambda x, y, z: -.030 - z, lambda x, y, z, i=i: -(np.abs(x) * 0) - 1, k=.003) for i in range(3)]
 head = [(helm, LACQUER, 1.6), (rim, BRASS), (brim, CRIMSON, 1.2), *[(guard(i), CORD if i % 2 == 0 else LACQUER, .8) for i in range(3)],
         *[(both(grow(guard(i), 0.0022), lambda x, y, z, i=i: y - (0.036 - i * 0.040) + 0.042, k=0.002), BRASS, .7) for i in range(3)],
         (wing, CORD), (both(grow(wing, 0.0018), cut(lambda x, y, z: y * 0 - 1, mirror(turn(box((0.158, 0.022, 0.052), (0.029, 0.027, 0.02), 0.005), 'y', -0.55, (0.13, 0.022, 0.045))), k=0.002), k=0.002), BRASS),
-        (crest, GOLD, 1.6), (boss, GOLD, 1.5), (top, BRASS), (plate, MASK, 2.0), (teeth, BRASS, 1.5), (fangs, BRASS, 2), (tuft, mat('#d8d2c4', 0.6, grain=HAIR), 1.4),
-        (dark, mat('#050507', 0.8)), (eyes, EYE, 2), (throat, CRIMSON, .8)]
+        (crest, GOLD, 1.6), (boss, GOLD, 1.5), (finial, BRASS), (plate, MASK, 2.0), (teeth, BRASS, 1.5), (fangs, BRASS, 2), (tuft, mat('#d8d2c4', 0.6, grain=HAIR), 1.4),
+        (dark, mat('#050507', 0.8)), (eyes, EYE, 2), *[(t, CORD, .6) for t in throat], *[(both(grow(t, .002), lambda x, y, z, i=i: np.abs(y + .126 + i * .034) - .0030, k=.001), BRASS, .8) for i, t in enumerate(throat)], (loft([[-.24, .054, .054, -.004], [-.16, .060, .062, -.004], [-.08, .070, .080, .0]], 2.0), mat('#0a090c', .8), .6)]
 av.part('head', *enlarged(head, 1.14, (0, .006, -.006)), step=0.0032, tex=1.15)
 
-# ---- 胴 ----
-torso = bust(0.196, 0.190, 0.146, 0.128, 0.116, 2.6)
-breast = both(grow(torso, 0.018), lambda x, y, z: y - 0.060 + 1.9 * np.clip(np.abs(x) - 0.115, 0, 1) , above(-0.420), k=0.014)
-bands = lambda x, y, z: breast(x, y, z) - 0.0045 * np.clip(1 - np.abs(((y + 0.42) / 0.052) % 1 - .5) * 2.6, 0, 1)
-upper = both(grow(torso, 0.026), lambda x, y, z: y - 0.066 + 1.9 * np.clip(np.abs(x) - 0.110, 0, 1), above(-0.075), k=0.010)
-strap = mirror(both(grow(torso, 0.026), lambda x, y, z: np.abs(x - 0.118) - 0.026, above(0.02), k=0.006))
-thunder = polygon([[0.012, 0.030], [-0.040, -0.042], [-0.008, -0.036], [-0.022, -0.100], [0.036, -0.018], [0.004, -0.024]], 0.010, 0.002, 'z', 0.166)
-crestplate = both(grow(torso, 0.032), cylinder((0, -0.030, 0.13), 0.062, 0.08, 'z', 0.004), k=0.004)
-sash = both(folds(grow(torso, 0.024), 0.006, 90, .5, 0), between(-0.480, -0.415), k=0.012)
-knot = union(ellipsoid((0.0, -0.452, 0.142), (0.034, 0.026, 0.026)), mirror(ellipsoid((0.050, -0.450, 0.134), (0.040, 0.020, 0.016))), k=0.008)
-back = both(grow(torso, 0.030), lambda x, y, z: np.abs(x) - 0.030 - .1 * np.clip(y, 0, 1), behind(-0.02), between(-0.40, 0.06), k=0.006)
-# 背中に交差させた二本の指物。体と一緒に動く短い棒と雷の紋。
-rims = both(grow(bands, .0012), lambda x, y, z: np.abs(((y + 0.42) / 0.052) % 1 - .06) * .052 - .0022, below(-.072), k=.0015)
-av.part('torso', (bands, LACQUER, 1.0), (rims, BRASS, 1), (upper, CORD, .8), (both(grow(upper, 0.003), between(-0.080, -0.062), k=.002), BRASS, .8), (strap, CRIMSON), (crestplate, BRASS, 1.1), (thunder, LACQUER, 1.2),
-        (grow(torso, 0.004), SILK, .5), (neckline(0.056), SILK), (sash, TEAMCLOTH, 1.0), (knot, TEAMCLOTH, 1.2), (tiers(back, 0.05, 0.006), CRIMSON, .8),
-        (mirror(cylinder((0.118, 0.030, 0.118), 0.013, 0.008, 'z', 0.004)), BRASS))
-av.soft('sash', 'body', [[(0.03, -0.45, 0.135), (0.05, -0.55, 0.17), (0.06, -0.65, 0.19), (0.065, -0.75, 0.20)], [(-0.03, -0.45, 0.135), (-0.045, -0.54, 0.17), (-0.05, -0.62, 0.185), (-0.055, -0.70, 0.195)]],
-        (union(ribbon([(0.02, -0.45, 0.14), (0.05, -0.55, 0.17), (0.065, -0.77, 0.20)], 0.026, 0.005), ribbon([(-0.02, -0.45, 0.14), (-0.045, -0.54, 0.17), (-0.055, -0.72, 0.195)], 0.024, 0.005)), TEAMCLOTH, 1.0), weight=1.4)
-# 腰の草摺は短くまとめ、太ももの佩楯へつなぐ。
-hips = seat(0.166, 0.124)
+# ---- 体に沿う胴 ----
+B = body(rig, muscle=.80, vshape=.8, leg=.98)
+U, L, T, S = (local(B, m, r) for m, r in ((rig.upperArm, .09), (rig.forearm, .075), (rig.thighs, .13), (rig.shins, .095)))
+barrel = loft([[-.500, .172, .140, .002], [-.44, .160, .132, .004], [-.36, .150, .126, .008], [-.24, .164, .138, .014], [-.10, .184, .150, .014], [.0, .176, .134, .004], [.08, .120, .09, .0]], 2.35)
+torso = union(both(grow(B, .010), below(.17), above(-.52), lambda x, y, z: np.abs(x) - .20, k=.02), barrel, k=.05)
+sideline = lambda x, y, z: y - .040 + 1.5 * np.clip(np.abs(x) - .110, 0, 1) - .25 * np.clip(-z, 0, 1)
+PITCH = .050
+step_at = lambda y: ((y + .43) / PITCH) % 1
+lame = both(grow(torso, .006), below(-.055), above(-.430), k=.006)
+bands = lambda x, y, z: (lame(x, y, z) - .0062 * (1 - step_at(y))) * .9
+rims = both(lambda x, y, z: bands(x, y, z) - .0013, lambda x, y, z: np.abs(step_at(y) - .075) * PITCH - .0026, between(-.429, -.056), k=.0012)
+upper = both(grow(torso, .016), sideline, above(-.078), k=.008)
+upper_rim = both(grow(torso, .0185), lambda x, y, z: np.abs(sideline(x, y, z) + .004) - .0050, above(-.076), k=.003)
+belt_rim = both(grow(torso, .0185), lambda x, y, z: np.abs(y + .072) - .0055, k=.003)
+strap = mirror(both(grow(B, .017), lambda x, y, z: np.abs(x - .100 + .10 * y) - .024, between(.005, .128), lambda x, y, z: -(sideline(x, y, z) + .035), k=.006))
+strap_rim = mirror(both(grow(B, .0185), lambda x, y, z: np.abs(np.abs(x - .100 + .10 * y) - .0215) - .0032, between(.005, .128), lambda x, y, z: -(sideline(x, y, z) + .030), k=.002))
+crestplate = both(grow(torso, 0.0225), cylinder((0, -0.022, 0.13), 0.050, 0.09, 'z', 0.004), k=0.004)
+ring_ = both(grow(torso, 0.0250), lambda x, y, z: np.abs(np.hypot(x, y + .022) - .046) - .0040, ahead(0), k=0.003)
+thunder_ = polygon([[0.010, 0.012], [-0.031, -0.030], [-0.006, -0.026], [-0.017, -0.066], [0.028, -0.012], [0.003, -0.015]], 0.2, 0.002, 'z', 0.1)
+thunder = both(grow(torso, .0262), thunder_, k=.0015)
+sash = both(folds(grow(torso, 0.015), 0.005, 90, .5, 0), between(-0.478, -0.420), k=0.012)
+knot = union(ellipsoid((0.0, -0.450, 0.160), (0.026, 0.022, 0.022)), mirror(turn(ellipsoid((0.046, -0.446, 0.152), (0.036, 0.018, 0.015)), 'z', .3, (.03, -.446, 0))), k=0.007)
+back = both(grow(torso, 0.024), lambda x, y, z: np.abs(x) - 0.024 - .10 * np.clip(y + .1, 0, 1), behind(-0.02), between(-0.415, 0.030), k=0.006)
+arm_body, leg_body = B, B
+under_top, under, _ = top(rig, 'jinrai-top', B, union(both(grow(B, .012), above(-.56), below(.27), k=.01), barrel, k=.05), hem=-.44, neck=.205, end=.035, extra=.02, wide=.01, sleeve=(.05, .05), arm_wide=.04, gravity=.6)
+under = both(under, union(capsule(rig.shoulder, rig.elbow, .16, .13), capsule(rig.elbow, rig.wrist, .12, .040)), k=.004)
+SILKY = Paint('#2d2745', .60, kind=CLOTH, bump=fabric())
+over = both(shell(loft([[.075, .150, .122, -.012], [.115, .112, .106, .000], [.150, .094, .096, .008], [.210, .088, .092, .012]], 2.1), .009), above(.090), lambda x, y, z: y - .186 + 1.2 * np.clip(z - .02, 0, .1), k=.005)
+av.part('trunk', (under_top, SILKY, 1), (both(grow(B, .003), above(.08), below(.22), lambda x, y, z: np.abs(x) - .11, k=.004), mat('#0e0c12', .8), .8, .6), (over, cloth('#5e1218', .7), 1.2))
+av.part('torso', (bands, LACQUER, 1.1), (rims, BRASS, 1), (upper, CORD, .6), (upper_rim, BRASS, .6), (belt_rim, BRASS, .6), (strap, LACQUER), (strap_rim, BRASS), (crestplate, LACQUER, 1.2), (ring_, GOLD, 1.3), (thunder, GOLD, 1.4),
+        (sash, TEAMCLOTH, 1.0), (knot, TEAMCLOTH, 1.2), (tiers(back, 0.045, 0.005), CRIMSON, .9), (mirror(both(cylinder((0.098, 0.018, 0.125), 0.010, 0.030, 'z', 0.004), grow(torso, .030), k=.003)), GOLD), step=.0029)
+av.soft('sash', 'body', [[(0.02, -0.45, 0.160), (0.035, -0.54, 0.19), (0.045, -0.64, 0.205), (0.05, -0.75, 0.21)], [(-0.02, -0.45, 0.160), (-0.032, -0.54, 0.185), (-0.04, -0.62, 0.20), (-0.045, -0.70, 0.205)]],
+        (union(ribbon([(0.012, -0.45, 0.165), (0.035, -0.55, 0.19), (0.05, -0.77, 0.21)], 0.022, 0.0045), ribbon([(-0.012, -0.45, 0.165), (-0.032, -0.54, 0.185), (-0.045, -0.72, 0.205)], 0.021, 0.0045)), TEAMCLOTH, 1.0), weight=1.4)
+
+# ---- 腰の草摺。胴のすそから、少しずつ外へ開く ----
+hipline = union(both(grow(B, .024), between(-.70, -.40), lambda x, y, z: np.abs(x) - .30, k=.01), loft([[-.66, .205, .168, .0], [-.56, .196, .160, 0], [-.44, .172, .144, 0]], 2.3), k=.05)
+gaps = (0, 1.05, 2.1)
 
 
-def tasset(a, w=0.075, h=0.150, r=0.176):
-    p = turn(tiers(both(box((0, -0.520, r), (w, h / 2, 0.007), 0.006), k=.004), 0.050, 0.006, -0.445), 'x', -0.24, (0, -0.445, r - .02))
-    return turn(p, 'y', -a)
+def panel(i, k):
+    """6枚に分かれた板。i は向き、k は段。"""
+    mid = [0.0, 1.02, 2.08, 3.1416, -2.08, -1.02][i]
+    around = lambda x, z: np.abs(np.angle(np.exp(1j * (np.arctan2(x / .19, z / .155) - mid)))).astype(F)
+    y1 = -.452 - k * .044
+    return both(shell(grow(hipline, .004 + .003 * k), .0045), between(y1 - .050, y1), lambda x, y, z: (around(x, z) - .46) * .17, k=.003)
 
 
-tassets = union(*[tasset(a) for a in (0.62, -0.62, 1.72, -1.72, 2.6, -2.6)])
-av.part('pelvis', (tassets, CORD, .9), (union(*[turn(turn(box((0, -0.596, 0.180), (0.076, 0.006, 0.010), 0.003), 'x', -0.24, (0, -0.445, 0.156)), 'y', -a) for a in (0.62, -0.62, 1.72, -1.72, 2.6, -2.6)]), BRASS, .9))
+skirt = [union(*[panel(i, k) for i in range(6)]) for k in range(4)]
+skirt_rim = [both(grow(s, .0016), lambda x, y, z, k=k: np.abs(y + .452 + k * .044 + .047) - .0030, k=.001) for k, s in enumerate(skirt)]
+av.part('pelvis', (union(*skirt), CORD, .6), (union(*skirt_rim), BRASS, .6), step=.0029)
 
 # ---- 腕。外側（+X）に大袖 ----
 
 
 def sode(i):
-    y = 0.200 - i * 0.052
-    flare = 0.103 + i * 0.010
-    curved = both(shell(cylinder((0.0, 0, 0), flare, 0.4, 'y', .01), 0.0065), lambda x, y, z: 0.022 - x, lambda x, y, z: np.abs(z) - 0.102, between(y - 0.032, y + 0.030), k=0.005)
-    return curved
+    y = 0.236 - i * 0.047
+    arc = both(shell(cylinder((-.012, 0, 0), .098 + i * .006, .5, 'y', .01), .0050), lambda x, y, z: .030 - x, lambda x, y, z: np.abs(z) - .086 - .003 * i, k=.004)
+    return both(arc, between(y - .052, y), k=.003)
 
 
-av.part('upperArm', *[(sode(i), CORD if i else LACQUER, .8) for i in range(5)],
-        *[(both(grow(sode(i), 0.002), between(0.200 - i * 0.052 - 0.034, 0.200 - i * 0.052 - 0.025), k=.002), BRASS, .6) for i in range(5)],
-        (both(grow(sode(0), 0.0025), between(0.216, 0.232), k=.002), BRASS))
-arm = lower_arm(0.056, 0.038)
-splint = union(*[both(grow(arm, 0.013), turn(box((0.0, 0.0, -0.06), (0.0085, 0.150, 0.06), 0.006), 'y', a), k=0.004) for a in (-.95, -.32, .32, .95)])
-av.part('forearm', (splint, LACQUER, 1.1), (union(*[both(grow(arm, 0.011), between(y - .008, y + .008), k=.004) for y in (-0.150, 0.0, 0.140)]), CRIMSON, .8),
-        (cut(shell(ellipsoid((0, 0.236, 0), (0.074, 0.074, 0.078)), 0.008), lambda x, y, z: z + 0.012, k=.006), LACQUER, .9))
-leg = upper_leg(0.100)
-apron = tiers(both(grow(leg, 0.030), lambda x, y, z: 0.030 - z - .55 * np.clip(x, 0, 1), between(-0.170, 0.140), lambda x, y, z: np.abs(x - .012) - 0.092, k=0.006), 0.062, 0.006, 0.14)
-av.part('thigh', (apron, CORD, .8), (both(grow(apron, 0.0025), lambda x, y, z: np.abs(((y - .14) / .062) % 1 - .10) * .062 - .005, k=.002), BRASS, .5))
-low = lower_leg(0.074, 0.048)
-greave = both(grow(low, 0.014), lambda x, y, z: -0.006 - z, between(-0.215, 0.150), k=0.008)
-knee = both(shell(ellipsoid((0, 0.238, 0.012), (0.086, 0.088, 0.096)), 0.010), lambda x, y, z: 0.030 - z, k=0.008)
-av.part('shin', (groove(greave, lambda x, y, z: np.abs(x) - 0.030, 0.003, 0.006), LACQUER, 1.0), (both(grow(greave, 0.004), lambda x, y, z: np.abs(np.abs(y + .03) - 0.168) - 0.009, k=.003), BRASS, .8),
-        (knee, LACQUER), (star((0, 0.238, 0.112), 0.030, 6, 0.014, 0.006), BRASS), (union(*[both(grow(low, 0.010), between(y - .009, y + .009), k=.004) for y in (-0.12, 0.09)]), TEAMCLOTH))
+cap = both(shell(ellipsoid((-.005, .205, 0), (.108, .070, .104)), .0060), lambda x, y, z: .020 - x, above(.222), k=.004)
+plates = [sode(i) for i in range(5)]
+av.part('upperArm', (cap, LACQUER, 1.2), (both(grow(cap, .0016), lambda x, y, z: np.abs(y - .226) - .0040, k=.001), BRASS, 1), (union(*plates), CORD, .6),
+        (union(*[both(grow(f, .0016), lambda x, y, z, i=i: np.abs(y - .236 + i * .047 + .049) - .0030, k=.001) for i, f in enumerate(plates)]), BRASS, .6), step=.0028)
+fore = grow(L, .009)
+splint = union(*[both(grow(L, .0135), turn(box((0, .000, .08), (.0085, .128, .08), .005), 'y', a), k=.003) for a in (-1.0, -.50, 0, .50, 1.0)])
+hoops = [both(grow(L, .0125), lambda x, y, z, y0=y0: np.abs(y - y0) - .0060, k=.003) for y0 in (-.128, .0, .128)]
+cop = both(shell(union(grow(L, .016), ellipsoid((0, .225, -.012), (.064, .064, .066)), k=.03), .0055), lambda x, y, z: length(x, y - .222, (z + .06) * .55) - .064, lambda x, y, z: z - .012, k=.004)
+av.part('forearm', (splint, LACQUER, 1.2), (union(*hoops), BRASS, 1), (cop, LACQUER, 1.1), (both(grow(cop, .0014), lambda x, y, z: np.abs(length(x, y - .222, (z + .06) * .55) - .061) - .0032, k=.001), BRASS, .6), (both(cylinder((0, .222, -.09), .014, .05, 'z', .004), grow(cop, .004), k=.002), GOLD, 1.2), step=.0028)
 
-# 鎧の下の袖と袴。布の計算でしわを作る。
-arm_body = joined(rig, upper_arm(.062), lower_arm(.052, .036))
-leg_body = joined(rig, upper_leg(.092), lower_leg(.070, .046), 'leg', .04)
-under = sleeve_cloth(rig, 'jinrai-arm', union(arm_body, torso, k=.03), grow(joined(rig, upper_arm(.066), lower_arm(.055, .040)), .010), end=.030, extra=(.08, .06), wide=.03, gravity=.35, stiff=10)
-hakama = trousers(rig, 'jinrai-leg', union(hips, mirror(leg_body), k=.03),
-                  union(grow(hips, .012), mirror(grow(joined(rig, upper_leg(.102), lower_leg(.082, .052), 'leg', .05), .016)), k=.06), end=.455, extra=(.10, .16), wide=.06, gravity=.5, stiff=14)
-SILKY = cloth('#2b2540', .62)
-av.part('arm', (under, SILKY, 1.1), step=.003, reach=.08)
-av.part('leg', (hakama, SILKY, 1.1), (place(both(grow(low, .003), between(-.235, .13), k=.01), rig.shins), cloth('#17141f', .8), .8), step=.003, reach=.1)
+# ---- 佩楯とすね当て ----
+apron = lambda k: both(shell(grow(T, .020 + .002 * k), .0045), between(.112 - k * .046 - .052, .112 - k * .046), lambda x, y, z: (np.abs(np.arctan2(x - .012, z)) - 1.15) * .10, k=.003)
+aprons = [apron(k) for k in range(5)]
+av.part('thigh', (union(*aprons), CORD, .6), (union(*[both(grow(f, .0016), lambda x, y, z, k=k: np.abs(y - .112 + k * .046 + .049) - .0030, k=.001) for k, f in enumerate(aprons)]), BRASS, .8), step=.0029)
+calf = union(grow(S, .0100), ellipsoid((0, .236, .030), (.056, .066, .056)), k=.035)
+front = lambda x, y, z: .010 - z - .22 * np.clip(y - .10, 0, .2)
+greave = both(shell(calf, .0070), front, between(-.205, .288), k=.006)
+ridge_ = both(grow(calf, .0065), front, between(-.200, .165), lambda x, y, z: np.abs(np.abs(x) - .030 - .05 * y) - .0050, k=.004)
+kneecap = both(grow(calf, .0100), lambda x, y, z: length(x / .046, (y - .232) / .052, 0 * z) * .046 - .046, front, k=.005)
+greave_rim = both(grow(calf, .0055), front, lambda x, y, z: np.minimum(np.abs(y + .198), np.abs(y - .282)) - .0055, k=.002)
+star_ = both(grow(calf, .0135), star((0, .232, .09), .026, 6, .012, .2), front, k=.002)
+cords_ = union(*[both(grow(S, .0085), lambda x, y, z, y0=y0: np.abs(y - y0) - .0070, k=.004) for y0 in (-.120, .060)])
+av.part('shin', (greave, LACQUER, 1.2), (ridge_, LACQUER, 1), (kneecap, LACQUER, 1.2), (greave_rim, BRASS, 1), (star_, GOLD, 1.2), (cords_, TEAMCLOTH, 1), step=.0028)
+hips_tube = union(both(grow(B, .018), below(-.34), k=.01), loft([[-.60, .11, .11, .0], [-.52, .172, .134, .0], [-.42, .160, .124, .0], [-.36, .150, .114, .0]], 2.3), k=.04)
+hakama = trousers(rig, 'jinrai-leg', B, hips_tube, end=.300, extra=(.05, .05), wide=.04, gravity=.6, stiff=14, edge=.0095, step=.0036)
+av.part('arm', (under, SILKY, 1.1), (both(grow(B, .002), capsule(rig.wrist - rig.lower * .11, rig.wrist, .055), plane(rig.wrist + rig.lower * .012, rig.lower), k=.004), mat('#1d1918', .6, grain=LEATHER), .8), step=.003, reach=.08)
+av.part('leg', (hakama, SILKY, 1.1), (both(grow(B, .003), lambda x, y, z: -x, plane(rig.ankle - rig.shin * .01, rig.shin), lambda x, y, z: -plane(rig.knee + rig.shin * .06, rig.shin)(x, y, z), k=.006), cloth('#17141f', .8), .9), step=.003, reach=.1)
 hand(av, mat('#1d1918', 0.6, grain=LEATHER), back=LACQUER)
-boot(av, mat('#141216', 0.55, grain=LEATHER), mat('#4a3b28', 0.8), BRASS, 0.075, 0.060, LACQUER)
+greaved(av, plates=LACQUER, trim=BRASS)

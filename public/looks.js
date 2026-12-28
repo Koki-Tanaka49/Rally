@@ -3,10 +3,10 @@ import { costume } from './models.js'
 
 // 体ごとの寸法。shoulder は肩の幅、face は画面になっている顔の明るさと、絵を映す高さ・幅・縦の長さ。
 const builds = {
-  ace: {},
+  ace: { shoulder: 0.198 },
   panda: { shoulder: 0.215 },
   comet: { shoulder: 0.226 },
-  neon: { shoulder: 0.192, face: { light: 2.4, at: [0.012, 0.250, 0.098] } },
+  neon: { shoulder: 0.192, face: { light: 2.4, at: [0.120, 0.330, 0.080] } },
   kitsune: { shoulder: 0.186 },
   clock: { shoulder: 0.196, face: { light: 1.5, at: [0.020, 0.300, 0.300] } },
   magma: { shoulder: 0.244 },
@@ -126,7 +126,8 @@ function dial(mood) {
 }
 
 function project(geometry, [middle, width, height]) {
-  if (geometry.attributes.uv) return
+  if (geometry.userData.faced) return
+  geometry.userData.faced = true
   const { position } = geometry.attributes
   const uv = new Float32Array(position.count * 2)
   for (let i = 0; i < position.count; i++) {

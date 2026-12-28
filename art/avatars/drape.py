@@ -196,8 +196,8 @@ def relax(v, t, n=1, k=0.5):
     return v
 
 
-def distance(v, t, lo, hi, step, solid=None):
-    """三角形の面までの距離の格子。solid があれば、布と体の間を中身として埋める。"""
+def distance(v, t, lo, hi, step, soft=0.9):
+    """三角形の面までの距離の格子。soft は格子の段をならす強さ。"""
     import bpy  # noqa: F401  mathutils を使えるようにする
     from mathutils.bvhtree import BVHTree
     from scipy.spatial import cKDTree
@@ -243,11 +243,12 @@ def distance(v, t, lo, hi, step, solid=None):
         out[i] = map_coordinates(far, [np.full(y.size, i / block), y.ravel(), x.ravel()], order=1, mode='nearest').reshape(y.shape)
     # 面のすぐそばでは平面までの距離、離れると点までの距離。
     out[fine] = np.where(side < 0.004, dot, d * np.where(dot > 0, 1, -1))
-    return out
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(out, soft) if soft else out
 
 
 def drape(name, garment, body, rest, pin, seams, edge=0.012, frames=45, stiff=4.0, gravity=1.0, thick=0.0, step=0.0035,
-          lo=(-.8, -1.7, -.4), hi=(.8, .4, .4), fresh=False, smooth=1, salt=''):
+          lo=(-.8, -1.7, -.4), hi=(.8, .4, .4), fresh=False, smooth=2, salt=''):
     """garment は布の始まりの形、body は体。rest は裁断の寸法、pin は留める強さ、seams は切り開く所。
     thick=0 なら布の内側を中身とみなす形、正なら厚みを持つ1枚の布を返す。"""
     cache.mkdir(parents=True, exist_ok=True)
@@ -264,6 +265,19 @@ def drape(name, garment, body, rest, pin, seams, edge=0.012, frames=45, stiff=4.
     v = relax(v, t, smooth)
     a, b = v.min(0) - 0.03, v.max(0) + 0.03
     field = distance(v, t, a, b, step)
-    if thick:
-        return grid_field(np.abs(field) - thick / 2, a, step), (p, v, t)
-    return grid_field(field, a, step), (p, v, t)
+    f = grid_field(np.abs(field) - thick / 2 if thick else field, a, step)
+    f.flat = unfold(p, v)
+    return f, (p, v, t)
+
+
+def unfold(p, v):
+    """しわになった布の上の点を、垂らす前の位置に戻す。模様や切り替えの線を布に沿わせるために使う。"""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(v)
+
+    def flat(q):
+        d, i = tree.query(np.asarray(q, float), k=6)
+        w = 1 / (d ** 2 + 1e-6)
+        w /= w.sum(1, keepdims=True)
+        return (np.asarray(q, float) + np.einsum('ij,ijk->ik', w, (p - v)[i])).astype(F)
+    return flat

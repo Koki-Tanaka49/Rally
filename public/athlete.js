@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import { attire, coat, shape, tailored } from './models.js'
+import { attire, coat, fluff, shape, tailored } from './models.js'
 import { hinge as gusset, skinned } from './skeleton.js'
 import { streamer } from './streamer.js'
 import { radius, toss } from './physics.js'
@@ -141,7 +141,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const armor = skin()
   const plated = () => coat(team, { glow: lamp, decal: blue ? firstPrint : secondPrint, ...options })
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
-  const panels = []
+  const panels = [], furs = []
   const target = new T.Vector3(), center = new T.Vector3()
   function focus(camera, ball, foreground) {
     if (foreground) ball.getWorldPosition(target).project(camera)
@@ -185,6 +185,12 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       mesh.renderOrder = 11
       mesh.add(mask)
     }
+    if (outfit?.maps) for (const hair of fluff(mesh, team, outfit.maps, lamp)) {
+      unreflected(hair)
+      if (near) hair.renderOrder = 12
+      mesh.add(hair)
+      furs.push(hair)
+    }
     mount.add(mesh)
   }
   const suits = new T.Group(), limbs = { arm: [], leg: [] }
@@ -209,6 +215,11 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     }
     suits.clear()
     fabric?.dispose()
+    for (const hair of furs) {
+      hair.geometry.dispose()
+      hair.material.dispose()
+    }
+    furs.length = 0
     panels.length = 0
     panels.dressed = true
     streamers = []

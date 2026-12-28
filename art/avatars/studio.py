@@ -14,19 +14,21 @@ from pathlib import Path
 import numpy as np
 
 from kit import *
-from rig import arm_weights, leg_weights, along, smooth
+from rig import arm_weights, leg_weights, along, outward, smooth
 
 size = 2048
-density = 9000  # 1平方メートルあたりの三角形
+density = 13000  # 1平方メートルあたりの三角形
 
 
 class Paint:
     """素材。paint(s) は面の点の色や粗さを書き換え、bump(p, n) は高さ（メートル）を返す。"""
-    def __init__(self, color, rough=0.5, metal=0.0, glow=0.0, team=0.0, kind=PLAIN, bump=None, paint=None, comb=None):
+    def __init__(self, color, rough=0.5, metal=0.0, glow=0.0, team=0.0, kind=PLAIN, bump=None, paint=None, comb=None, fur=None):
         if isinstance(color, str):
             color = tuple((int(color[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5))
         # comb(q) は、面のまま組んだ毛束などの、筋を横切る向きの傾き。
         self.comb = comb
+        # fur=(長さ, 流れる向き[, (離れる点, 強さ)]) で、ゲームの毛並みの層を重ねる。metal がその場所の長さの割合になる。
+        self.fur = fur
         self.color, self.rough, self.metal, self.glow, self.team, self.kind, self.bump, self.paint = color, rough, metal, glow, team, kind, bump, paint
 
     def but(self, **k):
@@ -134,13 +136,13 @@ def unwrap(meshes, weights, tries=1):
     chart.max_cost = 6.0
     chart.normal_deviation_weight = 1.2
     chart.max_iterations = 2
-    pack.resolution, pack.padding, pack.bilinear, pack.create_image = size, 4, True, False
-    for _ in range(8):
+    pack.resolution, pack.padding, pack.bilinear, pack.create_image = size, 3, True, False
+    for _ in range(14):
         atlas.generate(chart, pack)
         texels = atlas.texels_per_unit
         if atlas.atlas_count == 1 and max(atlas.width, atlas.height) <= size:
             break
-        pack.texels_per_unit = float(texels * .96)
+        pack.texels_per_unit = float(texels * .93)
     else:
         raise RuntimeError('画像に収まらない')
     out = []
@@ -331,8 +333,7 @@ def torso_weights(rig, p):
     w = np.zeros((len(p), 5))
     for i, s in enumerate((1, -1)):
         q = p * [s, 1, 1]
-        t, r = along(q, rig.shoulder, rig.elbow)
-        w[:, 1 + i] = smooth(t, -0.16, 0.20) * (1 - smooth(r, 0.09, 0.17)) * (q[:, 0] > 0)
+        w[:, 1 + i] = outward(rig, q) * smooth(q[:, 1], -.30, -.12) * (q[:, 0] > 0)
         t, _ = along(q, rig.hip, rig.knee)
         w[:, 3 + i] = smooth(t, -0.16, 0.26) * smooth(q[:, 0], -0.05, 0.05)
     w[:, 0] = np.maximum(0, 1 - w[:, 1:].sum(1))
@@ -424,9 +425,13 @@ def make(av, out, quality=(72, 82, 72)):
         mine = [k for k, j in enumerate(jobs) if j[0] == name]
         lo, hi = lo_hi[name]
         for lite in (False, True):
-            V, N, U, I, K, base = [], [], [], [], [], 0
+            V, N, U, I, K, base, furs = [], [], [], [], [], 0, []
             for k in mine:
-                kind = p['layers'][jobs[k][1]][1].kind
+                paint = p['layers'][jobs[k][1]][1]
+                kind = paint.kind
+                if paint.fur and not lite:
+                    long, comb, away = (*paint.fur, None)[:3]
+                    furs.append([sum(len(i) for i in I), len(items[k][1]), long, list(comb), [*away[0], away[1]] if away else [0, 0, 0, 0]])
                 v, t, n, uv = items[k][:4] if not lite else (*shapes[k][1], None)
                 if uv is None:
                     uv = np.zeros((len(v), 2))
@@ -438,6 +443,8 @@ def make(av, out, quality=(72, 82, 72)):
             V, N, U, I, K = (np.concatenate(a) for a in (V, N, U, I, K))
             V = np.clip(V, lo, hi)
             entry = dict(lo=np.round(lo.astype(float), 5).tolist(), size=np.round((hi - lo).astype(float), 5).tolist(), vertices=len(V), triangles=len(I), uv=True)
+            if furs:
+                entry['fur'] = furs
             blocks = [np.round((V - lo) / (hi - lo) * 65535).astype('<u2'), np.round(N * 127).astype('i1'), np.round(U * 65535).astype('<u2'), K,
                       I.astype('<u4' if len(V) > 65535 else '<u2')]
             skin = name if name in skins else None

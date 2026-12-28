@@ -64,7 +64,7 @@ class Hair:
 
     def mesh(self):
         v, t, n, q = self.build(self.segments, self.around)
-        v2, t2, n2, _ = self.build(max(4, self.segments // 2), 4)
+        v2, t2, n2, _ = self.build(min(self.segments, max(4, self.segments // 2)), 4)
         return (v.astype(F), t.astype(np.uint32), n.astype(F), q.astype(F)), (v2.astype(F), t2.astype(np.uint32), n2.astype(F))
 
 
@@ -86,3 +86,28 @@ def rescaled(hair, s, at):
 
 
 Hair.scaled = rescaled
+
+
+
+class Scalp:
+    """頭の丸み。毛束の通り道を、向き az（正面が0）と高さ el（度）で決める。"""
+    def __init__(self, c=(0, .040, -.014), R=(.103, .118, .120)):
+        self.c, self.R = np.array(c, float), np.array(R, float)
+
+    def at(self, az, el, lift=1.0):
+        a, e = np.deg2rad(az), np.deg2rad(el)
+        return self.c + self.R * lift * np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])
+
+    def out(self, p):
+        q = (np.asarray(p, float) - self.c) / self.R ** 2
+        return q / np.linalg.norm(q)
+
+    def over(self, a, b, n=4, lift=1.0, rise=.03):
+        """a から b へ頭の丸みに沿う道。"""
+        u, v = (np.asarray(a, float) - self.c) / self.R, (np.asarray(b, float) - self.c) / self.R
+        out = []
+        for t in np.linspace(0, 1, n):
+            w = u * (1 - t) + v * t
+            r = np.linalg.norm(u) * (1 - t) + np.linalg.norm(v) * t
+            out.append(self.c + self.R * w / np.linalg.norm(w) * r * (lift + rise * np.sin(t * np.pi)))
+        return out

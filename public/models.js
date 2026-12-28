@@ -8,7 +8,7 @@ async function load(file) {
   const [headSize] = new Uint32Array(data, 0, 1)
   const { '': chains = {}, maps, ...index } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headSize)))
   const shapes = {}
-  for (const [name, { lo, size, vertices, triangles, at, soft, uv }] of Object.entries(index)) {
+  for (const [name, { lo, size, vertices, triangles, at, soft, uv, fur }] of Object.entries(index)) {
     let offset = 4 + headSize + at
     function read(Type, count) {
       const array = new Type(data, offset, count)
@@ -35,6 +35,7 @@ async function load(file) {
       add('skinIndex', Uint8Array, 4)
       add('skinWeight', Uint8Array, 4, true)
     }
+    geometry.userData.fur = fur
     shapes[name] = geometry
   }
   // 影と映り込みには、同じ部品の軽い形を使う。
@@ -241,7 +242,7 @@ export function tailored(team, maps, { glow = team, ...options } = {}) {
     color: `
       int kind = int(vGrain + .5);
       vec3 own = texture2D(dye, vSkin).rgb, bumps = texture2D(relief, vSkin).xyz, coatOf = texture2D(finish, vSkin).xyz;
-      float shine = max(0., coatOf.y * 2. - 1.), metallic = min(1., coatOf.y * 2.) * (1. - step(.52, coatOf.y));
+      float shine = max(0., coatOf.y * 2. - 1.), metallic = kind == 5 ? 0. : min(1., coatOf.y * 2.) * (1. - step(.52, coatOf.y));
       float painted = (kind == 0 ? 1. : 0.) * (1. - metallic) * smoothstep(.40, .31, coatOf.x);
       diffuseColor.rgb *= own * mix(vec3(1.), team, coatOf.z);`,
     rough: 'roughnessFactor = clamp(coatOf.x + painted * .10, .04, 1.);',
@@ -271,6 +272,74 @@ export function tailored(team, maps, { glow = team, ...options } = {}) {
       if (kind == 1 || kind == 5 || kind == 3) reflectedLight.indirectDiffuse *= 1. + 1.6 * graze;
       if (kind == 9) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.085, .030, .018) * (.5 + graze) * shade;
       if (kind == 8) reflectedLight.indirectDiffuse += diffuseColor.rgb * (.25 + 1.5 * graze);`,
+  })
+}
+
+// 毛並み。地肌の形を少しずつふくらませて重ね、毛の隙間を抜いて1本ずつの毛先に見せる。
+const furry = (team, maps, glow, { length, comb, away }, shells, trim) => patch(new T.MeshStandardMaterial({ alphaToCoverage: true }), 'fur', {
+  team: { value: new T.Color(team) }, lamp: { value: new T.Color(glow).multiplyScalar(5) }, dye: { value: maps.color }, relief: { value: maps.normal }, finish: { value: maps.finish },
+  furLength: { value: length }, comb: { value: new T.Vector3(...comb) }, away: { value: new T.Vector4(...away) }, shells, trim,
+}, {
+  vertexHead: 'uniform float furLength, shells, trim; uniform vec3 comb; uniform vec4 away; uniform sampler2D finish; varying vec2 vSkin; varying float vTip, vLong;',
+  vertex: `
+    vSkin = uv;
+    float lengthOf = textureLod(finish, uv, 0.).y;
+    vLong = min(1., lengthOf * 2.) * trim;
+    vTip = (float(gl_InstanceID) + .5) / shells;
+    // 先へ行くほど寝かせる。顔のように、ある点から外へ流れる毛もある。
+    vec3 lie = comb + normalize(position - away.xyz + 1e-5) * away.w;
+    lie -= normal * dot(lie, normal);
+    float full = furLength * vLong;
+    transformed += normal * vTip * full * .8 + lie * vTip * vTip * full;`,
+  head: 'varying vec2 vSkin; varying float vTip, vLong; uniform vec3 team, lamp; uniform sampler2D dye, relief, finish;',
+  color: `
+    if (vLong < .03) discard;
+    vec3 fine = vLocal * 520.;
+    float grown = length(fwidth(fine)), clump = noise3(vLocal * 150. + 9.);
+    // 1本が画素より細くなる遠さでは、束の濃淡だけを残す。
+    float strand = mix(mix(noise3(fine), clump, .30), .5 + (clump - .5) * .6, smoothstep(.8, 2.4, grown));
+    float cover = strand - mix(.12, .78, pow(vTip, .8));
+    diffuseColor.a = clamp(cover / max(fwidth(cover), .04) + .5, 0., 1.);
+    if (diffuseColor.a < .05) discard;
+    vec3 own = texture2D(dye, vSkin).rgb, coatOf = texture2D(finish, vSkin).xyz;
+    float shade = texture2D(relief, vSkin).z;
+    diffuseColor.rgb *= own * mix(vec3(1.), team, coatOf.z) * mix(.42, 1.12, vTip) * (.80 + .4 * strand);`,
+  rough: 'roughnessFactor = .78;',
+  glow: 'totalEmissiveRadiance += max(0., coatOf.y * 2. - 1.) * own * mix(vec3(5.), lamp, coatOf.z) * (.4 + .8 * vTip);',
+  end: `
+    float deep = shade * mix(.45, 1., vTip);
+    reflectedLight.indirectDiffuse *= deep;
+    reflectedLight.directDiffuse *= mix(1., deep, .5);
+    float graze = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+    reflectedLight.indirectDiffuse *= 1. + 1.6 * graze;
+    reflectedLight.directSpecular *= .5 * deep;
+    reflectedLight.indirectSpecular *= .4 * deep;`,
+})
+
+/** 毛並みのある部品に重ねる層。mesh の子として置き、材質の透け具合に合わせて短くなる。 */
+export function fluff(mesh, team, maps, glow) {
+  return (mesh.geometry.userData.fur ?? []).map(([from, count, ...style]) => {
+    const base = mesh.geometry, geometry = new T.InstancedBufferGeometry()
+    for (const [name, attribute] of Object.entries(base.attributes)) geometry.setAttribute(name, attribute)
+    geometry.setIndex(new T.BufferAttribute(base.index.array.slice(from * 3, (from + count) * 3), 1))
+    geometry.boundingSphere = new T.Sphere(new T.Vector3(), 2)
+    const shells = { value: 18 }, trim = { value: 1 }
+    const [length, comb, away] = style
+    const material = furry(team, maps, glow, { length, comb, away }, shells, trim)
+    const hair = mesh.isSkinnedMesh ? new T.SkinnedMesh(geometry, material) : new T.Mesh(geometry, material)
+    if (mesh.isSkinnedMesh) hair.bind(mesh.skeleton, new T.Matrix4())
+    hair.frustumCulled = false
+    hair.receiveShadow = true
+    const at = new T.Vector3(), eye = new T.Vector3()
+    hair.onBeforeRender = (renderer, scene, camera) => {
+      // 遠くの毛は層を減らす。
+      const bone = mesh.userData.bone ?? mesh
+      const far = at.setFromMatrixPosition(bone.matrixWorld).distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)) * Math.tan(camera.fov * Math.PI / 360)
+      shells.value = geometry.instanceCount = far < 0.9 ? 22 : far < 2 ? 14 : 8
+      trim.value = T.MathUtils.smoothstep(mesh.material.opacity, 0.5, 1)
+      material.uniformsNeedUpdate = true
+    }
+    return hair
   })
 }
 

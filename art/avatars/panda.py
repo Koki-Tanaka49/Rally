@@ -1,51 +1,172 @@
 """パンパン。はっぴ姿の、もふもふのパンダ。"""
-from kit import *
+from visage import *
+from garments import *
+from cloths import *
+from hands import hand
+from rig import Rig, smooth
+from studio import Avatar
 
-avatar = av = Avatar('panda')
-SNOW = mat('#e6e1d6', 0.85, grain=FUR)
-COAL = mat('#17161a', 0.80, grain=FUR)
-HAPPI = cloth((1, 1, 1), team=1)
-TRIM = cloth('#f3efe4')
-GLOSS = mat('#050506', 0.08)
+rig = Rig(0.215)
+avatar = av = Avatar('panda', rig)
+SNOW, COAL = '#e9e3d6', '#2c2930'
 
-skull = union(ellipsoid((0, 0.055, -0.006), (0.232, 0.205, 0.205)), mirror(ellipsoid((0.120, -0.010, 0.050), (0.105, 0.095, 0.110))), k=0.09)
-muzzle = ellipsoid((0, -0.012, 0.190), (0.082, 0.058, 0.060))
-head = union(skull, muzzle, k=0.045)
-smile_half = union(*[capsule(a, b, 0.0046) for a, b in zip(curve([(0.050, -0.022, 0.232), (0.028, -0.044, 0.243), (0, -0.032, 0.249)], 6), curve([(0.050, -0.022, 0.232), (0.028, -0.044, 0.243), (0, -0.032, 0.249)], 6)[1:])])
-smile = union(mirror(smile_half), capsule((0, -0.030, 0.249), (0, -0.006, 0.248), 0.004))
-patch = mirror(both(grow(head, 0.007), turn(ellipsoid((0.084, 0.060, 0.17), (0.044, 0.060, 0.12)), 'z', 0.52, (0.084, 0.060, 0)), ahead(0.05), k=0.008))
-eye = mirror(ellipsoid((0.078, 0.066, 0.196), (0.0235, 0.0265, 0.020)))
-glint = mirror(union(ball((0.071, 0.077, 0.2135), 0.0066), ball((0.085, 0.058, 0.2140), 0.0034)))
-ear = mirror(cut(union(ball((0.168, 0.222, -0.020), 0.074), ball((0.150, 0.190, -0.02), 0.05), k=.03), ball((0.184, 0.236, 0.060), 0.048), k=0.012))
-nose = union(ellipsoid((0, 0.014, 0.244), (0.026, 0.017, 0.015)), k=0.01)
-tongue = both(ellipsoid((0, -0.046, 0.232), (0.017, 0.015, 0.012)), k=.002)
-hachimaki = both(grow(skull, 0.012), lambda x, y, z: np.abs(y - 0.142 + 0.10 * z) - 0.021, k=0.008)
-twist = lambda x, y, z: hachimaki(x, y, z) - 0.004 * np.sin(np.arctan2(x, z) * 26 + y * 160)
-knot = union(ball((0.090, 0.142, 0.176), 0.026), turn(ellipsoid((0.128, 0.176, 0.176), (0.050, 0.018, 0.014)), 'z', 0.75, (0.128, 0.176, 0)), turn(ellipsoid((0.130, 0.120, 0.170), (0.044, 0.016, 0.013)), 'z', -0.5, (0.130, 0.120, 0)), k=0.012)
-av.part('head', (head, SNOW, .9), (patch, COAL, 1.1), (ear, COAL, 1.0), (eye, GLOSS, 1.6), (glint, mat('#ffffff', .4, glow=.12), 2), (nose, GLOSS, 1.4), (smile, COAL, 1.6),
-        (tongue, mat('#c65560', .4)), (twist, TRIM, 1.0), (knot, TRIM, 1.2), step=0.0045)
+# ---- 頭 ----
+skull = union(ellipsoid((0, 0.055, -0.006), (0.226, 0.198, 0.200)), mirror(ellipsoid((0.122, -0.022, 0.050), (0.110, 0.092, 0.112))), k=0.09)
+skull = union(skull, mirror(ellipsoid((.082, .118, .130), (.05, .03, .05))), k=.05)
+muzzle = union(ellipsoid((0, -0.004, 0.186), (0.070, 0.044, 0.060)), mirror(ellipsoid((.030, -.026, .196), (.042, .034, .048))), k=.03)
+head = union(skull, muzzle, k=0.040)
+head = cut(head, mirror(ellipsoid((.078, .064, .222), (.036, .036, .020))), k=.022)
+curl = curve([(0, -0.030, 0.2445), (0.010, -0.0415, 0.2450), (0.030, -0.0450, 0.2400), (0.050, -0.0340, 0.2300), (.0585, -.022, .2200)], 12)
+mouth = mirror(path([p for p in curl], .0022))
+mouth = union(mouth, capsule((0, -0.030, 0.2475), (0, 0.002, 0.250), 0.0018))
+head_fur = cut(head, mouth, k=.006)
+patch = mirror(turn(ellipsoid((0.086, 0.056, 0.17), (0.046, 0.063, 0.14)), 'z', 0.56, (0.086, 0.056, 0)))
+ears = mirror(cut(union(ball((0.166, 0.220, -0.020), 0.072), ball((0.148, 0.186, -0.02), 0.05), k=.03), ellipsoid((0.180, 0.232, 0.052), (.050, .050, .042)), k=0.014))
 
-belly = union(loft([[-0.52, 0.150, 0.130, 0.0], [-0.42, 0.212, 0.188, 0.018], [-0.28, 0.238, 0.212, 0.026], [-0.12, 0.226, 0.186, 0.012], [0.03, 0.196, 0.145, -0.004], [0.12, 0.150, 0.125, 0], [0.24, 0.11, 0.11, 0.04]], 2.05), k=.01)
-vest = both(folds(grow(belly, 0.018), 0.005, 30, 1.2, .4), above(-0.400), below(0.150), k=0.010)
-gap = lambda x, y, z: np.maximum(np.abs(x) - 0.052 - 0.16 * np.clip(-y - 0.02, 0, 1) - .20 * np.clip(y, 0, 1), -z)
-notch = lambda x, y, z: y * 0 - 1
-lapel = both(grow(belly, 0.027), lambda x, y, z: np.abs(gap(x, y, z) - 0.018) - 0.018, ahead(-0.02), above(-0.400), below(0.150), k=0.006)
-hem = both(grow(belly, 0.026), between(-0.402, -0.360), lambda x, y, z: -gap(x, y, z), k=0.006)
-maru = both(grow(belly, 0.028), lambda x, y, z: np.abs(np.hypot(x, y + 0.11) - 0.082) - 0.013, behind(0), k=0.004)
-# 背中の大紋は、ラケットと球の形。
-racket = both(grow(belly, 0.028), union(lambda x, y, z: np.hypot(x + 0.008, y + 0.100) - 0.040, lambda x, y, z: np.maximum(np.abs((x - 0.032) + (y + 0.148)) - 0.012, np.abs((x - 0.032) - (y + 0.148)) - 0.034)), behind(0), k=0.003)
-av.part('torso', (belly, SNOW, .8), (cut(vest, gap, k=0.01), HAPPI, .8), (lapel, TRIM, .9), (hem, TRIM, .8), (maru, TRIM, .9), (racket, TRIM, .9),
-        (both(union(mirror(capsule((0.0, -0.215, 0.262), (0.082, -0.200, 0.246), 0.008)), ball((0, -0.215, 0.264), 0.014), mirror(capsule((0.006, -0.22, 0.264), (0.022, -0.275, 0.268), 0.007))), k=.002), mat('#d9a441', .6, grain=HAIR), 1.2), step=0.005)
-hips = union(ellipsoid((0, -0.480, 0.010), (0.205, 0.130, 0.180)), mirror(ball((0.112, -0.530, 0.0), 0.120)), ball((0, -0.44, -0.195), 0.055), k=0.05)
-av.part('pelvis', (hips, SNOW, .8), step=0.005)
-arm_u, arm_l = upper_arm(0.090), lower_arm(0.082, 0.070)
-sleeve = both(folds(grow(arm_u, 0.022), 0.006, 34, 1.4, 0), above(0.02), k=0.010)
-av.part('upperArm', (arm_u, COAL, .8), (sleeve, HAPPI, .9), (both(grow(arm_u, 0.030), between(0.018, 0.058), k=0.007), TRIM, .9))
-av.part('forearm', (arm_l, COAL, .8))
-av.part('thigh', (upper_leg(0.132), COAL, .7), step=0.005)
-av.part('shin', (union(lower_leg(0.120, 0.098), k=.01), COAL, .7), step=0.005)
-foot = union(ellipsoid((0, -0.040, 0.066), (0.108, 0.072, 0.172)), ellipsoid((0, 0.02, -0.010), (0.092, 0.090, 0.092)), k=0.05)
+
+def coat(s):
+    p = s.p
+    d = at(patch)(p) + .004 * noise(p * [1, .5, 1], 190) + .003 * noise(p, 70)
+    s.mix(edge(np.maximum(d, -p[:, 2]), .003), COAL)
+    d = at(mouth)(p) - .0005
+    s.mix(edge(d, .0012), '#2a1c1c', rough=.6)
+    # 毛の長さ。鼻先と目のまわりは短く、ほおと後頭部は長い。
+    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2]
+    long = np.clip(.42 + .6 * np.clip((.19 - z) / .16, 0, 1) + .35 * np.clip((x - .13) / .06, 0, 1), 0, 1)
+    long *= np.clip((np.sqrt((x - .076) ** 2 + (y - .066) ** 2 + ((z - .19) * .5) ** 2) - .026) / .05, .10, 1)
+    long *= np.clip((np.sqrt(x ** 2 + (y + .012) ** 2 + (z - .25) ** 2) - .030) / .07, .12, 1)
+    long *= np.clip(np.abs(y - tilt(x, z)) / .03 - .3, .15, 1)
+    long *= np.clip(at(mouth)(p) / .010, 0, 1)
+    s.mix(1, metal=long.astype(F))
+    warm = np.exp(-((np.abs(p[:, 0]) - .135) / .035) ** 2 - ((p[:, 1] + .030) / .024) ** 2) * (p[:, 2] > .05)
+    s.mix(warm * .42, '#e58f86')
+    fur_paint(s)
+
+
+FURRY = Paint(SNOW, .80, kind=FUR, paint=coat, bump=fur, fur=(.034, (0, -.45, 0), ((0, .02, .26), .9)))
+
+
+def INK(c=COAL, long=.018, comb=(0, -.9, 0), where=None):
+    def paint(s):
+        fur_paint(s)
+        if where:
+            s.mix(1, metal=where(s))
+    return Paint(c, .80, 1, kind=FUR, bump=fur, paint=paint, fur=(long, comb))
+
+
+def eye_paint(s):
+    x, y = np.abs(s.p[:, 0]) - .0755, s.p[:, 1] - .0660
+    side = np.sign(s.p[:, 0])
+    r = np.hypot(x, y)
+    s.mix(np.clip((.0205 - r) / .002, 0, 1), '#2b1409')
+    s.mix(np.clip((.0195 - r) / .006, 0, 1) * np.clip(.55 - y / .02, 0, 1), '#8a4a1e')
+    s.mix(np.clip((.0125 - r) / .001, 0, 1), '#020202')
+    for dx, dy, q, w in ((-.0066, .0090, .0062, 1), (.0070, -.0080, .0030, .85), (.0035, .0125, .0018, .8)):
+        s.mix(np.clip((q - np.hypot(x * side - dx, y - dy)) / .0007, 0, 1) * w, (1, 1, 1), glow=.28)
+
+
+eye = mirror(ball((0.0755, 0.066, 0.1870), 0.0262))
+lid = mirror(both(shell(ball((0.0755, 0.066, 0.1862), 0.0285), .004), lambda x, y, z: .0700 + .35 * (x - .0755) - y + .012 + 6 * (x - .0755) ** 2 * -1, k=.003))
+nose = union(ellipsoid((0, 0.016, 0.2475), (0.0255, 0.0150, 0.0150)), ellipsoid((0, .006, .249), (.013, .012, .012)), k=0.012)
+nose = cut(nose, mirror(ellipsoid((.0105, .0085, .2620), (.0050, .0032, .006))), k=.004)
+tilt = lambda x, z: .150 - .13 * z
+wrap = wreath(skull, tilt, .0215, 15, .13)
+TRIM = cloth('#f3efe6', .85)
+SPIRAL = cloth('#f3efe6', .85, bump=lambda p, n: fabric()(p, n) + .0006 * noise(p * [1, 1, 1], 130))
+
+
+def folded(p, n):
+    return fabric()(p, n) + .0011 * noise(p * [3, 1, 1], 45)
+
+
+k0 = wrap.at(.42)
+knot = union(turn(ellipsoid(k0 + (0, .002, .012), (.024, .030, .021)), 'z', .3, k0), k=.004)
+wingtip = lambda pts, w, t: ribbon([k0 + np.array(q) for q in pts], w, t, up=(.3, .1, 1), taper=((0, .25, 1), (.45, 1, .92)), n=10)
+tails = union(wingtip([(.004, .004, .010), (.034, .036, .018), (.066, .058, .008), (.094, .092, -.004)], .019, .0065), wingtip([(-.002, .008, .010), (-.012, .044, .020), (-.040, .076, .014), (-.050, .112, .002)], .018, .0065))
+av.part('head', (head_fur, FURRY, 1.1, 1.2), (ears, INK(long=.020, comb=(0, .3, 0)), 1.0), (eye, Paint('#060505', .05, paint=eye_paint), 1.6, 2.0), (lid, INK('#121014'), 1.6),
+        (nose, Paint('#120d0e', .30, bump=lambda p, n: .4 * leather(p, n)), 1.6, 1.5), (wrap, SPIRAL, 1.4, 1.1), (knot, cloth('#f3efe6', .85, bump=folded), 1.4, 1.2), (tails, cloth('#f3efe6', .85, bump=folded), 1.4, 1.2), step=.0034, reach=.07)
+
+# ---- 体 ----
+belly = loft([[-0.52, 0.150, 0.130, 0.0], [-0.42, 0.206, 0.184, 0.018], [-0.30, 0.232, 0.210, 0.028], [-0.14, 0.222, 0.184, 0.014], [0.02, 0.196, 0.145, -0.004], [0.10, 0.166, 0.130, 0], [0.16, 0.150, 0.124, 0.018], [0.25, 0.09, 0.09, 0.05]], 2.05)
+hips = union(ellipsoid((0, -0.478, 0.010), (0.205, 0.130, 0.178)), mirror(ball((0.112, -0.530, 0.0), 0.118)), k=0.05)
+arm_body = joined(rig, upper_arm(.086), lower_arm(.082, .068))
+leg_body = joined(rig, upper_leg(.130), lower_leg(.118, .092), 'leg', .05)
+body = union(belly, hips, k=.05)
+all_ = union(body, mirror(arm_body), k=.05)
+stub = ball((0, -.44, -.200), .052)
+tube = union(grow(union(belly, loft([[-.50, .206, .186, .012], [-.40, .212, .190, .016]], 2.05), k=.03), .021), mirror(grow(joined(rig, upper_arm(.100), lower_arm(.09)), .016)), k=.06)
+coat_ = jacket(rig, 'panda-top', all_, tube, hem=-.452, extra=.07, wide=.03, gravity=.5, stiff=14, neck=.135)
+gap = lambda x, y, z: np.maximum(np.abs(x) - .050 - .13 * np.clip(-y - .02, 0, 1) - .16 * np.clip(y - .02, 0, 1), -z)
+front = lambda x, y, z: np.where(z > -.02, gap(x, y, z), .1)
+
+
+def crest(x, y):
+    """背の大紋。輪の中に、ラケットと球。"""
+    ring = np.abs(np.hypot(x, y) - .098) - .0085
+    ring2 = np.abs(np.hypot(x, y) - .083) - .0022
+    c, s = np.cos(.62), np.sin(.62)
+    u, v = x * c + y * s, -x * s + y * c
+    blade = np.hypot(u / 1.0, (v - .016) / 1.08) - .043
+    neck_ = np.maximum(np.abs(u) - .0085 - .10 * np.clip(-.018 - v, 0, .01), np.maximum(v + .02, -.070 - v))
+    line = np.maximum(np.abs(v + .0165) - .0022, blade)
+    ball_ = np.hypot(x + .048, y - .046) - .0125
+    return np.minimum(np.minimum(np.minimum(ring, ring2), np.maximum(np.minimum(blade, neck_), -line)), ball_)
+
+
+def happi(s):
+    x, y, z = s.p.T
+    back = z < 0
+    s.mix(edge(crest(-x, y + .125)) * back, '#f3efe6', team=0)
+    # すその市松
+    a = np.arctan2(x, z) * .22
+    i, j = np.floor(a / .024), np.floor((y + .444) / .024)
+    band = (y < -.396)
+    s.mix(((i + j) % 2 == 0) * band, '#f3efe6', team=0)
+    s.mix(edge(np.abs(y + .390) - .0030), '#f3efe6', team=0)
+
+
+HAPPI = cloth((1, 1, 1), .80, team=1, paint=happi, bump=total(fabric(), seam(lambda x, y, z: x + (z > 0) * 1, .0010, .0009), seam(lambda x, y, z: y + .440, .0008, .0006, .003, along=lambda x, y, z: np.arctan2(x, z) * .22)))
+
+
+def eri(s):
+    d = at(gap)(s.p)
+    for k in (.006, .036):
+        s.mix(edge(np.abs(d - k) - .0016), '#1b2338')
+    # 襟のうろこ紋
+    v = (s.p[:, 1] + .45) / .030
+    i = v - np.floor(v)
+    m = edge(np.abs(d - .021) - .0105 * (1 - i)) * (i > .06) * (s.p[:, 2] > -.02)
+    s.mix(m, '#1b2338')
+
+
+lapel = both(grow(coat_, .0065), lambda x, y, z: np.abs(gap(x, y, z) - .021) - .021, lambda x, y, z: -.02 - z, above(-.446), k=.005)
+nape = both(shell(loft([[.095, .150, .118, .002], [.150, .128, .112, .020], [.19, .120, .108, .032]], 2.0), .009), between(.105, .168), behind(.03), k=.006)
+cords = [curve([(s * .068, -.245, .236), (s * .040, -.262, .249), (0, -.268, .2535)], 6) for s in (1, -1)]
+rope = union(*[path(list(c), .0062) for c in cords], *[path(curve([(0, -.268, .256), (s * .020, -.250, .262), (s * .040, -.262, .258), (s * .020, -.276, .258), (0, -.268, .258)], 9), .0048) for s in (1, -1)], ball((0, -.268, .259), .0105))
+tassel = union(*[union(path([(0, -.270, .258), (s * .012, -.300, .262), (s * .018, -.326, .262)], .0038), capsule((s * .018, -.326, .262), (s * .022, -.368, .262), .0066, .0098)) for s in (1, -1)])
+GOLDEN = Paint('#d79a35', .55, kind=CLOTH, bump=lambda p, n: .0007 * np.abs(np.sin((p[:, 0] + p[:, 1] + p[:, 2]) * 700)))
+
+av.part('trunk', (union(body, stub, k=.03), INK(SNOW, .024, where=lambda s: np.clip(np.where(s.p[:, 1] < -.452, 1, np.clip((-.006 - at(front)(s.p)) / .02, 0, 1)), 0, 1)), .9),
+        (cut(opened(grow(coat_, .002), lambda x, y, z: -.452 - y, .05), front, k=.004), HAPPI, 1.0, 1.1), (lapel, cloth('#f3efe6', .82, paint=eri, bump=total(fabric(), seam(lambda x, y, z: gap(x, y, z) - .021, .0007, .0005))), 1.2, 1.2), (nape, TRIM, 1),
+        (rope, GOLDEN, 1.4), (tassel, Paint('#d79a35', .6, kind=HAIR, bump=hairy), 1.2), step=.0034, reach=.10)
+
+# ---- 袖、腕、脚 ----
+hem = rig.wrist - rig.lower * .40
+mouth_ = plane(hem - rig.lower * .008, rig.lower)
+wide_arm = sleeve(rig, 'panda-arm', union(arm_body, belly, k=.03), joined(rig, upper_arm(.108), place(cylinder((0, .1, 0), .120, .4, 'y', .02), np.eye(4))), end=.40, extra=(.05, .02), wide=.03, gravity=.5, stiff=14)
+
+
+def cuff(s):
+    d = at(mouth_)(s.p)
+    s.mix(edge(-.030 - d), '#f3efe6', team=0)
+    s.mix(edge(np.abs(d + .037) - .0020), '#f3efe6', team=0)
+
+
+av.part('arm', (arm_body, INK(comb=tuple(rig.lower * .9), where=lambda s: np.clip((at(mouth_)(s.p) + .020) / .02, 0, 1) * np.clip((.36 - at(mouth_)(s.p)) / .05, .25, 1)), .8, .8), (opened(wide_arm, mouth_, .10), cloth((1, 1, 1), .80, team=1, paint=cuff, bump=total(fabric(), seam(lambda x, y, z: mouth_(x, y, z) + .031, .0009, .0009))), 1.1, 1.1), step=.0032, reach=.09)
+av.part('leg', (leg_body, INK(comb=tuple(rig.shin * .9), long=.020), .8, .8), step=.0034, reach=.1)
+foot = union(ellipsoid((0, -0.040, 0.060), (0.104, 0.074, 0.160)), ellipsoid((0, 0.02, -0.010), (0.092, 0.090, 0.092)), *[ellipsoid((x, -.052, z), (.030, .046, .040)) for x, z in ((-.062, .168), (-.021, .196), (.021, .196), (.062, .168))], k=0.030)
 foot = both(foot, above(-0.106), k=0.02)
-pads = union(ellipsoid((0, -0.104, 0.050), (0.052, 0.008, 0.052)), *[ellipsoid((x, -0.098, z), (0.020, 0.010, 0.022)) for x, z in ((-0.056, 0.140), (-0.020, 0.168), (0.020, 0.168), (0.056, 0.140))])
-av.part('shoe', (foot, COAL, .9), (pads, mat('#a5636c', .6)))
-glove(av, COAL, COAL, big=1.16)
+pads = union(ellipsoid((0, -0.104, 0.050), (0.052, 0.008, 0.052)), *[ellipsoid((x, -0.090, z), (0.017, 0.014, 0.018)) for x, z in ((-0.062, 0.176), (-0.021, 0.206), (0.021, 0.206), (0.062, 0.176))])
+claws = union(*[capsule((x, -.070, z), (x * 1.04, -.088, z + .022), .0085, .003) for x, z in ((-.062, .192), (-.021, .222), (.021, .222), (.062, .192))])
+av.part('shoe', (foot, INK(long=.016, comb=(0, -.3, .8), where=lambda s: np.clip((s.p[:, 1] + .095) / .03, 0, 1)), .9), (pads, Paint('#a5636c', .6, bump=leather)), (claws, Paint('#57504f', .35), 1.4), step=.003, reach=.06)
+hand(av, INK(long=.009, comb=(0, 0, .8), where=lambda s: np.clip(-s.n[:, 1] * 1.6, 0, 1)), nail=Paint('#57504f', .35), big=1.16)

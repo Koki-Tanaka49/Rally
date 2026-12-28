@@ -68,11 +68,11 @@ def sleeve(rig, name, body, tube, end=0.055, extra=(0.10, 0.12), wide=0.05, star
     return both(f, plane(hem - rig.lower * .008, rig.lower), back, k=.004)
 
 
-def trousers(rig, name, body, tube, end=0.07, extra=(0.07, 0.13), wide=0.04, waist=-0.40, both_legs=False, **k):
-    """ズボンの左半分。body と tube は左右そろった形で渡し、中央の縫い目で切る。"""
-    hem = rig.ankle - rig.shin * end
-    crotch = np.array((0.112, -0.50, 0))
-    stops = [np.array((0.10, waist, 0)), rig.hip, rig.knee, hem]
+def trousers(rig, name, body, tube, end=0.07, extra=(0.07, 0.13), wide=0.04, waist=-0.40, both_legs=False, short=None, **k):
+    """ズボンの左半分。body と tube は左右そろった形で渡し、中央の縫い目で切る。short を渡すと、股からその長さの半ズボンになる。"""
+    hem, way = (rig.hip + rig.thigh * short, rig.thigh) if short else (rig.ankle - rig.shin * end, rig.shin)
+    stops = [np.array((0.10, waist, 0)), rig.hip, *([] if short else [rig.knee]), hem]
+    extra = extra[:1] if short else extra
     k = dict(dict(edge=0.012, stiff=5, gravity=.6, frames=45), **k)
 
     def rest(p):
@@ -80,13 +80,16 @@ def trousers(rig, name, body, tube, end=0.07, extra=(0.07, 0.13), wide=0.04, wai
         q[:, 0] *= np.sign(p[:, 0])
         return q
     f, m = drape(name, tube, body, rest,
-                 lambda p: np.maximum(smooth(p[:, 1], waist - .05, waist - .02), smooth(beside(flip_x(p), hem, rig.shin), -.035, -.015)),
-                 lambda p: (p[:, 1] > waist) | (beside(flip_x(p), hem, rig.shin) > 0),
+                 lambda p: np.maximum(smooth(p[:, 1], waist - .05, waist - .02), smooth(beside(flip_x(p), hem, way), -.035, -.015)),
+                 lambda p: (p[:, 1] > waist) | (beside(flip_x(p), hem, way) > 0),
                  lo=(-.45, -1.75, -.4), hi=(.45, .1, .4), **k)
     if both_legs:
         return f
-    half = both(f, plane(hem - rig.shin * .008, rig.shin), below(waist - .008), k=.004)
-    return lambda x, y, z: np.maximum(half(x, y, z), -x)
+    flat = f.flat
+    half = both(f, plane(hem - way * .008, way), below(waist - .008), k=.004)
+    one = lambda x, y, z: np.maximum(half(x, y, z), -x)
+    one.flat = flat
+    return one
 
 
 def jacket(rig, name, body, tube, hem=-0.47, neck=0.125, extra=0.10, wide=0.05, hold=None, plug=None, **k):
@@ -109,3 +112,65 @@ def jacket(rig, name, body, tube, hem=-0.47, neck=0.125, extra=0.10, wide=0.05, 
                  lo=(-1, -.75, -.4), hi=(1, .35, .5), **k)
     side = plane(arm - out * .004, out)
     return both(f, below(neck - .006), above(hem + .008), mirror(side), k=.004)
+
+
+def top(rig, name, body, tube, hem=-0.47, neck=0.14, end=0.04, extra=0.08, sleeve=(0.05, 0.08), wide=0.04, arm_wide=0.04, **k):
+    """胴と両袖を1枚で仕立てた上着。返すのは (胴, 左袖, 全体)。肩は縫い目なしでつながる。"""
+    k = dict(dict(edge=0.0085, stiff=12, gravity=.6, frames=50, step=.0034), **k)
+    cuff = rig.wrist - rig.lower * end
+    stops = [rig.shoulder, rig.elbow, cuff]
+
+    def rest(p):
+        q = flip_x(p)
+        trunk = q * [1 + wide, 1 + extra, 1 + wide] - q
+        t, _ = along(q, rig.shoulder, rig.elbow)
+        w = smooth(t, -.10, .30)[:, None]
+        far = trunk_at = rig.shoulder * [1 + wide, 1 + extra, 1 + wide] - rig.shoulder
+        q = q + trunk * (1 - w) + (stretch(q, stops, sleeve, arm_wide, None) - q + far) * w
+        q[:, 0] *= np.sign(p[:, 0])
+        return q
+
+    def pin(p):
+        q = flip_x(p)
+        t, _ = along(q, rig.shoulder, rig.elbow)
+        w = np.maximum(smooth(p[:, 1], neck - .035, neck - .012), smooth(-p[:, 1], -hem - .030, -hem - .012) * (t < .3))
+        return np.maximum(w, smooth(beside(q, cuff, rig.lower), -.030, -.014))
+
+    def gone(p):
+        q = flip_x(p)
+        t, _ = along(q, rig.shoulder, rig.elbow)
+        return ((p[:, 1] > neck) | ((p[:, 1] < hem) & (q[:, 0] < .30)) | (beside(q, cuff, rig.lower) > 0))
+    f, _ = drape(name, tube, body, rest, pin, gone, lo=(-.95, -.95, -.35), hi=(.95, .35, .55), **k)
+    # 胴と袖は、脇の外の縦の面で分ける。重みは面の両側で同じになる（rig.outward）。
+    side = rig.shoulder[0] + .024
+    line = lambda x, y, z: x - side
+    reach = union(capsule(rig.shoulder, rig.elbow, .16, .13), capsule(rig.elbow, rig.wrist, .12, .056))
+    # 切り口は袖の中へ少し重ねる。
+    arm = both(f, plane(cuff - rig.lower * .012, rig.lower), lambda x, y, z: -.004 - line(x, y, z), reach, k=.002)
+    trunk = both(f, below(neck - .006), above(hem + .008), lambda x, y, z: np.abs(x) - side - .004, k=.002)
+    trunk.flat = arm.flat = f.flat
+    return trunk, arm, f
+
+
+def opened(f, end, depth=0.05, wall=0.006):
+    """すそや袖口の内側をくり抜く。end は口の平面（外が正）。"""
+    return cut(f, both(grow(f, -wall), lambda x, y, z: -depth - end(x, y, z), k=.002), k=.002)
+
+
+def wreath(head, height, r, turns=14, depth=.16, lobes=2, sink=.35):
+    """頭に巻いた、ねじった布。height(x, z) は巻く高さ。"""
+    a = np.linspace(-np.pi, np.pi, 181)
+    rho = np.full(len(a), .05)
+    for _ in range(60):
+        x, z = np.sin(a) * rho, np.cos(a) * rho
+        rho = rho + np.maximum(-head(x.astype(F), height(x, z).astype(F), z.astype(F)), .0002) * (head(x.astype(F), height(x, z).astype(F), z.astype(F)) < 0)
+    Y = height(np.sin(a) * rho, np.cos(a) * rho)
+    rho = rho + r * (1 - sink)
+
+    def f(x, y, z):
+        t = np.arctan2(x, z)
+        d, e = np.sqrt(x * x + z * z) - np.interp(t, a, rho).astype(F), y - np.interp(t, a, Y).astype(F)
+        q = np.sqrt(d * d + e * e + 1e-9)
+        return (q - r * (1 - depth + depth * np.abs(np.cos(lobes * .5 * np.arctan2(e, d) - turns * t / 2 * lobes)) ** .7 * 1.6)) * .7
+    f.at = lambda t: np.array([np.sin(t) * np.interp(t, a, rho), np.interp(t, a, Y), np.cos(t) * np.interp(t, a, rho)])
+    return f
