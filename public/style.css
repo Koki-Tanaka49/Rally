@@ -367,8 +367,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 /* 試合が始まったら隠し、準備の間だけ左下に置く。 */
 .court:not([data-mode="menu"]) #open-locker { inset: auto auto var(--edge) var(--edge); z-index: 3 }
 .court:not([data-mode="menu"], .solo-pairing, :has(#pairing:not([hidden]))) #open-locker, .offline #open-locker, .court:has(#result:not([hidden])) #open-locker { display: none }
-/* CPUの強さを選ぶ欄の上に置く。 */
-.court:has(#difficulty:not([hidden])) #open-locker { bottom: calc(var(--edge) + 62px) }
+/* CPU戦の左下には、強さを選ぶ欄と持ち方の説明が並ぶので、空いている右上に置く。 */
+.court:has(#difficulty:not([hidden])) #open-locker { inset: var(--edge) var(--edge) auto auto }
 #connections {
   position: absolute;
   right: calc(var(--edge) + 54px);
