@@ -2,10 +2,10 @@
 export const ranks = ['ノーマル', 'レア', 'エピック', 'レジェンド']
 export const avatars = [
   { id: 'robot', name: 'ロボット', rank: 0, line: '表情がバイザーに映る、いつもの相棒' },
-  { id: 'ace', name: 'エース', rank: 0, line: '逆立てた髪とスポーツグラスの熱血選手' },
+  { id: 'ace', name: 'エース', rank: 0, line: 'フードの奥で目を光らせる熱血選手' },
   { id: 'panda', name: 'パンパン', rank: 1, line: 'はっぴ姿の、もふもふのパンダ' },
   { id: 'comet', name: 'コメット', rank: 1, line: '金色のバイザーが輝く宇宙飛行士' },
-  { id: 'neon', name: 'ネオン', rank: 1, line: '夜の街から来たストリートプレイヤー' },
+  { id: 'neon', name: 'ネオン', rank: 1, line: 'ネコ耳のヘルメットに表情を映す、夜の街のプレイヤー' },
   { id: 'kitsune', name: '白狐', rank: 2, line: '狐の面で素顔を隠した、三つの尾の使い手' },
   { id: 'clock', name: 'クロック卿', rank: 2, line: '文字盤の顔を持つ、時計仕掛けの紳士' },
   { id: 'magma', name: 'マグマ', rank: 2, line: '岩の割れ目から溶岩がのぞく巨人' },

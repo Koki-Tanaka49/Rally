@@ -1,6 +1,6 @@
 # 画づくりの素材
 
-ゲーム画面の会場、選手、用具はすべてこのフォルダーのスクリプトから作っています。外部の3Dモデル、写真、テクスチャは使っていません。例外は宇宙のステージで、街明かり、雲、陸の色、星の位置に観測データを使っています（[出典](#宇宙)）。
+ゲーム画面の会場、選手、用具はすべてこのフォルダーのスクリプトから作っています。外部の3Dモデル、写真、テクスチャは、次の2つのほかは使っていません。宇宙のステージの街明かり、雲、陸の色、星の位置は観測データです（[出典](#宇宙)）。アバターの服の下の体は、CC0で公開されている人体の形を土台にしています（[出典](#アバター)）。
 
 | 出力（`public/`） | 作るもの | スクリプト |
 | --- | --- | --- |
@@ -84,7 +84,19 @@ cp art/render/space/space-*.webp art/render/space/space-stars.bin public/
 
 ### アバター
 
-`avatars/` の1ファイルが1体です。造形の道具は `avatars/kit.py`、布と髪の揺れは `public/streamer.js`、顔の光と材質は `public/looks.js` にあります。
+`avatars/` の1ファイルが1体です。人の顔はどのアバターでも、面、ヘルメット、フードの影などで隠します。
+
+1. **体**: `human.py` が、筋肉の付き方や太さを指定した人の体を、ゲームの骨格（`rig.py`）の姿勢に合わせます。胴と手足は継ぎ目のない1つの形です。
+2. **服**: `garments.py` が体より少し大きく裁った布を着せ、`drape.py` が重力で垂らして、しわを作ります。計算した布は `render/drape/` に残り、形を変えなければ次から使い回します。
+3. **硬い部品、手、靴、髪**: `kit.py` と `../sdf.py`、`hands.py`、`shoes.py`、`hair.py`。
+4. **素材**: `cloths.py` に、布、革、うろこ、岩、織り柄などの凹凸と塗り分けがあります。
+5. **書き出し**: `studio.py` が、細かな形を三角形に減らして展開し、色、凹凸、影、粗さを2048×2048の画像3枚に焼き込みます。`detail` で三角形の多さ、`quality` で画像の画質を変えられます。
+
+服や手足がひじやひざで曲がる重みは `rig.py` と `public/skeleton.js`、布と髪の揺れは `public/streamer.js`、毛並みは `public/models.js` の `fluff`、顔の光は `public/looks.js` にあります。姿勢の急な飛びは `public/settle.js` がならします。
+
+```sh
+.venv/bin/pip install numba xatlas embreex
+```
 
 ```sh
 cd art/avatars
@@ -92,7 +104,9 @@ cd art/avatars
 node portraits.mjs ace panda           # 選ぶ画面の絵。名前を省くとアニメーションと球も含めてすべて
 ```
 
-できたファイルは `public/avatars/` に入ります。`portraits.mjs` には Playwright（Chromium）が要ります。名前、希少さ、並び順は `public/catalog.js`、動きは `public/emotes.js`、球のエフェクトは `public/trail.js` で変えます。どれもこのゲームのために作った形で、外部の素材は使っていません。
+できたファイルは `public/avatars/` に入ります。`portraits.mjs` には Playwright（Chromium）が要ります。名前、希少さ、並び順は `public/catalog.js`、動きは `public/emotes.js`、球のエフェクトは `public/trail.js` で変えます。1体1〜2分です。
+
+体の土台の `human.npz` は、MakeHuman / MPFB2 の標準の体（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)、商用可、表示不要）から、頂点、体形の差、骨の重みだけを抜き出したものです。服、鎧、頭などの見える形は、このゲームのために作りました。
 
 ### キービジュアル
 

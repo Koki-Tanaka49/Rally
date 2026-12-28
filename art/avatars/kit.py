@@ -140,22 +140,11 @@ def star(c, r, spikes, inner, half, axis='z', turnby=0.0):
 
 
 # ---- 人の体 -----------------------------------------------------------------
-def bust(shoulder=0.200, chest=0.185, waist=0.130, depth=0.120, belly=0.100, power=2.35, neck=0.066, hip=0.150):
-    """首の付け根から腰までの胴。"""
-    return loft([[-0.50, hip, belly + 0.012, -0.004], [-0.42, (hip + waist) / 2 + .004, belly + 0.002, 0.000], [-0.32, waist, belly - 0.004, 0.004],
-                 [-0.20, (waist + chest) / 2 + 0.006, (depth + belly) / 2, 0.006], [-0.08, chest, depth, 0.006], [0.02, shoulder, depth * 0.95, 0.0],
-                 [0.075, shoulder * 0.93, depth * 0.82, -0.006], [0.115, shoulder * 0.66, depth * 0.66, -0.006], [0.15, neck * 1.25, 0.068, 0.004], [0.185, neck, 0.062, 0.016]], power)
-
-
 def seat(hip=0.160, depth=0.118, power=2.4):
     """腰から股まで。"""
     return union(loft([[-0.585, 0.075, 0.075, -0.004], [-0.545, 0.128, depth * 0.92, -0.008], [-0.49, hip, depth, -0.008],
                        [-0.43, hip * 0.97, depth * 0.95, -0.004], [-0.38, hip * 0.88, depth * 0.88, 0.0]], power),
                  mirror(ball((0.106, -0.525, -0.004), 0.092)), k=0.05)
-
-
-def neckline(r=0.054, top=0.27):
-    return capsule((0, 0.10, 0.004), (0, top, 0.046), r * 1.08, r)
 
 
 def limbtube(rows, power=2.1, y0=-0.24, y1=0.24):
@@ -193,59 +182,6 @@ def head_skin(jaw=1.0, chin=1.0):
     ear = cut(ellipsoid((0.101, -0.004, -0.010), (0.011, 0.032, 0.020)), ellipsoid((0.112, 0.000, -0.004), (0.008, 0.020, 0.011)), k=0.006)
     return union(f, mirror(turn(ear, 'x', 0.2, (0.1, 0, -0.01))), k=0.010)
 
-
-lips = union(cut(ellipsoid((0, -0.0665, 0.1100), (0.022, 0.0055, 0.0085)), ball((0, -0.057, 0.120), 0.006), k=0.006),
-             ellipsoid((0, -0.0775, 0.1085), (0.0195, 0.0065, 0.0090)), k=0.003)
-
-
-def glove(av, palm, finger, back=None, big=1.0):
-    """手。指は3節で曲がる。back は甲に載せる装甲の素材。"""
-    b = big
-    hand = union(box((0, 0, -0.004), (0.060 * b, 0.025 * b, 0.058), 0.024), cylinder((0, 0, -0.066), 0.036 * b, 0.026, 'z', 0.012), k=0.02)
-    comps = [(hand, palm, 1.6)]
-    if back:
-        comps += [(both(grow(hand, 0.007), below(-0.004), lambda x, y, z: np.abs(z + 0.004) - 0.046, k=0.006), back, 1.5),
-                  (union(*[ellipsoid(((i - 1.5) * 0.031 * b, -0.014, 0.056), (0.014 * b, 0.016 * b, 0.014)) for i in range(4)]), back, 1.5)]
-    av.part('palm', *comps, step=0.003, reach=0.05)
-    for name, l, r in (('finger0', 0.050, 0.0142), ('finger1', 0.036, 0.0134), ('finger2', 0.030, 0.0126)):
-        r *= b
-        seg = [capsule(((i - 1.5) * 0.031 * b, 0, -0.002), ((i - 1.5) * 0.031 * b, 0, l * (1 if i in (1, 2) else 0.93)), r, r * .95) for i in range(4)]
-        comps = [(union(*seg), finger, 1.6)]
-        if back:
-            comps.append((both(grow(union(*seg), 0.003), below(-0.004), lambda x, y, z, l=l: np.abs(z - l * .45) - l * .30, k=0.003), back, 1.4))
-        av.part(name, *comps, step=0.0028, reach=0.03)
-    av.part('thumb', (capsule((0, 0, 0), (0, 0, 0.052), 0.0165 * b, 0.0145 * b), finger, 1.6), step=0.0028, reach=0.03)
-    av.part('thumbTip', (capsule((0, 0, 0.002), (0, 0, 0.034), 0.0142 * b, 0.0125 * b), finger, 1.6), step=0.0028, reach=0.03)
-
-
-def sneaker(av, upper, sole, accent, lace, high=0.0, chunky=1.0):
-    outline = lambda x, y, z: (length(np.abs(x) / 0.086, (z - 0.066) / 0.180) - 1) * 0.084
-    wedge = lambda x, y, z: y - (0.012 - 0.30 * np.clip(z - 0.03, 0, 0.2) + 0.06 * np.clip(-z, 0, .1))
-    body = both(outline, wedge, above(-0.084), k=0.045)
-    if high:
-        body = union(body, loft([[-0.03, 0.062, 0.076, -0.004], [high, 0.056, 0.064, -0.006]], 2.2), k=0.03)
-    w = 0.012 * chunky
-    base = both(grow(outline, w), lambda x, y, z: y + 0.066 - 0.012 * (chunky - 1) - 0.10 * np.clip(z - .16, 0, .1), lambda x, y, z: -0.108 - y + 0.18 * np.clip(z - 0.17, 0, 0.1), k=0.014)
-    tread = lambda x, y, z: np.maximum(np.abs(((z + 1) % 0.026) - 0.013) - 0.003, y + 0.094)
-    side = both(grow(body, 0.0045), lambda x, y, z: np.abs(z - 0.03 + 0.9 * (y + 0.04)) - 0.013, lambda x, y, z: 0.036 - np.abs(x), below(-0.012), k=0.004)
-    av.part('shoe', (cut(base, tread, k=0.002), sole, 1.2),
-            (groove(groove(body, lambda x, y, z: z - 0.150 - 0.5 * np.abs(x), 0.002, 0.005), lambda x, y, z: z + 0.035 + 0.35 * y, 0.002, 0.005), upper, 1.3),
-            (side, accent, 1.2),
-            (union(*[both(grow(body, 0.0075), lambda x, y, z, i=i: np.abs(z - 0.066 - i * 0.021) - 0.0048, lambda x, y, z: np.abs(x) - 0.034, above(-0.05), k=0.004) for i in range(5)]), lace, 1.2))
-
-
-def boot(av, leather, sole, trim=None, height=0.10, r=0.062, toe=None):
-    outline = lambda x, y, z: (length(np.abs(x) / 0.080, (z - 0.062) / 0.176) - 1) * 0.078
-    wedge = lambda x, y, z: y - (0.030 - 0.42 * np.clip(z - 0.02, 0, 0.2))
-    body = union(both(outline, wedge, above(-0.092), k=0.05), loft([[-0.06, r * .98, r * 1.1, 0], [height, r, r * 1.08, -0.004]], 2.1), k=0.045)
-    base = both(grow(outline, 0.006), below(-0.080), above(-0.108), k=0.008)
-    base = cut(base, both(lambda x, y, z: np.abs(z - 0.012) - 0.022, below(-0.094), k=0.004), k=0.004)
-    comps = [(folds(body, 0.004, 70, 1.0, 1.0, -0.02, 0.08), leather, 1.3), (base, sole)]
-    if trim:
-        comps.append((both(grow(body, 0.006), between(height - 0.026, height - 0.004), k=0.005), trim))
-    if toe:
-        comps.append((both(grow(body, 0.005), ahead(0.142), k=0.006), toe))
-    av.part('shoe', *comps)
 
 
 def crystal(base, tip, r):

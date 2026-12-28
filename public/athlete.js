@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import { attire, coat, fluff, shape, tailored } from './models.js'
+import { coat, fluff, shape, tailored } from './models.js'
 import { paintName } from './name.js'
 import { hinge as gusset, skinned } from './skeleton.js'
 import { settle } from './settle.js'
@@ -227,7 +227,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const look = outfit?.look
     shoulderX = look?.shoulder ?? 0.204
     // 手前の選手は部位ごとに透けるので、材質も部位ごとに持つ。
-    const dye = () => outfit.maps ? tailored(team, outfit.maps, { glow: lamp, ...options }) : attire(team, { glow: lamp, ...options })
+    const dye = () => tailored(team, outfit.maps, { glow: lamp, ...options })
     fabric = outfit && dye()
     glass = new T.MeshPhysicalMaterial({
       color: 0x030405, roughness: 0.09, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0xffffff, emissiveIntensity: look?.face?.light ?? 2.6, ...options,

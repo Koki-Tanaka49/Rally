@@ -35,6 +35,18 @@ test('どの動きも、最初から最後まで姿勢の値が壊れない', ()
     assert.ok(finite(emotePose(id, s)), `${id} ${s}`)
 })
 
+test('動きの途中で、体と手足の位置が1コマで大きく飛ばない', () => {
+  const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
+  for (const { id } of emotes) {
+    let last
+    for (let s = 0; s <= findEmote(id).play; s += 1 / 60) {
+      const { body } = emotePose(id, s)
+      if (last) assert.ok(gap(body.slice(0, 3), last) < 0.45, `${id} ${s.toFixed(2)} ${gap(body.slice(0, 3), last)}`)
+      last = body.slice(0, 3)
+    }
+  }
+})
+
 test('選んだ組み合わせは、保存と通信を通しても変わらない', () => {
   for (const { id: avatar } of avatars) for (const { id } of emotes) {
     const style = { avatar, intro: id, point: 'none', win: id, ball: 'rainbow' }
