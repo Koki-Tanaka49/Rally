@@ -172,6 +172,10 @@
         <small>白一色の静かな空間</small>
       </button>
     </section>
+    <button type="button" id="open-locker" aria-haspopup="dialog" aria-label="アバターを選ぶ" title="アバターを選ぶ">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 2.5 6.5 5 11l2-1v11h10V10l2 1 2.5-4.5L16 3a4 4 0 0 1-8 0Z"/></svg>
+      <span>アバター</span>
+    </button>
     <button type="button" id="open-settings" aria-haspopup="dialog" aria-label="設定" title="設定">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
@@ -206,6 +210,32 @@
         <p id="storage-note" hidden>このブラウザでは、再読み込みすると設定が戻ります。</p>
         <button>閉じる</button>
       </form>
+    </dialog>
+    <dialog id="locker" aria-label="アバター、アニメーション、球">
+      <div id="locker-view"></div>
+      <div id="locker-plate" aria-live="polite">
+        <small id="locker-rank"></small>
+        <h2 id="locker-name"></h2>
+        <p id="locker-line"></p>
+      </div>
+      <div id="locker-side">
+        <div id="locker-seats" role="radiogroup" aria-label="選手">
+          <label><input type="radio" name="locker-seat" value="0" autocomplete="off" checked />1P</label>
+          <label><input type="radio" name="locker-seat" value="1" autocomplete="off" />2P</label>
+        </div>
+        <div id="locker-tabs" role="radiogroup" aria-label="種類">
+          <label><input type="radio" name="locker-tab" value="avatar" autocomplete="off" checked /><span>アバター</span></label>
+          <label><input type="radio" name="locker-tab" value="motion" autocomplete="off" /><span>アニメーション</span></label>
+          <label><input type="radio" name="locker-tab" value="ball" autocomplete="off" /><span>球</span></label>
+        </div>
+        <div id="locker-scenes" role="radiogroup" aria-label="見せる場面" hidden>
+          <label><input type="radio" name="locker-scene" value="intro" autocomplete="off" /><span>登場</span><small></small></label>
+          <label><input type="radio" name="locker-scene" value="point" autocomplete="off" /><span>得点</span><small></small></label>
+          <label><input type="radio" name="locker-scene" value="win" autocomplete="off" checked /><span>勝利</span><small></small></label>
+        </div>
+        <div id="locker-items"></div>
+        <form method="dialog"><button>決定</button></form>
+      </div>
     </dialog>
     <dialog id="tournament" aria-labelledby="cup-title">
       <h2 id="cup-title">トーナメント</h2>
@@ -346,6 +376,10 @@
         <small></small>
       </div>
     </section>
+    <div id="entrance" hidden>
+      <small></small>
+      <strong></strong>
+    </div>
     <div id="intro" hidden aria-live="polite"></div>
     <audio src="./menu.mp3" preload="none" loop></audio>
     <div id="connections">

@@ -9,6 +9,21 @@ export const paddleHeight = 0.37
 export const rubberOffset = 0.035
 export const rubberDepth = 0.047
 
+// 隣り合う面の角度が小さい所だけ法線をならし、側面を角のない丸みに見せる。角は残す。
+function rounded(geometry, limit = Math.cos(0.6)) {
+  const { position, normal } = geometry.attributes, faces = new Map(), a = new T.Vector3(), b = new T.Vector3(), sum = new T.Vector3()
+  const key = i => [position.getX(i), position.getY(i), position.getZ(i)].map(v => Math.round(v * 1e5)).join()
+  const flat = Array.from({ length: position.count }, (_, i) => a.fromBufferAttribute(normal, i).clone())
+  for (let i = 0; i < position.count; i++) faces.set(key(i), [...faces.get(key(i)) ?? [], flat[i]])
+  for (let i = 0; i < position.count; i++) {
+    sum.set(0, 0, 0)
+    for (const n of faces.get(key(i))) if (n.dot(flat[i]) > limit) sum.add(n)
+    b.copy(sum).normalize()
+    normal.setXYZ(i, b.x, b.y, b.z)
+  }
+  return geometry
+}
+
 // 柄へ絞り込むブレード。表は−Z。判定寸法と厚みは保ち、描画する面だけ縦横を縮める。
 function blade(inset, thickness, red) {
   const edge = 0.004
@@ -22,12 +37,12 @@ function blade(inset, thickness, red) {
   outline.bezierCurveTo(-w, 0.6 * h, -0.65 * w, h, 0, h)
   const depth = thickness - edge * 2
   const geometry = new T.ExtrudeGeometry(outline, {
-    depth, bevelThickness: edge, bevelSize: edge, bevelSegments: 3, curveSegments: 40,
+    depth, bevelThickness: edge, bevelSize: edge, bevelSegments: 4, curveSegments: 56,
   }).translate(0, 0, -depth / 2)
   const { position, uv } = geometry.attributes
   for (let i = 0; i < position.count; i++)
     uv.setXY(i, 0.5 + (red ? -1 : 1) * position.getX(i) / (2 * paddleRadius), 0.5 + position.getY(i) / (2 * paddleHeight))
-  return geometry.scale(0.9, 0.9, 1)
+  return rounded(geometry.scale(0.9, 0.9, 1))
 }
 const core = blade(0, rubberOffset * 2)
 const fore = blade(0.006, rubberDepth, true), back = blade(0.006, rubberDepth, false)

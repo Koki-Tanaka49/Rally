@@ -14,6 +14,9 @@ function parse(data) {
 
 const validGear = gear => gear === undefined || ['slipper', 'pan', 'hand'].includes(gear)
 
+// アバターと3つの決め動作。名前の中身は受け取った画面で確かめる。
+const validLook = look => look === undefined || (typeof look === 'string' && /^[a-z]{1,12}(,[a-z]{1,12}){4}$/.test(look))
+
 export function screenFeedback(data) {
   const { slot, power, smash, left, gear, lang, mute } = parse(data) ?? {}
   if (slot !== 0 && slot !== 1) return
@@ -33,10 +36,10 @@ export function controllerInput(data, ready) {
   const msg = parse(data)
   if (msg?.ready === false) return { ready: false }
   if (!ready && msg?.ready !== true) return
-  const { stance, pose, left, gear } = msg ?? {}
+  const { stance, pose, left, gear, look } = msg ?? {}
   if (left !== undefined && typeof left !== 'boolean') return
-  if ((stance === 'front' || stance === 'back') && validPose(pose) && validGear(gear))
-    return { ready: true, stance, pose, ...(left && { left }), ...(gear && { gear }) }
+  if ((stance === 'front' || stance === 'back') && validPose(pose) && validGear(gear) && validLook(look))
+    return { ready: true, stance, pose, ...(left && { left }), ...(gear && { gear }), ...(look && { look }) }
   if (!ready) return
   if (msg?.changeGear === '' || (msg?.changeGear && validGear(msg.changeGear)))
     return { changeGear: msg.changeGear }

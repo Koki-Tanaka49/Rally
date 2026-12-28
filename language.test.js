@@ -22,7 +22,7 @@ function scriptLines(file) {
 }
 const used = [
   ...['public/index.html', 'public/phone.html'].flatMap(htmlLines),
-  ...['public/game.js', 'public/practice.js', 'public/phone.js', 'public/welcome.js', 'public/connection.js', 'web/connection.js'].flatMap(scriptLines),
+  ...['public/game.js', 'public/catalog.js', 'public/locker.js', 'public/practice.js', 'public/phone.js', 'public/welcome.js', 'public/connection.js', 'web/connection.js'].flatMap(scriptLines),
   ...read('public/physics.js').match(/challengeEffects = \[(.*)\]/)[1].match(/[^', ]+/g),
 ].filter(line => japanese.test(line) && line !== '日本語' && !internal.includes(line))
 

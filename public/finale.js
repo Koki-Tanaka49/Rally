@@ -2,6 +2,8 @@ import * as T from './three.module.js'
 import { athlete } from './athlete.js'
 import { gripHeight, paddle, selectPaddle } from './equipment.js'
 import { unreflected } from './picture.js'
+import { between, chainFrames, emotePose, findEmote, idlePose, rounded, stand } from './emotes.js'
+import { signaturePose } from './poses.js'
 
 // 試合後の演出。会場に勝者を立たせ、決めポーズ、名前、成績の順に見せる。
 // 時刻はすべて、画面が切り替わった瞬間からの秒数。
@@ -10,11 +12,6 @@ const { lerp, smoothstep, degToRad } = T.MathUtils
 const blueLight = 0x3f8dff, redLight = 0xff4038, goldLight = 0xffb638
 
 // 手の位置は胴の中心から。正面から見て左がラケットを持つ手になる。
-const stand = {
-  body: [0, 1.6, 0], lean: [-0.04, 0, 0], head: [0, 0, 0], hop: 0, tuck: 0, open: 0,
-  right: [-0.36, -0.42, 0.14], racket: [0.2, Math.PI, 0.5], left: [0.38, -0.43, 0.12], palmL: [-1, 0, 0], palmR: [1, 0, 0],
-  footR: [-0.27, 0], footL: [0.27, 0],
-}
 const poses = {
   // 深く沈んで跳び、ラケットを突き上げる。
   raise: [
@@ -52,19 +49,8 @@ const poses = {
   clap: [{ at: 0, body: [0, 1.53, 0], lean: [0.1, -0.25, 0], head: [0.12, -0.3, 0.04], open: 0.86, right: [-0.1, -0.12, 0.44], left: [0.1, -0.12, 0.44] }],
   slump: [{ at: 0, body: [0, 1.42, 0], lean: [0.44, 0.12, 0], head: [0.5, 0.1, 0.08], open: 0.5, right: [-0.47, -0.7, 0.1], left: [0.47, -0.7, 0.1], footR: [-0.2, 0], footL: [0.2, 0.05] }],
 }
-for (const frames of Object.values(poses)) {
-  let last = stand
-  frames.forEach((frame, i) => { last = frames[i] = { ...last, ...frame } })
-}
-const mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], t)) : lerp(a, b, t)
-function poseAt(name, s) {
-  const frames = poses[name]
-  const next = frames.findIndex(frame => frame.at > s)
-  if (next <= 0) return { ...frames.at(next ? -1 : 0) }
-  const a = frames[next - 1], b = frames[next]
-  const t = smoothstep(s, a.at, b.at)
-  return Object.fromEntries(Object.keys(stand).map(key => [key, mix(a[key], b[key], t)]))
-}
+for (const name in poses) poses[name] = chainFrames(poses[name], stand)
+const poseAt = (name, s) => rounded(at => between(poses[name], at), s)
 
 const additive = { transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }
 
@@ -247,14 +233,16 @@ export function finale(parent, calm) {
   const aim = new T.Vector3()
   let show
 
-  /** winner は 0 が青、1 が赤。kind は win・lose・cup・rally、gear と left は席ごとの用具と利き手。outdoors は屋外のステージ。 */
+  /** winner は 0 が青、1 が赤。kind は win・lose・cup・rally、gear・left・outfits・motions は席ごとの用具、利き手、見た目、決め動作。outdoors は屋外のステージ。 */
   function start(next) {
     show = next
     const { winner, kind } = show
     tint.value.set(kind === 'cup' ? goldLight : winner ? redLight : blueLight)
     flakes.paint(kind === 'cup' ? ['#ffb61e', '#ffd978', '#fff3cf', '#e08a00']
       : winner ? ['#ff2c35', '#ff7a5c', '#ffffff', '#ffb52e'] : ['#1b62ff', '#58b8ff', '#ffffff', '#ffb52e'])
-    actors.forEach(({ side, racket }, i) => {
+    actors.forEach(({ side, racket, body }, i) => {
+      body.wear(show.outfits?.[i])
+      body.dim()
       // 左利きの選手は鏡映し、ラバーの文字は元の向きに戻す。
       side.scale.x = racket.scale.x = show.left[i] ? -1 : 1
       selectPaddle(racket, show.gear[i] ?? '')
@@ -267,7 +255,9 @@ export function finale(parent, calm) {
   // 姿勢ごとの、体と持ち物の最も高い位置。
   const tops = { raise: 3.42, shoulder: 2.75, flip: 2.62, cup: 3.26, slump: 2.3 }
   const leadPose = () => show.glad === false ? 'slump' : show.kind === 'cup' ? 'cup' : show.pair ? 'raise' : choices[show.seed % choices.length]
-  function act(i, s, now, appeal) {
+  // 決め動作は勝者だけが見せる。優勝カップを掲げるときと、2人で並ぶときは使わない。
+  const motion = () => show.kind !== 'cup' && !show.pair && show.glad !== false ? show.motions?.[show.winner] : undefined
+  function act(i, s, now, appeal, beat) {
     const { side, holder, body } = actors[i]
     const { winner, kind, seed, pair, glad = true } = show
     const lead = i === winner
@@ -276,7 +266,9 @@ export function finale(parent, calm) {
     const won = lead || pair ? glad : false
     const name = !won ? (kind === 'lose' || kind === 'rally' ? 'slump' : 'clap')
       : kind === 'cup' ? 'cup' : choices[(seed + (lead ? 0 : 1)) % choices.length]
-    const p = poseAt(name, s)
+    const emote = lead ? motion() : undefined
+    const p = emote ? emotePose(emote, beat) : poseAt(name, s)
+    if (emote) Object.assign(p, { glow: emote, s: beat })
     p.won = kind !== 'rally' && !won && name === 'clap' ? undefined : won
     p.stowed = !won || kind === 'cup'
     holder.visible = !p.stowed
@@ -291,7 +283,7 @@ export function finale(parent, calm) {
       p.left = [0.085 + beat, p.left[1], p.left[2]]
     }
     let move = appeal
-    if (name === 'flip' && s < 1.1) move = { kind: 'flip', start: now - Math.max(0.001, s - 0.12) * 1000, duration: 950, weight: 1, wide: true }
+    if (!emote && name === 'flip' && s < 1.1) move = { kind: 'flip', start: now - Math.max(0.001, s - 0.12) * 1000, duration: 950, weight: 1, wide: true }
     // 敗者は、名前の帯が足元を隠している間に右から並ぶ。
     const join = calm ? 1 : smoothstep(s, tableAt - 0.1, tableAt + 0.5)
     side.position.set(show.pair ? (i ? 0.72 : -0.72) : lead ? 0 : lerp(3.6, 1.02, join), p.hop, lead || pair ? 0 : -1.3)
@@ -311,8 +303,9 @@ export function finale(parent, calm) {
     }
   }
 
-  function draw(s, now, aspect, height, appeals) {
-    actors.forEach((_, i) => act(i, s, now, appeals[i]))
+  /** beat は決め動作の時刻。動きの長さに合わせて、s とは別の速さで進める。 */
+  function draw(s, now, aspect, height, appeals, beat = s) {
+    actors.forEach((_, i) => act(i, s, now, appeals[i], beat))
     const time = calm ? 0 : now / 1000
     light(s, time)
     floor(s)
@@ -327,7 +320,7 @@ export function finale(parent, calm) {
     const wide = 2 * Math.tan(degToRad(camera.fov / 2))
     const intro = smoothstep(s, 0.1, slamAt - 0.15), settle = smoothstep(s, tableAt, tableAt + 0.75)
     // 掲げたラケットやカップの先まで入れ、下の3割は名前の帯に空ける。
-    const top = tops[leadPose()]
+    const top = findEmote(motion())?.top ?? tops[leadPose()]
     // 細い画面でも腕が切れない距離まで下がる。
     const room = Math.max(1, (show.pair ? 1.75 : 1.2) / aspect)
     const frame = (top - 1.02) / 0.68
@@ -349,5 +342,39 @@ export function finale(parent, calm) {
     camera.updateProjectionMatrix()
     return camera
   }
-  return { start, draw, camera }
+  // 1人だけを映す。登場の場面と、着せ替えの画面で使う。signature は、決めポーズをとらせるアバターの名前。
+  function portrait({ seat, away = false, outfit, gear = '', left = false, motion, signature, open }, s, now, aspect, { spin = 0, shift = 0, rise = 0, push = 0 } = {}) {
+    tint.value.set(seat ? redLight : blueLight)
+    cup.visible = false
+    ceiling.visible = !open
+    actors.forEach(({ side }, i) => { side.visible = i === seat && !away })
+    const { side, holder, racket, body } = actors[seat]
+    side.scale.x = racket.scale.x = left ? -1 : 1
+    selectPaddle(racket, gear)
+    body.wear(outfit)
+    holder.visible = true
+    const p = motion ? emotePose(motion, s) : signature ? signaturePose(signature, s) : idlePose(now / 1000)
+    if (motion) Object.assign(p, { glow: motion, s })
+    side.position.set(0, p.hop, 0)
+    side.rotation.y = spin
+    body.strike(p, now)
+    const time = calm ? 0 : now / 1000
+    light(0.62, time)
+    floor(1.2)
+    sparks(99, 1)
+    flakes.draw(0, false)
+    camera.aspect = aspect
+    camera.fov = 26
+    const wide = 2 * Math.tan(degToRad(13))
+    // 頭上のラケットまで入れ、細い窓では左右が切れない距離まで下がる。
+    const top = motion ? Math.max(2.95, findEmote(motion).top + 0.1) : signature ? 2.95 : 2.72
+    const distance = Math.max((top + 0.42) / (1 - 1.7 * rise) / wide, 2.7 / wide / aspect) * (1 - 0.1 * push)
+    const span = distance * wide
+    camera.position.set(-0.55 + shift * span * aspect, 1.25, distance)
+    camera.lookAt(shift * span * aspect, span * (0.5 - rise * 1.7) - 0.3, 0)
+    camera.position.z += parent.position.z
+    camera.updateProjectionMatrix()
+    return camera
+  }
+  return { start, draw, portrait, camera }
 }

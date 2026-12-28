@@ -3,7 +3,7 @@ import { named, logoFile } from './public/name.js'
 import http from 'node:http'
 import https from 'node:https'
 import { networkInterfaces } from 'node:os'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import QRCode from 'qrcode'
@@ -80,6 +80,8 @@ const mac = http.createServer(
     ...['galaxy', 'ground', 'lights', 'floor', 'shade', 'env'].map(part => `space-${part}.webp`), 'space-stars.bin',
     'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
+    'catalog.js', 'looks.js', 'emotes.js', 'poses.js', 'streamer.js', 'settle.js', 'skeleton.js', 'locker.js', 'trail.js',
+    ...readdirSync('public/avatars').map(file => 'avatars/' + file),
     'stage.js', 'finale.js', 'practice.js', 'replay.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
     'game.js',

@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 
 import { named, logoFile } from '../public/name.js'
 import config from '../vercel.json' with { type: 'json' }
@@ -13,6 +13,7 @@ for (const file of [
   'name.js', 'safety.js', 'welcome.js', 'welcome.mp4', 'welcome.webp', 'i18n.js', 'english.js', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
+  'catalog.js', 'looks.js', 'emotes.js', 'poses.js', 'streamer.js', 'settle.js', 'skeleton.js', 'locker.js', 'trail.js',
   'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'practice.js', 'replay.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
   'ui.woff2', 'display.woff2', 'share.jpg', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
@@ -23,6 +24,7 @@ for (const file of [
   'favicon.svg', 'icon-192.png', 'apple-touch-icon.png',
   'menu.mp3', 'rally.mp3', 'result.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)
+await cp('public/avatars', out + '/avatars', { recursive: true })
 const painted = existsSync('public/' + logoFile)
 if (painted) await copyFile('public/' + logoFile, out + '/' + logoFile)
 for (const file of ['index.html', 'phone.html'])
