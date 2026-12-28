@@ -1,4 +1,5 @@
 import { swingGuide } from './guide.js'
+import { settle, settleTurn } from './settle.js'
 import { say, label, language, setLanguage } from './i18n.js'
 import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound, boomSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
@@ -331,7 +332,7 @@ function human(slot) {
   return {
     side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
-    hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
+    move: settle(), turn: settleTurn(), hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
   }
 }
 const players = [human(0), human(1)]
@@ -2878,6 +2879,7 @@ function frame(now) {
   drawHuman(home, now, dt, {
     incomingPoint, incomingRotation: (windup ?? earlyReturn)?.rotation, returning: !!path, service: path?.first !== undefined,
     targetX, approach, highBall, tracking: phase === 'in' && bounced,
+    advance: phase === 'in' ? stepIn(elapsed / 1000, bounceTime(), ball.position.z) : 0,
     pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
   const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
   drawCrowd(now, (now - cheerAt) / 1000, ovation)
@@ -2902,6 +2904,9 @@ function frame(now) {
   cpu.position.z += -gap * Math.cos(pitchAngle) + 0.24 * finish - 0.18 * draw
   cpu.position.x = T.MathUtils.lerp(cpu.position.x, cpuFront ? -1.03 : -0.93, setup)
   cpu.position.y += 0.12 * setup
+  const urge = follow < 1 ? 95 : 45
+  cpuMove(cpu.position, dt, 260, urge)
+  cpuTurn(cpu.quaternion, dt, 900, urge)
   // 打点を時刻0にそろえ、返球でフェーズが変わっても飛び込みを続ける。
   const relativeMs = phase === 'in' ? now - since
     : path && (phase !== 'point' || receive?.missRoll) ? now - since - path.catchAt * 1000 : -Infinity
@@ -2921,6 +2926,7 @@ function frame(now) {
   frameCourt(1, tossAge, mine, beatZoom(now))
 }
 const rollMs = 720
+const cpuMove = settle(), cpuTurn = settleTurn()
 const rollContact = 0.28
 const diveMs = rollContact * rollMs
 const cpuDive = 1.3 // 最強CPUは、飛び込みで残したい距離まで先に走り込む。
@@ -2973,9 +2979,14 @@ function prepareHighBall(height, remaining) {
   return T.MathUtils.clamp(height - 1.74, 0, 0.94) * ready * release
 }
 
+// 相手の球が来る間に台へ寄り、手元まで来る球には下がって合わせる。どこで打っても、最後の一歩が短く済む。
+function stepIn(seconds, bounce, depth) {
+  return 0.42 * T.MathUtils.smoothstep(seconds, 0.1, bounce) * (1 - T.MathUtils.smoothstep(depth, 1.5, 2.7))
+}
+
 const predictedPoint = new T.Vector3(), cutGrip = new T.Vector3()
 function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, pendingShot, tossAge, approach, highBall = 0,
-  incomingPoint, incomingRotation }) {
+  incomingPoint, incomingRotation, advance = 0 }) {
   // 予約中は球が到達する位置へ先に腕を伸ばす。実際の打点は打球時に再計算する。
   if (pendingShot && tossAge !== undefined)
     incomingPoint = predictedPoint.set(0, toss.height(toss.reach), toss.z)
@@ -3103,7 +3114,7 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   const step = stance && tossAge === undefined
     ? 0.64 * T.MathUtils.smoothstep(opening, 0.06, 0.65) - 0.1 * T.MathUtils.smoothstep(-opening, 0.06, 0.55)
     : 0
-  rig.stanceZ = T.MathUtils.damp(rig.stanceZ, step, 9, dt)
+  rig.stanceZ = T.MathUtils.damp(rig.stanceZ, step - advance, 9, dt)
   player.position.z =
     T.MathUtils.lerp(2.95 + rig.stanceZ + 0.095 * setup, swingCenter.z - head.z, reach) - stroke * 0.35
   if (preparing || cutting) {
@@ -3126,6 +3137,10 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   player.position.y += aboveTable * Math.max(0, minY - player.position.y)
   rig.stanceX = stanceX
   rig.backhand = backhand
+  // 打つ瞬間に決まる打点へ、ラケットを飛ばさず振り抜いて届かせる。球が出る時刻と音は変えない。
+  const urge = returning && now - hitAt < 160 ? 1 : pull
+  rig.move(player.position, dt, T.MathUtils.lerp(120, 420, urge), T.MathUtils.lerp(24, 95, urge))
+  rig.turn(player.quaternion, dt, T.MathUtils.lerp(500, 1600, urge), T.MathUtils.lerp(26, 95, urge))
   const stretching = (mode === 'duel' || soloChallenge) && incomingPoint && tossAge === undefined && !preparing && !mayRoll &&
     (mode === 'duel' ? duel.path : cpuPath)?.smashAt === undefined
     ? reachDirection(mode === 'duel' ? duel.receiverX : receiverX, incomingPoint.x) * pull
@@ -3201,6 +3216,7 @@ function drawDuel(now, dt) {
       incomingRotation: queued?.shot.rotation,
       returning: mine && !!path, service: path?.first !== undefined, targetX, highBall, tracking, pull,
       pendingShot: queued?.shot, approach, tossAge: mine ? age : undefined,
+      advance: receiving ? stepIn((now - duel.since) / 1000, path.impact, -path.at((now - duel.since) / 1000).z) : 0,
     })
   }
   if (!duel.challenge) footage.record(now, ball.position)

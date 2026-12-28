@@ -2,7 +2,7 @@ import * as T from './three.module.js'
 import { athlete } from './athlete.js'
 import { gripHeight, paddle, selectPaddle } from './equipment.js'
 import { unreflected } from './picture.js'
-import { between, chainFrames, emotePose, findEmote, idlePose, stand } from './emotes.js'
+import { between, chainFrames, emotePose, findEmote, idlePose, rounded, stand } from './emotes.js'
 
 // 試合後の演出。会場に勝者を立たせ、決めポーズ、名前、成績の順に見せる。
 // 時刻はすべて、画面が切り替わった瞬間からの秒数。
@@ -49,7 +49,7 @@ const poses = {
   slump: [{ at: 0, body: [0, 1.42, 0], lean: [0.44, 0.12, 0], head: [0.5, 0.1, 0.08], open: 0.5, right: [-0.47, -0.7, 0.1], left: [0.47, -0.7, 0.1], footR: [-0.2, 0], footL: [0.2, 0.05] }],
 }
 for (const name in poses) poses[name] = chainFrames(poses[name], stand)
-const poseAt = (name, s) => between(poses[name], s)
+const poseAt = (name, s) => rounded(at => between(poses[name], at), s)
 
 const additive = { transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }
 

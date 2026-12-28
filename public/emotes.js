@@ -26,15 +26,49 @@ const eases = {
   // 少し行き過ぎてから戻る。
   back: t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2,
 }
+// 同じ向きへ動き続ける値は、コマの節目で止めずに通り抜けさせる。折り返しと静止では速さを0にする。
+function pace(before, a, b, i, key) {
+  if (!before) return 0
+  const of = frame => i === undefined ? frame[key] : frame[key][i]
+  const h0 = a.at - before.at, h1 = b.at - a.at
+  const d0 = (of(a) - of(before)) / h0, d1 = (of(b) - of(a)) / h1
+  return d0 * d1 <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1)
+}
+const soft = frame => frame && (frame.ease ?? 'soft') === 'soft'
 const mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], t)) : lerp(a, b, t)
 export function between(frames, s) {
   const next = frames.findIndex(frame => frame.at > s)
   if (next <= 0) return { ...frames.at(next ? -1 : 0) }
   const a = frames[next - 1], b = frames[next]
-  const t = eases[b.ease ?? 'soft']((s - a.at) / (b.at - a.at))
+  const u = (s - a.at) / (b.at - a.at)
   const p = {}
-  for (const key in a) if (key !== 'at' && key !== 'ease') p[key] = mix(a[key], b[key], t)
+  if (!soft(b)) {
+    const t = eases[b.ease](u)
+    for (const key in a) if (key !== 'at' && key !== 'ease') p[key] = mix(a[key], b[key], t)
+    return p
+  }
+  const before = soft(a) ? frames[next - 2] : undefined, after = soft(frames[next + 1]) ? frames[next + 1] : undefined
+  const h = b.at - a.at, t = eases.soft(u), leave = h * u * (1 - u) ** 2, arrive = h * u * u * (u - 1)
+  const curve = (key, i) => {
+    const from = i === undefined ? a[key] : a[key][i], to = i === undefined ? b[key] : b[key][i]
+    return lerp(from, to, t) + leave * pace(before, a, b, i, key) + (after ? arrive * pace(a, b, after, i, key) : 0)
+  }
+  for (const key in a) if (key !== 'at' && key !== 'ease') p[key] = Array.isArray(a[key]) ? a[key].map((_, i) => curve(key, i)) : curve(key)
   return p
+}
+// 前後のわずかな時間をならし、動き出しと止まり際の角を丸める。
+const taps = [[-0.052, 1], [-0.026, 3], [0, 4], [0.026, 3], [0.052, 1]]
+/** poseOf(秒) が返す姿勢を、数と配列の値だけ前後でならす。 */
+export function rounded(poseOf, s) {
+  const sum = poseOf(s)
+  const shapes = taps.map(([gap, weight]) => [gap ? poseOf(s + gap) : { ...sum }, weight / 12])
+  for (const key in sum) {
+    // 手を離れたラケットの軌道は、離れている間だけ意味を持つので混ぜない。
+    if (key === 'fly' || key === 'spot' || key === 'whirl') continue
+    if (typeof sum[key] === 'number') sum[key] = shapes.reduce((total, [p, w]) => total + p[key] * w, 0)
+    else if (Array.isArray(sum[key])) sum[key] = sum[key].map((_, i) => shapes.reduce((total, [p, w]) => total + p[key][i] * w, 0))
+  }
+  return sum
 }
 /** 前のコマの値を引き継ぎ、変わる値だけを書けるようにする。 */
 export function chainFrames(frames, first = base) {
@@ -102,8 +136,8 @@ const motions = [
       p.footL = mix(p.footL, [0.16 + 0.08 * side, lz], on)
       p.legR = [p.footR[0], ry * 0.3 - p.body[1] + 0.12, p.footR[1]]
       p.legL = [p.footL[0], ly * 0.3 - p.body[1] + 0.12, p.footL[1]]
-      p.airR = ry > 0.05 ? on : 0
-      p.airL = ly > 0.05 ? on : 0
+      p.airR = on * smoothstep(ry, 0, 0.3)
+      p.airL = on * smoothstep(ly, 0, 0.3)
       p.body[1] += on * (0.07 * Math.abs(swing) - 0.02)
       p.body[0] += on * 0.1 * side
       p.lean[1] += on * 0.4 * swing
@@ -252,10 +286,13 @@ export function idlePose(s) {
 /** 決め動作の、始まりから s 秒後の姿勢。 */
 export function emotePose(id, s) {
   const { frames, live } = byId.get(id)
-  const p = between(frames, Math.max(0, s))
-  // 書き足す前に配列を写し、キーフレームを壊さない。
-  for (const key in p) if (Array.isArray(p[key])) p[key] = [...p[key]]
-  live?.(p, s)
+  const p = rounded(at => {
+    const p = between(frames, Math.max(0, at))
+    // 書き足す前に配列を写し、キーフレームを壊さない。
+    for (const key in p) if (Array.isArray(p[key])) p[key] = [...p[key]]
+    live?.(p, at)
+    return p
+  }, s)
   p.holdL = { palm: p.palmL }
   p.holdR = { palm: p.palmR }
   // ラケットの回転の中心は、柄ではなく打球面にある。
