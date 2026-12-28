@@ -568,7 +568,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const hull = index ? undefined : new T.Mesh(around, veil)
     if (hull) root.add(hull)
     part(shoe, 'shoe').userData.right = side < 0
-    legs.push((lift, tuck, sleep, air = 0, airborne) => {
+    legs.push((lift, tuck, sleep, air = 0, airborne, loose = 0, toes) => {
       const plant = plants[index]
       const rise = moving === index ? lift : 0
       hip.set(side * form.hip[0], form.hip[1], 0).applyQuaternion(body.quaternion).add(body.position)
@@ -590,14 +590,20 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
         foot.lerp(delta, tuck)
       }
       // 床を離れた足は、胴の中心からの位置へ運ぶ。
-      if (air) foot.lerp(legwise(side, delta.set(...airborne)).add(body.position), air)
+      // 脚の太い体であぐらをかくと、すねが重なって埋まる。足を交差させず、ひざを外へ開いて座る。
+      const sit = form.apart && loose * T.MathUtils.smoothstep(-side * airborne[0], -0.02, 0.12) * T.MathUtils.smoothstep(airborne[2], 0.1, 0.3)
+      if (air) {
+        delta.set(...airborne)
+        if (sit) delta.x = T.MathUtils.lerp(delta.x, side * Math.max(side * delta.x, form.apart), sit)
+        foot.lerp(legwise(side, delta).add(body.position), air)
+      }
       shoe.rotation.set(-0.19 * rise, side * 0.22, 0)
       if (tuck) shoe.quaternion.slerp(body.quaternion, tuck)
-      if (air) shoe.quaternion.slerp(body.quaternion, 0.75 * air)
+      if (air) shoe.quaternion.slerp(body.quaternion, 0.75 * air).multiply(carry.setFromAxisAngle(lateralAxis, toes[index] * air))
       contact.position.set(foot.x, 0.004 - scene.position.y / form.size, foot.z + 0.055)
       contact.material.opacity = (1 - Math.max(tuck, air)) * (0.9 - 0.45 * rise)
       hull?.position.set(body.position.x, 0.003 - scene.position.y / form.size, body.position.z)
-      bend.set(side * 0.36 * (1 - sleep), 0, 1)
+      bend.set(side * (0.36 * (1 - sleep) + 2.2 * (sit || 0)), 0, 1)
       if (tuck) bend.lerp(delta.copy(bend).applyQuaternion(body.quaternion), tuck)
       leg(hip, foot, bend)
     })
@@ -908,7 +914,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
         const { p, w } = act, foot = i ? p.footL : p.footR
         start.copy(plants[i])
         plants[i].lerp(stand(foot).multiply(axes).multiplyScalar(size).add(root.position).setY(0), w)
-        legs[i](liftFoot, Math.max(foldLeg, p.tuck * w), sleep, w * (i ? p.airL : p.airR), i ? p.legL : p.legR)
+        legs[i](liftFoot, Math.max(foldLeg, p.tuck * w), sleep, w * (i ? p.airL : p.airR), i ? p.legL : p.legR, w * Math.min(p.airR, p.airL), p.toes)
         plants[i].copy(start)
       } else legs[i](liftFoot, foldLeg, sleep)
     }
@@ -987,7 +993,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       const dir = i * 2 - 1
       const foot = i ? p.footL : p.footR
       plants[i].copy(stand(foot)).multiplyScalar(form.size)
-      legs[i](0, tuck, pose.sleep, (i ? p.airL : p.airR) || 0, i ? p.legL : p.legR)
+      legs[i](0, tuck, pose.sleep, (i ? p.airL : p.airR) || 0, i ? p.legL : p.legR, Math.min(p.airR, p.airL) || 0, p.toes)
       free.set(dir * form.shoulder[0], form.shoulder[1], 0).applyQuaternion(body.quaternion).add(body.position)
       const held = fitted(dir, i ? p.left : p.right)
       grip.copy(held).add(body.position)

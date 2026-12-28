@@ -1,7 +1,7 @@
 import * as T from './three.module.js'
 
 // 体型。長さは選手の座標のメートルで、size はその全体の倍率。art/avatars の Rig と揃える。
-// arm と leg は上下それぞれの骨の長さ、head は首の付け根から頭の中心、skull は頭の半径、girth は手が入り込まない胴の横と前後の半径、loft は掲げた手をさらに上げる高さ。
+// arm と leg は上下それぞれの骨の長さ、head は首の付け根から頭の中心、skull は頭の半径、girth は手が入り込まない胴の横と前後の半径、loft は掲げた手をさらに上げる高さ、apart は太い脚であぐらを組むときに足を左右へ離しておく幅。
 export const standard = { size: 1, shoulder: [0.204, 0.035], hip: [0.112, -0.516], arm: 0.46, leg: 0.52, head: [0, 0.335, 0.064], skull: 0.21 }
 /** 標準の体で書いた姿勢を、ほかの体型に移すための比率を添える。 */
 export function shaped(look) {

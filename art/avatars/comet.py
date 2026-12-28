@@ -2,14 +2,14 @@
 from kit import *
 from garments import *
 from cloths import *
-from hands import hand
+from hands import hand, loft_z
 from human import body
 from rig import Rig
 from shoes import last, footprint
 from physique import Physique
 from studio import Avatar
 
-rig = Rig(.226)
+rig = Rig(.226, flank=.06)
 avatar = av = Avatar('comet', rig, detail=.36)
 av.physique = Physique(rig, Rig(.252, .010, hip=.150, seat=-.450, arm=.40, leg=.39), wide={-.25: 1.16}, deep={-.5: 1.16, 0: 1.10}, arm=(1.16, 1.18, .98), leg=(1.12, 1.2, 1.2), head=1.14, foot=1.14)
 SHELL = Paint('#e9ebed', .24, bump=lambda p, n: .00012 * noise(p, 90))
@@ -167,4 +167,6 @@ straps = union(*[both(grow(boot_, .0065), lambda x, y, z, c=c: np.abs(way(x, y, 
 clasp = union(*[both(grow(boot_, .0125), lambda x, y, z, c=c: np.maximum(np.abs(way(x, y, z) - c) - .0135, np.abs(y + .042) - .0090), lambda x, y, z: -x, k=.004) for c in (.050, .092)])
 cuff = both(grow(boot_, .0100), lambda x, y, z: np.abs(y - .090) - .0095, k=.007)
 av.part('shoe', (boot_, SHELL.but(rough=.42, bump=seams), 1.2, 1.1), (toe, GREY, 1.2, .9), (sole, GREY, 1.2, .9), (straps, TEAM.but(kind=CLOTH, rough=.55), 1.2, .8), (clasp, STEEL, 1.3, .7), (cuff, GREY, 1.1, .8), step=.0030, reach=.06)
-hand(av, Paint('#cfd0cc', .66, kind=CLOTH, bump=lambda p, n: .0005 * noise(p, 70) + .0002 * noise(p, 420)), back=GREY, big=1.13)
+hand(av, Paint('#cfd0cc', .66, kind=CLOTH, bump=lambda p, n: .0005 * noise(p, 70) + .0002 * noise(p, 420)), back=GREY, big=1.13,
+     gauntlet=[(loft_z([[-.150, .050, .046, 0], [-.105, .056, .050, 0], [-.066, .056, .044, 0], [-.044, .054, .034, 0]]), Paint('#cfd0cc', .66, kind=CLOTH, bump=lambda p, n: .0011 * np.sin(p[:, 2] * 330) + .0003 * noise(p, 90))),
+               (both(loft_z([[-.150, .056, .052, 0], [-.105, .0605, .0545, 0], [-.044, .0590, .0400, 0]]), lambda x, y, z: np.abs(z + .062) - .0065, k=.004), GREY)])

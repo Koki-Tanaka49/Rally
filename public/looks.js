@@ -5,13 +5,13 @@ import { shaped } from './skeleton.js'
 // 体ごとの寸法。form は体型(skeleton.js の shaped)、face は画面になっている顔の明るさと、絵を映す高さ・幅・縦の長さ。
 const builds = {
   ace: { form: shaped({ size: 0.95, shoulder: [0.206, 0.035], hip: [0.110, -0.516], arm: 0.47, leg: 0.575, head: [0, 0.327, 0.064], skull: 0.20 }) },
-  panda: { form: shaped({ size: 0.90, shoulder: [0.190, 0.015], hip: [0.128, -0.440], arm: 0.33, leg: 0.25, head: [0, 0.325, 0.060], skull: 0.32, loft: 0.27, girth: [0.36, 0.36] }) },
+  panda: { form: shaped({ size: 0.90, apart: 0.17, shoulder: [0.190, 0.015], hip: [0.128, -0.440], arm: 0.33, leg: 0.25, head: [0, 0.325, 0.060], skull: 0.32, loft: 0.27, girth: [0.36, 0.36] }) },
   comet: { form: shaped({ size: 0.95, shoulder: [0.252, 0.010], hip: [0.150, -0.450], arm: 0.4, leg: 0.39, head: [0, 0.327, 0.064], skull: 0.24, girth: [0.27, 0.22], loft: 0.22 }) },
   neon: { form: shaped({ size: 0.82, shoulder: [0.160, 0.035], hip: [0.104, -0.516], arm: 0.42, leg: 0.50, head: [0, 0.368, 0.050], skull: 0.26, loft: 0.12 }), face: { light: 2.4, at: [0.022, 0.387, 0.193] } },
   kitsune: { form: shaped({ size: 0.90, shoulder: [0.158, 0.030], hip: [0.104, -0.500], arm: 0.43, leg: 0.5, head: [0, 0.306, 0.056], skull: 0.21, loft: 0.08 }) },
   clock: { form: shaped({ size: 0.98, shoulder: [0.176, 0.050], hip: [0.094, -0.500], arm: 0.525, leg: 0.635, head: [0, 0.362, 0.060], skull: 0.23 }), face: { light: 1.5, at: [0.022, 0.330, 0.330] } },
   magma: { form: shaped({ size: 1.08, shoulder: [0.335, 0.020], hip: [0.168, -0.500], arm: 0.53, leg: 0.43, head: [0, 0.245, 0.185], girth: [0.40, 0.30] }) },
-  jinrai: { form: shaped({ size: 1.05, shoulder: [0.240, 0.020], hip: [0.142, -0.470], arm: 0.47, leg: 0.43, head: [0, 0.332, 0.070], skull: 0.23, girth: [0.25, 0.21], loft: 0.1 }) },
+  jinrai: { form: shaped({ size: 1.06, shoulder: [0.272, 0.030], hip: [0.156, -0.480], arm: 0.48, leg: 0.445, head: [0, 0.342, 0.070], skull: 0.24, girth: [0.31, 0.27], loft: 0.12 }) },
   hyoka: { form: shaped({ size: 1.04, shoulder: [0.190, 0.050], hip: [0.106, -0.525], arm: 0.5, leg: 0.635, head: [0, 0.344, 0.060], skull: 0.20 }) },
   ryuga: { form: shaped({ size: 1.08, shoulder: [0.282, 0.030], hip: [0.130, -0.470], arm: 0.54, leg: 0.475, head: [0, 0.349, 0.100], skull: 0.24 }) },
 }

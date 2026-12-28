@@ -14,8 +14,8 @@ export const stand = {
   footR: [-0.27, 0], footL: [0.27, 0],
 }
 // 決め動作だけで使う値。turn は体ごとの回転、fly はラケットが手を離れる度合い、
-// spot と whirl は手を離れたラケットの中心と向き、airR/airL は足が床を離れて legR/legL へ向かう度合い。
-const extra = { turn: 0, fly: 0, spot: [0, 2, 0.4], whirl: [0, PI, 0], airR: 0, airL: 0, legR: [-0.15, -0.9, 0], legL: [0.15, -0.9, 0] }
+// spot と whirl は手を離れたラケットの中心と向き、airR/airL は足が床を離れて legR/legL へ向かう度合い、toes はそのときつま先を下げる右、左の角度。
+const extra = { turn: 0, fly: 0, spot: [0, 2, 0.4], whirl: [0, PI, 0], airR: 0, airL: 0, legR: [-0.15, -0.9, 0], legL: [0.15, -0.9, 0], toes: [0, 0] }
 // 決め動作は、ラケットを体の外側へ下げた姿勢から始める。上げ下げは外側を回し、顔と胴の前を通さない。
 const base = { ...stand, ...extra, right: [-0.5, -0.58, 0.12], racket: [0.12, PI, -2.6] }
 
