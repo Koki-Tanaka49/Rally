@@ -193,3 +193,35 @@ def limb_axis(rig, p):
     a, b = inside(rig.thighs, p), inside(rig.shins, p)
     t = smooth(a[:, 1], -.30, -.20)[:, None]
     return a * t + b * (1 - t)
+
+
+def onto(f, x, y, lift=0.0, back=False):
+    """正面（back なら背中）から見て (x, y) にある、f の面の上の点。"""
+    z = np.linspace(.30, .0, 601) * (-1 if back else 1)
+    d = f(np.full(601, x, F), np.full(601, y, F), z.astype(F))
+    return np.array((x, y, z[np.argmax(d < 0)] + (-lift if back else lift)))
+
+
+def straight(rig, p, n, kind='arm'):
+    """手足をまっすぐ伸ばしたときの点と向き。うろこや模様を、手足に沿って並べる。"""
+    a, b = (rig.upperArm, rig.forearm) if kind == 'arm' else (rig.thighs, rig.shins)
+    long = np.linalg.norm(rig.elbow - rig.shoulder) if kind == 'arm' else np.linalg.norm(rig.knee - rig.hip)
+    p = np.asarray(p)
+    q, r = inside(a, p), inside(b, p) - (0, long, 0)
+    t = smooth(q[:, 1], -.30, -.16)[:, None]
+    return (q * t + r * (1 - t)).astype(F), (n @ a[:3, :3] * t + n @ b[:3, :3] * (1 - t)).astype(F)
+
+
+def limbwise(rig, m, kind='arm'):
+    """素材 m を、手足に沿った座標で描く。"""
+    o = m.but()
+    if m.paint:
+        def paint(s):
+            p, n = s.p, s.n
+            s.p, s.n = straight(rig, p, n, kind)
+            m.paint(s)
+            s.p, s.n = p, n
+        o.paint = paint
+    if m.bump:
+        o.bump = lambda p, n: m.bump(*straight(rig, p, n, kind))
+    return o

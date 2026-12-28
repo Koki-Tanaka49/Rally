@@ -64,13 +64,6 @@ front = lambda x, y, z: x + (z < 0) * 1
 QUILT = cloth((1, 1, 1), .58, team=1, bump=total(diamond, seam(front, .0012, .0012), seam(lambda x, y, z: vneck(x, y, z) - .007, .0008, .0007)))
 
 
-def onto(f, x, y, lift=0.0):
-    """正面から見て (x, y) にある、f の面の上の点。"""
-    z = np.linspace(.30, .02, 561)
-    d = f(np.full(561, x, F), np.full(561, y, F), z.astype(F))
-    return np.array((x, y, z[np.argmax(d < 0)] + lift))
-
-
 buttons = union(*[ellipsoid(onto(vest, .012, -.115 - .060 * i), (.0092, .0092, .0050)) for i in range(5)])
 shirt = both(chest, lambda x, y, z: np.abs(x) - .11, above(-.13), ahead(.0), below(.13), k=.004)
 collar_ = both(shell(loft([[.080, .098, .088, .004], [.130, .076, .078, .008], [.205, .072, .078, .018]], 2.0), .0055), lambda x, y, z: y - .196 + .9 * np.clip(.045 - np.abs(x), 0, 1) * (z > 0), above(.095), k=.004)
