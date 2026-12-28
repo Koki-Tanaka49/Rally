@@ -1,34 +1,55 @@
 import * as T from './three.module.js'
 
-// art/robot.py が書き出した部品。先頭4バイトが目次の長さ、続けて目次、頂点の列。
-const data = await fetch('/models.bin').then(response => {
-  if (!response.ok) throw new Error('models.bin を読み込めません: ' + response.status)
-  return response.arrayBuffer()
-})
-const [headSize] = new Uint32Array(data, 0, 1)
-const index = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headSize)))
-const shapes = {}
-for (const [name, { lo, size, vertices, triangles, at }] of Object.entries(index)) {
-  let offset = 4 + headSize + at
-  function read(Type, count) {
-    const array = new Type(data, offset, count)
-    offset += Math.ceil(array.byteLength / 4) * 4
-    return array
+// art/robot.py と art/avatars が書き出した部品。先頭4バイトが目次の長さ、続けて目次、頂点の列。
+async function load(file) {
+  const response = await fetch(file)
+  if (!response.ok) throw new Error(file + ' を読み込めません: ' + response.status)
+  const data = await response.arrayBuffer()
+  const [headSize] = new Uint32Array(data, 0, 1)
+  const { '': chains = {}, ...index } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headSize)))
+  const shapes = {}
+  for (const [name, { lo, size, vertices, triangles, at, soft }] of Object.entries(index)) {
+    let offset = 4 + headSize + at
+    function read(Type, count) {
+      const array = new Type(data, offset, count)
+      offset += Math.ceil(array.byteLength / 4) * 4
+      return array
+    }
+    const packed = read(Uint16Array, vertices * 3)
+    const position = new Float32Array(vertices * 3)
+    for (let i = 0; i < position.length; i++) position[i] = lo[i % 3] + packed[i] / 65535 * size[i % 3]
+    const geometry = new T.BufferGeometry()
+    const add = (key, Type, count, normalized) => geometry.setAttribute(key, new T.BufferAttribute(read(Type, vertices * count), count, normalized))
+    geometry.setAttribute('position', new T.BufferAttribute(position, 3))
+    add('normal', Int8Array, 3, true)
+    add('tint', Uint8Array, 4, true)
+    add('finish', Uint8Array, 4, true)
+    geometry.setIndex(new T.BufferAttribute(read(vertices > 65535 ? Uint32Array : Uint16Array, triangles * 3), 1))
+    if (file !== robot) add('grain', Uint8Array, 1)
+    if (soft) {
+      add('skinIndex', Uint8Array, 4)
+      add('skinWeight', Uint8Array, 4, true)
+    }
+    shapes[name] = geometry
   }
-  const packed = read(Uint16Array, vertices * 3)
-  const position = new Float32Array(vertices * 3)
-  for (let i = 0; i < position.length; i++) position[i] = lo[i % 3] + packed[i] / 65535 * size[i % 3]
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.BufferAttribute(position, 3))
-  geometry.setAttribute('normal', new T.BufferAttribute(read(Int8Array, vertices * 3), 3, true))
-  geometry.setAttribute('tint', new T.BufferAttribute(read(Uint8Array, vertices * 4), 4, true))
-  geometry.setAttribute('finish', new T.BufferAttribute(read(Uint8Array, vertices * 4), 4, true))
-  geometry.setIndex(new T.BufferAttribute(read(vertices > 65535 ? Uint32Array : Uint16Array, triangles * 3), 1))
-  shapes[name] = geometry
+  // 影と映り込みには、同じ部品の軽い形を使う。
+  for (const [name, geometry] of Object.entries(shapes)) geometry.userData.lite = shapes[name + '.lite']
+  return { shapes, chains }
 }
-// 影と映り込みには、同じ部品の軽い形を使う。
-for (const [name, geometry] of Object.entries(shapes)) geometry.userData.lite = shapes[name + '.lite']
+const robot = '/models.bin'
+const { shapes } = await load(robot)
 export const shape = name => shapes[name]
+
+const wardrobe = new Map()
+/** アバターの部品。選ばれたときに一度だけ読み込む。 */
+export function costume(id) {
+  if (!wardrobe.has(id)) {
+    const loading = load(`/avatars/${id}.bin`)
+    wardrobe.set(id, loading)
+    loading.catch(() => wardrobe.delete(id))
+  }
+  return wardrobe.get(id)
+}
 
 const noise = `
 float hash13(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -38,7 +59,7 @@ float noise3(vec3 p) {
              mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
 }`
 
-function patch(material, key, uniforms, { vertexHead = '', vertex = '', head = '', color = '', rough = '', metal = '', glow = '', lights = '', end = '' }) {
+function patch(material, key, uniforms, { vertexHead = '', vertex = '', head = '', color = '', rough = '', metal = '', glow = '', bump = '', lights = '', end = '' }) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     const v = (from, to) => { shader.vertexShader = shader.vertexShader.replace(from, from + '\n' + to) }
@@ -50,6 +71,7 @@ function patch(material, key, uniforms, { vertexHead = '', vertex = '', head = '
     f('#include <roughnessmap_fragment>', rough)
     f('#include <metalnessmap_fragment>', metal)
     f('#include <emissivemap_fragment>', glow)
+    f('#include <normal_fragment_maps>', bump)
     f('#include <lights_physical_fragment>', lights)
     f('#include <aomap_fragment>', end)
   }
@@ -85,6 +107,105 @@ export function coat(team, { decal, glow = team, ...options } = {}) {
       #ifdef USE_CLEARCOAT
       clearcoatSpecularIndirect *= smoothstep(0., .7, shade);
       #endif`,
+  })
+}
+
+// 布、革、髪、岩などの細かな凹凸。番号は art/avatars/kit.py と揃える。
+const grains = `
+float relief(vec3 p, vec3 n, int kind) {
+  vec3 a = abs(n);
+  vec2 flat2 = a.x > a.y && a.x > a.z ? p.zy : a.y > a.z ? p.xz : p.xy;
+  if (kind == 1) { // 織り目と、ゆるいしわ
+    vec2 q = flat2 * 1500.;
+    float weave = sin(q.x + 1.2 * sin(q.y * .5)) * sin(q.y);
+    return weave * .00012 + noise3(p * vec3(26., 46., 26.)) * .0034 + noise3(p * 90.) * .0008;
+  }
+  if (kind == 2) { // 革のシボ
+    float c = noise3(p * 190.) * noise3(p * 230. + 7.);
+    return c * .0016 + noise3(p * 34.) * .0022;
+  }
+  if (kind == 3) { // 毛の流れ
+    return (noise3(vec3(p.x * 150., p.y * 14., p.z * 150.)) + .45 * noise3(vec3(p.x * 340., p.y * 26., p.z * 340.))) * .0019;
+  }
+  if (kind == 4) { // 岩
+    float r = noise3(p * 17.) * .55 + noise3(p * 41.) * .28 + noise3(p * 97.) * .15 + noise3(p * 230.) * .06;
+    return r * .021;
+  }
+  if (kind == 5) { // 短い毛並み
+    return (noise3(vec3(p.x * 260., p.y * 58. + 2. * noise3(p * 20.), p.z * 260.)) + .5 * noise3(vec3(p.x * 520., p.y * 120., p.z * 520.))) * .0034;
+  }
+  if (kind == 6) { // うろこ
+    // 互い違いに並ぶ2組の格子の、近い方からの距離。向きの切り替わる継ぎ目では平らにする。
+    vec2 q = flat2 * vec2(30., 21.);
+    float d = min(length((fract(q) - .5) * vec2(1., .86)), length((fract(q + .5) - .5) * vec2(1., .86)));
+    vec3 o = vec3(max(a.x, max(a.y, a.z)), min(a.x, min(a.y, a.z)), 0.);
+    float seam = smoothstep(0., .14, o.x - (a.x + a.y + a.z - o.x - o.y));
+    return mix(.0024, smoothstep(.56, .20, d) * .0036, seam) + noise3(p * 120.) * .0005;
+  }
+  if (kind == 7) return noise3(p * 58.) * .0030 + noise3(p * 150.) * .0010; // 槌目
+  if (kind == 9) return noise3(p * 420.) * .00022 + noise3(p * 60.) * .0005; // 肌
+  if (kind == 10) { // 小札をつなぐ組紐
+    vec2 q = vec2(flat2.x * 62., flat2.y * 38.);
+    q.x += .5 * mod(floor(q.y), 2.);
+    vec2 f = abs(fract(q) - .5);
+    float cord = smoothstep(.36, .16, f.x) * smoothstep(.50, .40, f.y);
+    return cord * (.0042 + .0008 * sin(flat2.y * 1500. + flat2.x * 900.));
+  }
+  return 0.;
+}`
+
+// アバターの素材。塗装、金属に加え、頂点に書いた種類ごとの凹凸と照り返しを重ねる。
+export function attire(team, { glow = team, ...options } = {}) {
+  const uniforms = { team: { value: new T.Color(team) }, lamp: { value: new T.Color(glow).multiplyScalar(5) }, heat: { value: 1 } }
+  const material = new T.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.07, ...options })
+  material.userData.heat = uniforms.heat
+  return patch(material, 'attire', uniforms, {
+    vertexHead: 'attribute vec4 tint, finish; attribute float grain; varying vec4 vTint, vFinish; varying float vGrain;',
+    vertex: 'vTint = tint; vFinish = finish; vGrain = grain;',
+    head: 'varying vec4 vTint, vFinish; varying float vGrain; uniform vec3 team, lamp; uniform float heat;' + grains,
+    color: `
+      int kind = int(vGrain + .5);
+      float hard = kind == 0 ? 1. : 0.;
+      float painted = hard * (1. - vFinish.y) * smoothstep(.40, .31, vFinish.x);
+      float smudge = noise3(vLocal * 38.) * .6 + noise3(vLocal * 140.) * .4;
+      vec3 own = pow(vTint.rgb, vec3(2.2));
+      diffuseColor.rgb *= mix(own, team, vTint.a) * (.94 + .1 * smudge);
+      float bumps = relief(vLocal, normalize(vLocalNormal), kind);
+      float level = kind == 4 ? bumps * 48. : kind == 10 ? bumps * 238. : kind == 6 ? bumps * 240. : kind == 3 || kind == 5 ? bumps * 300. : 0.;
+      if (kind == 4) diffuseColor.rgb *= .45 + 1.1 * level;
+      if (kind == 3 || kind == 5) diffuseColor.rgb *= .62 + .62 * level;
+      if (kind == 6) diffuseColor.rgb *= .55 + .6 * level;
+      if (kind == 10) diffuseColor.rgb = mix(vec3(.010, .009, .012), diffuseColor.rgb, smoothstep(.25, .6, level));
+      if (kind == 8) diffuseColor.rgb *= .7 + .6 * noise3(vLocal * 22.);`,
+    rough: 'roughnessFactor = clamp(vFinish.x * (.86 + .34 * smudge) + painted * .12, .04, 1.); if (kind == 10) roughnessFactor = mix(.22, .75, smoothstep(.25, .6, level));',
+    metal: 'metalnessFactor = vFinish.y;',
+    glow: 'totalEmissiveRadiance += vFinish.z * heat * mix(own * 5., lamp, vTint.a);',
+    bump: `
+      if (kind != 0) {
+        // 高さの差から法線を傾ける。遠くでは平らに戻して、ちらつきを防ぐ。
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        float away = length(sx) + length(sy);
+        float keep = kind == 4 || kind == 10 || kind == 6 ? 1. - smoothstep(.006, .03, away) : 1. - smoothstep(.0012, .0055, away);
+        vec2 dh = clamp(vec2(dFdx(bumps), dFdy(bumps)), -away, away) * keep;
+        normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
+      }`,
+    lights: 'material.clearcoat *= painted; material.clearcoatRoughness += .05 * smudge;',
+    end: `
+      float shade = vFinish.w;
+      reflectedLight.indirectDiffuse *= shade;
+      reflectedLight.directDiffuse *= mix(1., shade, .6);
+      reflectedLight.indirectSpecular *= smoothstep(0., .75, shade);
+      reflectedLight.directSpecular *= smoothstep(0., .5, shade);
+      #ifdef USE_CLEARCOAT
+      clearcoatSpecularIndirect *= smoothstep(0., .7, shade);
+      #endif
+      // 布と毛は輪郭が淡く光り、肌は影の境目に赤みが差す。氷は中から光る。
+      float graze = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+      if (kind == 1 || kind == 5 || kind == 3) reflectedLight.indirectDiffuse *= 1. + 1.9 * graze;
+      if (kind == 9) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.075, .022, .012) * (.4 + graze) * shade;
+      if (kind == 8) reflectedLight.indirectDiffuse += diffuseColor.rgb * (.25 + 1.5 * graze + .5 * pow(noise3(vLocal * 30.), 3.));`,
   })
 }
 

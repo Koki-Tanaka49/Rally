@@ -1,0 +1,158 @@
+import * as T from './three.module.js'
+import { costume } from './models.js'
+
+// 体ごとの寸法。shoulder は肩の幅、face は画面になっている顔の明るさと、絵を映す高さ・幅・縦の長さ。
+const builds = {
+  ace: {},
+  panda: { shoulder: 0.215 },
+  comet: { shoulder: 0.226 },
+  neon: { shoulder: 0.192, face: { light: 2.4, at: [0.012, 0.250, 0.098] } },
+  kitsune: { shoulder: 0.186 },
+  clock: { shoulder: 0.196, face: { light: 1.5, at: [0.020, 0.300, 0.300] } },
+  magma: { shoulder: 0.244 },
+  jinrai: {},
+  hyoka: { shoulder: 0.200 },
+  ryuga: { shoulder: 0.220 },
+}
+
+function screen(paint, w = 768, h = 384) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#000'
+  c.fillRect(0, 0, w, h)
+  paint(c, w, h)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return map
+}
+// ゴーグルの内側に並ぶ発光素子。感情を記号で映す。
+function goggles(mood) {
+  return screen((c, w, h) => {
+    const shade = c.createLinearGradient(0, 0, w, 0)
+    shade.addColorStop(0, '#ff2f9e')
+    shade.addColorStop(0.5, '#b45cff')
+    shade.addColorStop(1, '#19d9f0')
+    c.strokeStyle = shade
+    c.lineWidth = 34
+    c.lineCap = c.lineJoin = 'round'
+    for (const side of [-1, 1]) {
+      c.save()
+      c.translate(w / 2 + side * 172, h / 2)
+      c.scale(side, 1)
+      c.beginPath()
+      if (mood === 'happy') {
+        c.moveTo(-62, 44)
+        c.lineTo(0, -48)
+        c.lineTo(62, 44)
+      } else if (mood === 'sad') {
+        c.moveTo(-54, -48)
+        c.lineTo(54, 48)
+        c.moveTo(54, -48)
+        c.lineTo(-54, 48)
+      } else if (mood === 'tired') {
+        c.moveTo(-66, 0)
+        c.lineTo(66, 22)
+      } else {
+        c.moveTo(-70, -34)
+        c.lineTo(70, -58)
+        c.lineTo(48, 50)
+        c.lineTo(-56, 50)
+        c.closePath()
+      }
+      c.stroke()
+      c.restore()
+    }
+    c.fillStyle = '#000000b8'
+    for (let x = 0; x < w; x += 12) c.fillRect(x, 0, 4, h)
+    for (let y = 0; y < h; y += 12) c.fillRect(0, y, w, 4)
+  })
+}
+// 文字盤。針の形で機嫌を表す。喜ぶと10時10分、落ち込むと8時20分。
+function dial(mood) {
+  return screen((c, w) => {
+    const r = w / 2
+    c.translate(r, r)
+    const face = c.createRadialGradient(0, 0, 0, 0, 0, r)
+    face.addColorStop(0, '#d9b778')
+    face.addColorStop(0.72, '#a87a3a')
+    face.addColorStop(1, '#4a2c0e')
+    c.fillStyle = face
+    c.beginPath()
+    c.arc(0, 0, r, 0, 7)
+    c.fill()
+    c.strokeStyle = c.fillStyle = '#160b04'
+    c.textAlign = 'center'
+    c.textBaseline = 'middle'
+    c.font = `700 ${r * 0.21}px Georgia, 'Times New Roman', serif`
+    ;['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((text, i) => {
+      c.save()
+      c.rotate(i * Math.PI / 6)
+      c.fillText(text, 0, -r * 0.70)
+      c.restore()
+    })
+    for (let i = 0; i < 60; i++) {
+      c.save()
+      c.rotate(i * Math.PI / 30)
+      c.fillRect(-r * 0.006, -r * 0.90, r * (i % 5 ? 0.012 : 0.026), r * 0.055)
+      c.restore()
+    }
+    c.lineWidth = r * 0.012
+    for (const q of [0.55, 0.86]) {
+      c.beginPath()
+      c.arc(0, 0, r * q, 0, 7)
+      c.stroke()
+    }
+    const [hour, minute] = { ready: [11.5, 3], happy: [10.15, 1.85], sad: [8.3, 4.0], tired: [6.4, 5.4] }[mood]
+    for (const [at, long, wide] of [[hour, 0.46, 0.085], [minute, 0.66, 0.055]]) {
+      c.save()
+      c.rotate(at * Math.PI / 6)
+      c.beginPath()
+      c.moveTo(0, -r * long)
+      c.quadraticCurveTo(r * wide, -r * long * 0.62, r * 0.022, -r * long * 0.42)
+      c.lineTo(r * 0.03, r * 0.12)
+      c.lineTo(-r * 0.03, r * 0.12)
+      c.lineTo(-r * 0.022, -r * long * 0.42)
+      c.quadraticCurveTo(-r * wide, -r * long * 0.62, 0, -r * long)
+      c.fill()
+      c.restore()
+    }
+    c.beginPath()
+    c.arc(0, 0, r * 0.06, 0, 7)
+    c.fill()
+  }, 768, 768)
+}
+
+function project(geometry, [middle, width, height]) {
+  if (geometry.attributes.uv) return
+  const { position } = geometry.attributes
+  const uv = new Float32Array(position.count * 2)
+  for (let i = 0; i < position.count; i++) {
+    uv[2 * i] = 0.5 + position.getX(i) / width
+    uv[2 * i + 1] = 0.5 + (position.getY(i) - middle) / height
+  }
+  geometry.setAttribute('uv', new T.BufferAttribute(uv, 2))
+}
+
+const closet = new Map()
+/** 着せ替えに使う一式を読み込む。robot なら undefined（標準の体）を返す。 */
+export function outfit(id) {
+  if (!builds[id]) return Promise.resolve()
+  if (!closet.has(id)) {
+    const loading = dress(id)
+    closet.set(id, loading)
+    loading.catch(() => closet.delete(id))
+  }
+  return closet.get(id)
+}
+async function dress(id) {
+  const look = builds[id]
+  const { shapes, chains } = await costume(id)
+  const visor = shapes.visor
+  if (!visor) return { id, look, shapes, chains }
+  const paint = id === 'clock' ? dial : goggles
+  for (const geometry of [visor, shapes['visor.lite']]) project(geometry, look.face.at)
+  return { id, look, shapes, chains, faces: Object.fromEntries(['ready', 'happy', 'sad', 'tired'].map(mood => [mood, paint(mood)])) }
+}

@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, rm, writeFile } from 'node:fs/promises'
 
 import config from '../vercel.json' with { type: 'json' }
 
@@ -11,6 +11,7 @@ for (const file of [
   'index.html', 'safety.js', 'welcome.js', 'welcome.mp4', 'welcome.webp', 'i18n.js', 'english.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
+  'catalog.js', 'looks.js', 'emotes.js', 'streamer.js', 'locker.js',
   'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'practice.js', 'replay.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
   'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
@@ -20,6 +21,7 @@ for (const file of [
   ...['galaxy', 'ground', 'lights', 'floor', 'shade', 'env'].map(part => `space-${part}.webp`), 'space-stars.bin',
   'menu.mp3', 'rally.mp3', 'result.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)
+await cp('public/avatars', out + '/avatars', { recursive: true })
 for (const file of ['three.module.js', 'three.core.js'])
   await copyFile('node_modules/three/build/' + file, out + '/' + file)
 await build({

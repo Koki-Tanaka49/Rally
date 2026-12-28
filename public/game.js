@@ -7,6 +7,10 @@ import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
+import { avatars, motionFor, pack, plain, unpack } from './catalog.js'
+import { findEmote } from './emotes.js'
+import { locker } from './locker.js'
+import { outfit } from './looks.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
@@ -1121,6 +1125,7 @@ function reactToPoint(left) {
   }
   pointBoard.hidden = false
   if (!result.hidden) return
+  cheerPoint(left ? 0 : 1, totals[0] + totals[1])
   home.body.express(left)
   const opponent = mode === 'duel' ? players[1].body : cpuBody
   opponent.express(!left)
@@ -1130,7 +1135,7 @@ const intro = $('#intro')
 // 遠隔対戦では両画面ともホストが入力に付けた時刻で開始を判定する。
 let goAt
 function drawIntro(now) {
-  const show = Number.isFinite(goAt) && now < goAt + 450
+  const show = Number.isFinite(goAt) && now >= goAt - 1000 && now < goAt + 450
   intro.hidden = !show
   if (!show) return
   const go = now >= goAt
@@ -1522,6 +1527,143 @@ function incoming(now, elapsed) {
   if (earlyReturn && bounced && now >= earlyReturn.contact)
     strike(now, earlyReturn.shot, earlyReturn.rotation)
 }
+// ---- アバターと決め動作 ----
+// 席ごとの選択。1Pは CPU戦と、遠隔対戦の自分にも使う。
+const styles = [0, 1].map(slot => unpack(recall('look.' + slot)))
+/** コートに立つ選手の選択。遠隔対戦の相手の分は、構えと一緒に届く。 */
+function styleOf(slot) {
+  if (match) return { ...plain, avatar: match.pair[slot].avatar ?? 'robot' }
+  if (room) return slot === Number(guest) ? styles[0] : unpack(players[slot].look)
+  return styles[slot]
+}
+async function dress(slot) {
+  const rig = players[slot]
+  const { avatar } = styleOf(slot)
+  rig.avatar = avatar
+  try {
+    const next = await outfit(avatar)
+    if (rig.avatar !== avatar || rig.outfit === next) return
+    rig.outfit = next
+    rig.body.wear(next)
+  } catch (error) {
+    // 通信が切れたときは、いま着ているもので試合を続ける。
+    return console.warn('アバターを読み込めません', avatar, error)
+  }
+  if (mode === 'menu') return
+  // 部品が入れ替わったので、リプレイの記録を取り直す。
+  footage.watch(mode === 'duel' ? players.map(rig => rig.side) : [home.side, cpuSide])
+  film.warm(camera)
+}
+// 選んである見た目は、試合が始まる前に静かに取りに行く。
+addEventListener('load', () => setTimeout(() => styles.forEach(({ avatar }) => outfit(avatar).catch(() => {})), 2500), { once: true })
+const wardrobe = locker({
+  styles, remember,
+  change(slot) {
+    if (mode !== 'menu' && !(room && slot)) dress(room ? Number(guest) : slot)
+  },
+  closed() {
+    showStage(false)
+    if (mode === 'menu') $('#open-locker').focus({ preventScroll: true })
+  },
+})
+$('#open-locker').onclick = () => {
+  resize()
+  stageShow ??= finale(finalists, reducedMotion.matches)
+  wardrobe.show(0, !!room || mode === 'solo')
+}
+// 着せ替え中に見せる一式。読み込みが終わるまでは、前の姿のままにする。
+let tryOn, tryOnId = 'robot'
+function drawWardrobe(now) {
+  const { seat, spin, wide, avatar, motion, time, again } = wardrobe.scene(now)
+  if (avatar !== tryOnId) {
+    tryOnId = avatar
+    outfit(avatar).then(next => { if (tryOnId === avatar) tryOn = next }, error => console.warn('アバターを読み込めません', avatar, error))
+  }
+  if (!finalists.visible) showStage(true, 'blue')
+  if (motion && time > findEmote(motion).play + 1.3) again()
+  film.pace(now)
+  drawCrowd(now, 9, false, outdoors ? 0.7 : 0.4)
+  const s = motion && reducedMotion.matches ? findEmote(motion).play : time
+  const view = stageShow.portrait({ seat, outfit: tryOn, motion, open: !!outdoors }, s, now, innerWidth / innerHeight,
+    { spin, ...(wide ? { shift: 0.23 } : { rise: 0.24 }) })
+  shootStage(view)
+}
+function shootStage(view) {
+  renderer.setViewport(0, 0, innerWidth, innerHeight)
+  renderer.setScissor(0, 0, innerWidth, innerHeight)
+  film.shoot(view, innerWidth, innerHeight, previousFrame)
+}
+
+// 最初の構えがそろったら、READY の前に選手を1人ずつ見せる。
+const entranceCard = $('#entrance')
+let entrance, entrancePending = false
+/** 見せる長さをミリ秒で返す。遠隔対戦では両画面で同じ長さになるよう、画面ごとの設定に左右されない値にする。 */
+function openEntrance() {
+  if (!entrancePending) return 0
+  entrancePending = false
+  const slots = mode === 'duel' ? [0, 1] : [0]
+  const acts = slots.map(slot => {
+    const motion = motionFor(styleOf(slot), 'intro', match ? slot + match.pair[slot].name.length : slot + Math.floor(goSeed()))
+    return motion && { slot, motion, length: findEmote(motion).play * 1000 + 450 }
+  }).filter(Boolean)
+  const total = acts.reduce((sum, act) => sum + act.length, 0)
+  if (!total || (reducedMotion.matches && !room)) return 0
+  stageShow ??= finale(finalists, reducedMotion.matches)
+  entrance = { acts, from: performance.now(), until: performance.now() + total }
+  return total
+}
+// CPU戦では毎回変え、遠隔対戦では両画面でそろうよう固定する。
+const goSeed = () => room ? 0 : performance.now() / 1000
+function closeEntrance() {
+  if (!entrance) return
+  entrance = undefined
+  entranceCard.hidden = true
+  document.body.classList.remove('entering')
+  showStage(false)
+}
+function drawEntrance(now) {
+  if (!entrance) return false
+  if (now >= entrance.until) {
+    closeEntrance()
+    return false
+  }
+  // 待っている間も、遠隔対戦の時計と姿勢は送り続ける。
+  if (room) flushPose()
+  if (room && !guest && bothReady()) room.send(undefined, now)
+  let t = Math.max(0, now - entrance.from), i = 0
+  while (i < entrance.acts.length - 1 && t >= entrance.acts[i].length) t -= entrance.acts[i++].length
+  const { slot, motion } = entrance.acts[i]
+  if (entrance.shown !== i) {
+    entrance.shown = i
+    showStage(true, slot ? 'red' : 'blue')
+    document.body.classList.add('entering')
+    entranceCard.hidden = true
+    void entranceCard.offsetWidth
+    entranceCard.hidden = false
+    entranceCard.dataset.side = slot ? 'red' : 'blue'
+    say(entranceCard.children[0], ...sideName(slot))
+    say(entranceCard.children[1], avatars.find(({ id }) => id === styleOf(slot).avatar).name)
+    wipeSound()
+  }
+  drawCrowd(now, t / 1000, true, outdoors ? 0.78 : 0.42)
+  const rig = players[slot], { play } = findEmote(motion)
+  shootStage(stageShow.portrait({ seat: slot, outfit: rig.outfit, gear: gearOf(rig), left: rig.side.scale.x < 0, motion, open: !!outdoors },
+    reducedMotion.matches ? play : t / 1000, now, innerWidth / innerHeight, { push: T.MathUtils.smoothstep(t, 0, play * 1000) }))
+  return true
+}
+function skipEntrance() {
+  if (!entrance || room) return
+  goAt = performance.now() + 1000
+  closeEntrance()
+}
+addEventListener('pointerdown', skipEntrance)
+/** 得点した選手の決め動作。相手の球が来たら、すぐ構えに戻る。 */
+function cheerPoint(slot, seed) {
+  if ((mode === 'solo' && slot) || reducedMotion.matches) return
+  const kind = motionFor(styleOf(slot), 'point', seed)
+  if (kind) players[slot].appeal = { kind, auto: true, start: undefined, duration: findEmote(kind).duration * 800, speed: 1.25, weight: 0 }
+}
+
 const menuItems = [...document.querySelectorAll('#menu button, #stages button')]
 function moveSelection(event) {
   const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[event.code]
@@ -1652,6 +1794,20 @@ const gearPickers = hands.map((hand, slot) => gearPicker((slot + 1) + 'P', '', v
 function selectedGear(slot) {
   return (match ? match.pair[slot].gear : gearPickers[slot].value) || undefined
 }
+/** 大会では、選手ごとに見た目を選ぶ。動きはおまかせにする。 */
+function avatarPicker(player) {
+  const select = document.createElement('select')
+  select.className = 'gear'
+  label(select, 'aria-label', '{0}のアバター', player.name)
+  for (const { id, name } of avatars) {
+    const option = new Option('', id)
+    say(option, name)
+    select.add(option)
+  }
+  select.value = player.avatar ?? 'robot'
+  select.onchange = () => { player.avatar = select.value }
+  return select
+}
 const leftSelected = hand => hand.querySelector('[value="left"]').checked
 function setHand(rig, left) {
   const sign = left ? -1 : 1
@@ -1668,15 +1824,21 @@ hands.forEach((hand, slot) => {
 })
 function musicTrack() {
   // 決着の1球を見せる間は試合の曲を続け、勝者が映る瞬間に切り替える。
-  if (finalists.visible) return 'result'
+  if (show && finalists.visible) return 'result'
   const ready = mode === 'solo' ? home.stance || !document.body.classList.contains('solo-pairing') : mode === 'duel' && bothReady()
   return ready || !result.hidden ? 'rally' : 'menu'
 }
 function pairing(now = performance.now()) {
   const phoneReady = mode === 'solo' ? home.stance : mode === 'duel' && bothReady()
-  if (!phoneReady && now < goAt) goAt = undefined
+  if (!phoneReady && now < goAt) {
+    goAt = undefined
+    if (entrance) {
+      closeEntrance()
+      entrancePending = true
+    }
+  }
   const preparing = mode === 'duel' || document.body.classList.contains('solo-pairing')
-  if (phoneReady && goAt === undefined && preparing && result.hidden) goAt = now + 1000
+  if (phoneReady && goAt === undefined && preparing && result.hidden) goAt = now + 1000 + openEntrance()
   if (swingGuide.open && (phoneReady || !preparing || document.body.classList.contains('offline'))) swingGuide.close()
   if (phoneReady) drawIntro(now)
   else intro.hidden = true
@@ -1759,7 +1921,12 @@ function choose(next, challenge = false, drills = false) {
   renderer.setScissorTest(split && !room)
   shiftHeld = false
   resize()
-  if (next !== 'menu') prepareFinale()
+  entrancePending = next !== 'menu' && !practice
+  closeEntrance()
+  if (next !== 'menu') {
+    prepareFinale()
+    for (const slot of split ? [0, 1] : [0]) dress(slot)
+  }
   begin()
 }
 const cup = $('#tournament')
@@ -1840,7 +2007,7 @@ function showBracket() {
   choices.replaceChildren()
   next?.pair.forEach((player, slot) => {
     const choice = document.createElement('label')
-    choice.append((slot + 1) + 'P　' + player.name, gearPicker(player.name, player.gear ?? '', value => { player.gear = value }))
+    choice.append((slot + 1) + 'P　' + player.name, gearPicker(player.name, player.gear ?? '', value => { player.gear = value }), avatarPicker(player))
     choices.append(choice)
   })
   $('#play-match').hidden = !next
@@ -2017,7 +2184,7 @@ function menu() {
     say(cards[0].querySelector('h2'), '1P')
     say(localButton, '1P 接続解除')
     sendFeedback.singleSeat(false)
-    players.forEach(rig => { rig.stance = undefined })
+    players.forEach(rig => { rig.stance = rig.look = undefined })
     if (localPose) receiveInput(localPose)
   }
   choose('menu')
@@ -2075,6 +2242,7 @@ function localInput(msg) {
   }
   if (msg.ready) {
     msg.gear = selectedGear(msg.slot)
+    if (room) msg.look = pack(styles[0])
     msg.left = match ? match.pair[msg.slot].left : leftSelected(hand)
     // 構え直しや再接続のたびにスマホ側の判定も合わせる。
     if (!hand.disabled) sendFeedback({ slot: msg.slot, left: msg.left, gear: msg.gear })
@@ -2122,7 +2290,7 @@ function receiveInput(msg, now = performance.now(), lag) {
   if (msg.appeal) {
     const playing = mode === 'solo' ? rig === home && rig.stance : mode === 'duel' && bothReady()
     const current = rig.appeal
-    if (playing && (result.hidden || result.dataset.act === 'done') && now >= (goAt ?? 0) && (!current || now >= current.start + current.duration))
+    if (playing && (result.hidden || result.dataset.act === 'done') && now >= (goAt ?? 0) && (!current || current.auto || now >= current.start + current.duration))
       rig.appeal = { kind: msg.appeal, start: now, duration: appealDuration[msg.appeal], weight: finalists.visible ? 1 : 0 }
     return
   }
@@ -2139,7 +2307,13 @@ function receiveInput(msg, now = performance.now(), lag) {
   }
   if (msg.ready) {
     setHand(rig, msg.left)
-    if (room) selectPaddle(rig.player, msg.gear ?? '')
+    if (room) {
+      selectPaddle(rig.player, msg.gear ?? '')
+      if (msg.look && msg.look !== rig.look) {
+        rig.look = msg.look
+        dress(msg.slot)
+      }
+    }
     rig.pose.copy(racketRotation(msg.pose, rig))
     if (!rig.stance) rig.wrist.copy(rig.pose)
     if (rig.stance === msg.stance) return
@@ -2156,6 +2330,7 @@ function receiveInput(msg, now = performance.now(), lag) {
     if (!msg.ready) earlyReturn = undefined
   }
   if (!msg.ready) rig.appeal = undefined
+  else if (wardrobe.open) wardrobe.close()
   rig.stance = msg.stance
   pairing(now)
 }
@@ -2221,6 +2396,8 @@ function startFinale(a, b) {
   show = {
     winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, outdoors: !!outdoors, glad: !rally || streak >= 5,
     gear: [gearOf(home), vs ? gearOf(players[1]) : ''],
+    outfits: [home.outfit, vs ? players[1].outfit : undefined],
+    motions: [motionFor(styleOf(0), 'win', a + b), vs ? motionFor(styleOf(1), 'win', a + b) : undefined],
     left: [home.side.scale.x < 0, vs && players[1].side.scale.x < 0],
     voice: rally ? undefined : vs ? (winner ? 'p2' : 'p1') : (winner ? 'lose' : 'win'),
     // 得点板が消えるのに合わせて切り替える。ラリーチャレンジには得点板がない。
@@ -2229,6 +2406,10 @@ function startFinale(a, b) {
   }
   stageShow ??= finale(finalists, reducedMotion.matches)
   stageShow.start(show)
+  for (const { body } of players) body.dim()
+  // 決め動作が長いときは、名前が出る瞬間を動きの決まる時刻まで待たせる。
+  const motion = findEmote(show.motions[winner])
+  show.lead = motion && kind !== 'cup' && !show.pair && show.glad ? Math.max(slamAt, motion.play) : slamAt
   rehearsal = undefined
 
   result.dataset.act = 'board'
@@ -2458,7 +2639,7 @@ function stopFinale() {
   confetti.replaceChildren()
   showStage(false)
 }
-function showStage(on) {
+function showStage(on, side = result.dataset.side) {
   finalists.visible = on
   court.visible = !on
   cpuSide.visible = !on && mode !== 'duel'
@@ -2472,7 +2653,7 @@ function showStage(on) {
   dressVenue(on && !outdoors ? 'arena' : venue)
   if (on && outdoors) fill.intensity = 0.8 // 逆光で沈む顔を起こす、撮影用の弱い補助光。
   if (!on || outdoors) return
-  rim.color.set({ blue: 0x4c94ff, red: 0xff5a48, gold: 0xffc161 }[result.dataset.side])
+  rim.color.set({ blue: 0x4c94ff, red: 0xff5a48, gold: 0xffc161 }[side])
   rim.intensity = 5
   sun.intensity = 2.3
   scene.environmentIntensity = 0.75
@@ -2521,11 +2702,15 @@ function drawFinale(now) {
   }
   if (!finalists.visible) {
     closeReplay()
+    // 決着の直前に着替え終わった分も、舞台に反映する。
+    show.outfits = [home.outfit, mode === 'duel' ? players[1].outfit : undefined]
+    stageShow.start(show)
     showStage(true)
     selectMusic('result')
   }
   if (!wipe.hidden && local > show.cutAt + 700) wipe.hidden = true
-  const s = reducedMotion.matches ? doneAt + 1 : (local - show.cutAt) / 1000
+  const beat = reducedMotion.matches ? doneAt + 4 : (local - show.cutAt) / 1000
+  const s = beat < show.lead ? beat * slamAt / show.lead : beat - show.lead + slamAt
   enterAct(s >= doneAt ? 'done' : s >= tableAt ? 'table' : s >= nameAt ? 'name' : 'pose', s < doneAt)
   if (show.kind === 'rally') countUp(s)
 
@@ -2533,7 +2718,7 @@ function drawFinale(now) {
   const wave = show.glad && show.kind !== 'lose' ? (s < slamAt ? s + 0.4 : (s - slamAt) % 4.4) : 9
   // 屋外は日中の明るさを残し、勝者と文字が浮き立つ程度に背景を抑える。
   drawCrowd(now, wave, true, outdoors ? 0.78 : 0.42)
-  const view = stageShow.draw(s, now, innerWidth / innerHeight, innerHeight, players.map(rig => rig.appeal))
+  const view = stageShow.draw(s, now, innerWidth / innerHeight, innerHeight, players.map(rig => rig.appeal), beat)
   renderer.setViewport(0, 0, innerWidth, innerHeight)
   renderer.setScissor(0, 0, innerWidth, innerHeight)
   renderCourt(view)
@@ -2548,19 +2733,24 @@ function countUp(s) {
 function skipFinale() {
   if (show?.replay) show.cutAt = Math.min(show.cutAt, previousFrame + wipeFor)
   if (!show || !finalists.visible) return
-  show.cutAt = Math.min(show.cutAt, previousFrame - tableAt * 1000)
+  show.cutAt = Math.min(show.cutAt, previousFrame - (tableAt + show.lead - slamAt) * 1000)
 }
 result.addEventListener('pointerdown', event => { if (!event.target.closest('button')) skipFinale() })
 addEventListener('keydown', event => {
-  if (event.code === 'Enter' && !event.repeat && !document.querySelector('dialog[open]')) skipFinale()
+  if (event.code === 'Enter' && !event.repeat && !document.querySelector('dialog[open]')) {
+    skipEntrance()
+    skipFinale()
+  }
 })
 
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
+  if (wardrobe.open) return drawWardrobe(now)
   if (mode === 'menu') return
   film.pace(now)
-  if (!intro.hidden) drawIntro(guest ? hostTime : now)
+  if (!intro.hidden || goAt > now) drawIntro(guest ? hostTime : now)
+  if (drawEntrance(now)) return
   rehearseFinale()
   if (mode === 'duel') {
     flushPose()
@@ -2870,9 +3060,13 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   rig.shownStretch = T.MathUtils.damp(rig.shownStretch, stretching, 25, dt)
   // アピール中もトス・打球・飛び込みの姿勢を優先する。
   const { appeal } = rig
-  if (appeal && appeal.kind !== 'flip' && now < appeal.start + appeal.duration) {
-    const playingShot = tossAge > 0 || pendingShot || incomingPoint || progress < 1 || tumble || rig.lean || (local && localSwing)
+  if (appeal && appeal.kind !== 'flip' && !(now >= appeal.start + appeal.duration)) {
+    appeal.start ??= now + 140
+    const live = mode === 'duel' ? duel.phase === 'flight' : !['idle', 'toss', 'point'].includes(phase)
+    const playingShot = (appeal.auto && live) || tossAge > 0 || pendingShot || incomingPoint || progress < 1 || tumble || rig.lean || (local && localSwing)
     appeal.weight = T.MathUtils.damp(appeal.weight, playingShot ? 0 : 1, 28, dt)
+    // 一度プレーに戻ったら、途中から踊り直さない。
+    if (appeal.auto && playingShot && appeal.weight < 0.02) rig.appeal = undefined
   }
   body.update(now, dt, ball, tossAge, backhand, stroke, stanceX, preparing ? player.position.x : handX,
     preparing ? approachCut : reach, tumble || rig.lean, cutSide * load, cutSide * finish,

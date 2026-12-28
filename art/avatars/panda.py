@@ -1,0 +1,51 @@
+"""パンパン。はっぴ姿の、もふもふのパンダ。"""
+from kit import *
+
+avatar = av = Avatar('panda')
+SNOW = mat('#e6e1d6', 0.85, grain=FUR)
+COAL = mat('#17161a', 0.80, grain=FUR)
+HAPPI = cloth((1, 1, 1), team=1)
+TRIM = cloth('#f3efe4')
+GLOSS = mat('#050506', 0.08)
+
+skull = union(ellipsoid((0, 0.055, -0.006), (0.232, 0.205, 0.205)), mirror(ellipsoid((0.120, -0.010, 0.050), (0.105, 0.095, 0.110))), k=0.09)
+muzzle = ellipsoid((0, -0.012, 0.190), (0.082, 0.058, 0.060))
+head = union(skull, muzzle, k=0.045)
+smile_half = union(*[capsule(a, b, 0.0046) for a, b in zip(curve([(0.050, -0.022, 0.232), (0.028, -0.044, 0.243), (0, -0.032, 0.249)], 6), curve([(0.050, -0.022, 0.232), (0.028, -0.044, 0.243), (0, -0.032, 0.249)], 6)[1:])])
+smile = union(mirror(smile_half), capsule((0, -0.030, 0.249), (0, -0.006, 0.248), 0.004))
+patch = mirror(both(grow(head, 0.007), turn(ellipsoid((0.084, 0.060, 0.17), (0.044, 0.060, 0.12)), 'z', 0.52, (0.084, 0.060, 0)), ahead(0.05), k=0.008))
+eye = mirror(ellipsoid((0.078, 0.066, 0.196), (0.0235, 0.0265, 0.020)))
+glint = mirror(union(ball((0.071, 0.077, 0.2135), 0.0066), ball((0.085, 0.058, 0.2140), 0.0034)))
+ear = mirror(cut(union(ball((0.168, 0.222, -0.020), 0.074), ball((0.150, 0.190, -0.02), 0.05), k=.03), ball((0.184, 0.236, 0.060), 0.048), k=0.012))
+nose = union(ellipsoid((0, 0.014, 0.244), (0.026, 0.017, 0.015)), k=0.01)
+tongue = both(ellipsoid((0, -0.046, 0.232), (0.017, 0.015, 0.012)), k=.002)
+hachimaki = both(grow(skull, 0.012), lambda x, y, z: np.abs(y - 0.142 + 0.10 * z) - 0.021, k=0.008)
+twist = lambda x, y, z: hachimaki(x, y, z) - 0.004 * np.sin(np.arctan2(x, z) * 26 + y * 160)
+knot = union(ball((0.090, 0.142, 0.176), 0.026), turn(ellipsoid((0.128, 0.176, 0.176), (0.050, 0.018, 0.014)), 'z', 0.75, (0.128, 0.176, 0)), turn(ellipsoid((0.130, 0.120, 0.170), (0.044, 0.016, 0.013)), 'z', -0.5, (0.130, 0.120, 0)), k=0.012)
+av.part('head', (head, SNOW, .9), (patch, COAL, 1.1), (ear, COAL, 1.0), (eye, GLOSS, 1.6), (glint, mat('#ffffff', .4, glow=.12), 2), (nose, GLOSS, 1.4), (smile, COAL, 1.6),
+        (tongue, mat('#c65560', .4)), (twist, TRIM, 1.0), (knot, TRIM, 1.2), step=0.0045)
+
+belly = union(loft([[-0.52, 0.150, 0.130, 0.0], [-0.42, 0.212, 0.188, 0.018], [-0.28, 0.238, 0.212, 0.026], [-0.12, 0.226, 0.186, 0.012], [0.03, 0.196, 0.145, -0.004], [0.12, 0.150, 0.125, 0], [0.24, 0.11, 0.11, 0.04]], 2.05), k=.01)
+vest = both(folds(grow(belly, 0.018), 0.005, 30, 1.2, .4), above(-0.400), below(0.150), k=0.010)
+gap = lambda x, y, z: np.maximum(np.abs(x) - 0.052 - 0.16 * np.clip(-y - 0.02, 0, 1) - .20 * np.clip(y, 0, 1), -z)
+notch = lambda x, y, z: y * 0 - 1
+lapel = both(grow(belly, 0.027), lambda x, y, z: np.abs(gap(x, y, z) - 0.018) - 0.018, ahead(-0.02), above(-0.400), below(0.150), k=0.006)
+hem = both(grow(belly, 0.026), between(-0.402, -0.360), lambda x, y, z: -gap(x, y, z), k=0.006)
+maru = both(grow(belly, 0.028), lambda x, y, z: np.abs(np.hypot(x, y + 0.11) - 0.082) - 0.013, behind(0), k=0.004)
+# 背中の大紋は、ラケットと球の形。
+racket = both(grow(belly, 0.028), union(lambda x, y, z: np.hypot(x + 0.008, y + 0.100) - 0.040, lambda x, y, z: np.maximum(np.abs((x - 0.032) + (y + 0.148)) - 0.012, np.abs((x - 0.032) - (y + 0.148)) - 0.034)), behind(0), k=0.003)
+av.part('torso', (belly, SNOW, .8), (cut(vest, gap, k=0.01), HAPPI, .8), (lapel, TRIM, .9), (hem, TRIM, .8), (maru, TRIM, .9), (racket, TRIM, .9),
+        (both(union(mirror(capsule((0.0, -0.215, 0.262), (0.082, -0.200, 0.246), 0.008)), ball((0, -0.215, 0.264), 0.014), mirror(capsule((0.006, -0.22, 0.264), (0.022, -0.275, 0.268), 0.007))), k=.002), mat('#d9a441', .6, grain=HAIR), 1.2), step=0.005)
+hips = union(ellipsoid((0, -0.480, 0.010), (0.205, 0.130, 0.180)), mirror(ball((0.112, -0.530, 0.0), 0.120)), ball((0, -0.44, -0.195), 0.055), k=0.05)
+av.part('pelvis', (hips, SNOW, .8), step=0.005)
+arm_u, arm_l = upper_arm(0.090), lower_arm(0.082, 0.070)
+sleeve = both(folds(grow(arm_u, 0.022), 0.006, 34, 1.4, 0), above(0.02), k=0.010)
+av.part('upperArm', (arm_u, COAL, .8), (sleeve, HAPPI, .9), (both(grow(arm_u, 0.030), between(0.018, 0.058), k=0.007), TRIM, .9))
+av.part('forearm', (arm_l, COAL, .8))
+av.part('thigh', (upper_leg(0.132), COAL, .7), step=0.005)
+av.part('shin', (union(lower_leg(0.120, 0.098), k=.01), COAL, .7), step=0.005)
+foot = union(ellipsoid((0, -0.040, 0.066), (0.108, 0.072, 0.172)), ellipsoid((0, 0.02, -0.010), (0.092, 0.090, 0.092)), k=0.05)
+foot = both(foot, above(-0.106), k=0.02)
+pads = union(ellipsoid((0, -0.104, 0.050), (0.052, 0.008, 0.052)), *[ellipsoid((x, -0.098, z), (0.020, 0.010, 0.022)) for x, z in ((-0.056, 0.140), (-0.020, 0.168), (0.020, 0.168), (0.056, 0.140))])
+av.part('shoe', (foot, COAL, .9), (pads, mat('#a5636c', .6)))
+glove(av, COAL, COAL, big=1.16)

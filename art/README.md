@@ -80,6 +80,18 @@ cp art/render/space/space-*.webp art/render/space/space-stars.bin public/
 - 天の川は写真ではなく、銀河の円盤にある星と塵を計算で積み上げた画です。8等より暗い星は、その濃さに合わせて散らしています。
 - 地球の丸みと大気、大気光、夜明けの光は `public/nature.js` のシェーダーが描きます。地球の向き、地図の範囲、天の川の傾きを `nature.json` で変えたら、`public/nature.js` の `earth` と `chart` もそろえてください。
 
+### アバター
+
+`avatars/` の1ファイルが1体です。造形の道具は `avatars/kit.py`、布と髪の揺れは `public/streamer.js`、顔の光と材質は `public/looks.js` にあります。
+
+```sh
+cd art/avatars
+../../.venv/bin/python . ace panda     # 名前を省くと10体すべて
+node portraits.mjs ace panda           # 選ぶ画面の絵。名前を省くとアニメーションも含めてすべて
+```
+
+できたファイルは `public/avatars/` に入ります。`portraits.mjs` には Playwright（Chromium）が要ります。名前、希少さ、並び順は `public/catalog.js`、動きは `public/emotes.js` で変えます。どれもこのゲームのために作った形で、外部の素材は使っていません。
+
 ### キービジュアル
 
 `pose.mjs` には Playwright（Chromium）が要ります。ゲームと同じ骨格で姿勢を決めるので、画面の選手と形がそろいます。

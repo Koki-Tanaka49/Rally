@@ -326,7 +326,7 @@ body {
 body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #match-total { display: none }
 
 /* ---- 四隅の操作 ---- */
-#navigation, #open-settings { top: var(--edge) }
+#navigation, #open-settings, #open-locker { top: var(--edge) }
 #navigation {
   position: absolute;
   left: var(--edge);
@@ -334,30 +334,39 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   display: flex;
   gap: 8px;
 }
-#navigation button, #open-settings, #connections button {
+#navigation button, #open-settings, #open-locker, #connections button {
   height: 46px;
   border-radius: 6px;
   background: var(--plate);
   box-shadow: inset 0 0 0 1px var(--edge-line);
 }
-#navigation button, #open-settings {
+#navigation button, #open-settings, #open-locker {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 #navigation button { position: static; width: 46px }
 #navigation svg { width: 22px }
-:is(#navigation button, #open-settings, #connections button):hover { background: #1b57f2 }
-#open-settings {
+:is(#navigation button, #open-settings, #open-locker, #connections button):hover { background: #1b57f2 }
+#open-settings, #open-locker {
   right: var(--edge);
   gap: 9px;
   padding: 0 18px;
   font: 800 15px var(--ui);
 }
-#open-settings svg { width: 20px; height: 20px }
+:is(#open-settings, #open-locker) svg { width: 20px; height: 20px }
+/* 設定の左に並べる。幅は言語で変わるので、右端からの距離は設定の幅を見込んで取る。 */
+#open-locker { right: calc(var(--edge) + var(--settings-width) + 10px); background: var(--board) }
+:root { --settings-width: 98px }
+:lang(en) { --settings-width: 134px }
 /* 試合と準備の画面では、右下に絵だけで置く。 */
 .court:not([data-mode="menu"]) #open-settings { inset: auto var(--edge) var(--edge) auto; z-index: 3; width: 46px; padding: 0 }
 .court:not([data-mode="menu"]) #open-settings span { display: none }
+/* 試合が始まったら隠し、準備の間だけ左下に置く。 */
+.court:not([data-mode="menu"]) #open-locker { inset: auto auto var(--edge) var(--edge); z-index: 3 }
+.court:not([data-mode="menu"], .solo-pairing, :has(#pairing:not([hidden]))) #open-locker, .offline #open-locker, .court:has(#result:not([hidden])) #open-locker { display: none }
+/* CPUの強さを選ぶ欄の上に置く。 */
+.court:has(#difficulty:not([hidden])) #open-locker { bottom: calc(var(--edge) + 62px) }
 #connections {
   position: absolute;
   right: calc(var(--edge) + 54px);
@@ -710,6 +719,165 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #reload { bottom: auto; top: calc(var(--edge) + 62px) }
 }
 
+/* ---- アバターとアニメーションを選ぶ画面 ---- */
+[data-rank="0"] { --rank: #9db4d3 }
+[data-rank="1"] { --rank: #37a6ff }
+[data-rank="2"] { --rank: #b566ff }
+[data-rank="3"] { --rank: #ffb021 }
+/* 後ろの画面では選手だけを映す。 */
+[data-mode="menu"]:has(#locker[open]) canvas { display: block }
+.court:has(#locker[open]) > :not(canvas, dialog), .court.entering > :not(canvas, dialog, #entrance) { visibility: hidden }
+.court:has(#locker[open]) .scene, .court.entering .scene { display: none }
+#locker {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--edge);
+  border: 0;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent 44%, #050a16d9 62%), linear-gradient(transparent 62%, #050a16b8);
+  color: #f5f8ff;
+}
+#locker[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(46vw, 860px));
+  gap: clamp(16px, 3vw, 56px);
+}
+#locker::backdrop { background: none }
+#locker-view { position: absolute; inset: 0; cursor: grab; touch-action: none }
+#locker-view:active { cursor: grabbing }
+#locker-plate { align-self: end; position: relative; pointer-events: none; text-shadow: 0 2px 14px #000c }
+#locker-rank {
+  display: inline-block;
+  padding: .3em 1em .3em .8em;
+  background: var(--rank);
+  color: #060b17;
+  clip-path: polygon(0 0, 100% 0, calc(100% - .6em) 100%, 0 100%);
+  font: 800 clamp(12px, 1.7vmin, 17px)/1.3 var(--ui);
+  text-shadow: none;
+}
+#locker-rank:empty { visibility: hidden }
+#locker-plate h2 { margin: .15em 0 .1em; font: 800 clamp(30px, 6.4vmin, 72px)/1.15 var(--ui) }
+#locker-plate p { margin: 0; color: #d6e2f5; font: 500 clamp(13px, 1.9vmin, 20px)/1.5 var(--text) }
+#locker-side { position: relative; display: flex; flex-direction: column; gap: clamp(10px, 1.6vh, 18px); min-height: 0 }
+:is(#locker-seats, #locker-tabs, #locker-scenes) { display: flex; gap: 6px }
+#locker-side label {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 46px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--mute);
+  cursor: pointer;
+  font: 800 15px/1.3 var(--ui);
+}
+#locker-side label:hover { color: white }
+#locker-side label:has(:checked) { background: var(--board); color: white }
+#locker-side label:has(:focus-visible) { outline: 3px solid white; outline-offset: 2px }
+#locker-side label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+#locker-seats label { flex: 0 0 84px; min-height: 38px }
+#locker-seats label:last-child:has(:checked) { background: linear-gradient(100deg, #f04450, #b3121f) }
+#locker-scenes label { min-height: 58px; min-width: 0 }
+#locker-scenes small { max-width: 100%; overflow: hidden; color: var(--ice); font: 600 12px/1.4 var(--ui); text-overflow: ellipsis; white-space: nowrap }
+#locker-scenes label:has(:checked) small { color: white }
+#locker-items {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 9.4vw, 150px), 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: clamp(8px, .8vw, 12px);
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden auto;
+  scrollbar-color: #3d5580 transparent;
+}
+#locker-items button {
+  --rank: #6d819f;
+  position: relative;
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: radial-gradient(90% 70% at 50% 60%, color-mix(in srgb, var(--rank) 62%, #0b1529), #0b1529);
+  box-shadow: inset 0 -4px var(--rank), inset 0 0 0 1px color-mix(in srgb, var(--rank) 45%, transparent);
+  color: white;
+}
+#locker-items [data-rank="0"] { --rank: #9db4d3 }
+#locker-items [data-rank="1"] { --rank: #37a6ff }
+#locker-items [data-rank="2"] { --rank: #b566ff }
+#locker-items [data-rank="3"] { --rank: #ffb021 }
+#locker-items button > * { grid-area: 1 / 1 }
+#locker-items :is(img, i) { display: block; width: 100%; height: auto; aspect-ratio: 8 / 9; object-fit: cover }
+#locker-items i { display: grid; place-content: center; font: normal 800 clamp(28px, 5vmin, 54px)/1 var(--display); opacity: .5 }
+#locker-items [value="auto"] i::before { content: '?' }
+#locker-items [value="none"] i::before { content: '–' }
+#locker-items span {
+  position: relative;
+  align-self: end;
+  padding: 1.8em 6px 9px;
+  background: linear-gradient(transparent, #050a16e6 62%);
+  font: 800 clamp(11px, 1.05vw, 15px)/1.25 var(--ui);
+  text-align: center;
+}
+#locker-items button:focus { outline: 3px solid white; outline-offset: 1px }
+#locker-items [aria-pressed="true"]::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--orange) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a0c00' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center / 76% no-repeat;
+}
+#locker form button {
+  position: static;
+  width: 100%;
+  min-height: 52px;
+  border-radius: 6px;
+  background: var(--orange);
+  color: #1a0c00;
+  font: 800 17px var(--ui);
+}
+#locker form button:hover { background: #ffa44f }
+@media (max-aspect-ratio: 21/20) {
+  #locker { background: linear-gradient(transparent 38%, #050a16e6 52%) }
+  #locker[open] { grid-template: minmax(0, 46fr) minmax(0, 54fr) / minmax(0, 1fr); gap: 12px }
+}
+@media (height < 620px) {
+  #locker-side label { min-height: 36px }
+  #locker-scenes label { min-height: 48px }
+  #locker form button { min-height: 42px }
+}
+/* 登場の場面に出す名札 */
+#entrance {
+  position: absolute;
+  left: 0;
+  bottom: 11vh;
+  z-index: 4;
+  padding: 1.6vh 9vw 1.8vh var(--edge);
+  background: linear-gradient(100deg, var(--team) 40%, transparent);
+  pointer-events: none;
+}
+#entrance[data-side="blue"] { --team: #0f3ed0e6 }
+#entrance[data-side="red"] { --team: #c3182ae6 }
+#entrance small { display: block; font: 800 clamp(16px, 2.6vmin, 30px)/1.2 var(--display) }
+#entrance strong { display: block; font: 800 clamp(34px, 8vmin, 92px)/1.1 var(--ui) }
+@media (prefers-reduced-motion: no-preference) {
+  #entrance { animation: enter .42s cubic-bezier(.15, .85, .25, 1) }
+  @keyframes enter { from { transform: translateX(-100%) } }
+}
+
 /* ---- 画面を重ねるダイアログ ---- */
 #settings, #transfer, #tournament, #notice, #guide {
   border: 0;
@@ -935,7 +1103,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   background: #050a16;
   pointer-events: none;
 }
-.court:has(#pairing:not([hidden]))::after, .court:has(#result[data-act]:not([data-act="board"]))::after { display: none }
+.court:has(#pairing:not([hidden]))::after, .court:has(#result[data-act]:not([data-act="board"]))::after, .court.entering::after, .court:has(#locker[open])::after { display: none }
 
 /* 放送のスコア表示にならい、名前と得点を左右対称に並べる。 */
 #points {

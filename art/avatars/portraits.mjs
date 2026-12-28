@@ -1,0 +1,94 @@
+// 一覧に並べるアバターと決め動作の絵を、ゲームと同じ描画で public/avatars/<名前>.webp に書き出す。
+//   node art/avatars/portraits.mjs [名前…]    （playwright が必要）
+import { createRequire } from 'node:module'
+import { createServer } from 'node:http'
+import { readFile, writeFile } from 'node:fs/promises'
+import { avatars, emotes } from '../../public/catalog.js'
+
+const { chromium } = createRequire(import.meta.url)('playwright')
+const root = new URL('../../', import.meta.url)
+const types = { js: 'text/javascript', webp: 'image/webp' }
+const page = `<!doctype html><canvas></canvas><script type="module">
+import * as T from '/three.module.js'
+import { camera as film } from '/picture.js'
+import { surroundings } from '/stage.js'
+import { finale } from '/finale.js'
+import { outfit } from '/looks.js'
+const canvas = document.querySelector('canvas'), scene = new T.Scene()
+const renderer = new T.WebGLRenderer({ canvas, preserveDrawingBuffer: true })
+const lens = film(renderer, scene)
+renderer.shadowMap.enabled = true
+renderer.toneMappingExposure = 1.35
+renderer.setSize(480, 600, false)
+scene.add(new T.HemisphereLight(0xdfe9ff, 0x5a2a26, 0.5))
+const sun = new T.DirectionalLight(0xfff6ea, 2.6), rim = new T.DirectionalLight(0xa9d2ff, 3)
+sun.position.set(-2.4, 7, 6)
+rim.position.set(4.6, 5.2, -9)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.normalBias = 0.012
+scene.add(sun, rim)
+const group = new T.Group()
+scene.add(group)
+const show = finale(group, true)
+const back = document.createElement('canvas')
+back.width = 240
+back.height = 300
+scene.background = new T.CanvasTexture(back)
+scene.background.colorSpace = T.SRGBColorSpace
+window.ready = new Promise(done => surroundings(renderer, map => { scene.environment = map; done() }))
+window.shoot = async (id, rank, moving) => {
+  const c = back.getContext('2d'), tone = ['#7389a8', '#1f7fd6', '#8a41d8', '#d98a12'][rank]
+  const glow = c.createRadialGradient(120, 160, 0, 120, 160, 190)
+  glow.addColorStop(0, tone)
+  glow.addColorStop(1, '#0a1226')
+  c.fillStyle = glow
+  c.fillRect(0, 0, 240, 300)
+  scene.background.needsUpdate = true
+  // 決め動作は、いちばん絵になる瞬間を、ロボットで見せる。
+  const at = { beckon: 1.3, bow: 1.2, shuffle: 0.95, spin: 1.2, skycatch: 2.2, freeze: 1.25, levitate: 1.95, flash: 1.04, thunder: 1.12, throne: 2.6 }[id]
+  const look = { seat: 0, outfit: await outfit(moving ? 'robot' : id), motion: moving ? id : undefined, open: true }
+  let view
+  for (let s = moving ? at - 0.3 : 0; s <= (at ?? 0.6); s += 1 / 90) view = show.portrait(look, s, s * 1000, 0.8)
+  group.traverse(mesh => { if (mesh.geometry?.type === 'PlaneGeometry' && mesh.position.y === 0.006) mesh.visible = false })
+  if (!moving) {
+    view.position.set(-0.5, 1.95, 5.2)
+    view.fov = id === 'clock' ? 17 : 15.5
+    view.lookAt(-0.02, id === 'clock' ? 1.92 : 1.86, 0)
+  } else view.fov = id === 'thunder' ? 26 : 23
+  view.updateProjectionMatrix()
+  view.updateMatrixWorld()
+  lens.shoot(view, 480, 600, performance.now())
+  const small = document.createElement('canvas')
+  small.width = 320
+  small.height = 400
+  small.getContext('2d').drawImage(canvas, 0, 0, 320, 400)
+  return small.toDataURL('image/webp', 0.82)
+}
+</script>`
+const server = createServer(async (req, res) => {
+  if (req.url === '/') return res.setHeader('Content-Type', 'text/html').end(page)
+  try {
+    const file = req.url.startsWith('/three.') ? 'node_modules/three/build' + req.url : 'public' + req.url
+    const body = await readFile(new URL(file, root))
+    res.setHeader('Content-Type', types[req.url.split('.').at(-1)] ?? 'application/octet-stream').end(body)
+  } catch {
+    res.writeHead(404).end()
+  }
+}).listen(0)
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+const tab = await browser.newPage()
+tab.on('pageerror', error => console.error(error))
+await tab.goto('http://localhost:' + server.address().port)
+await tab.waitForFunction(() => window.ready)
+await tab.evaluate(() => window.ready)
+const want = process.argv.slice(2)
+for (const [list, moving] of [[avatars, false], [emotes, true]]) for (const { id, rank } of list) {
+  if (want.length && !want.includes(id)) continue
+  const url = await tab.evaluate(args => window.shoot(...args), [id, rank, moving])
+  const data = Buffer.from(url.split(',')[1], 'base64')
+  await writeFile(new URL(`public/avatars/${id}.webp`, root), data)
+  console.log(id, data.length)
+}
+await browser.close()
+server.close()
