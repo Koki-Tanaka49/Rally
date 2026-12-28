@@ -1,5 +1,5 @@
 import { controllerInput, screenFeedback } from './public/input.js'
-import { named, paintings } from './public/name.js'
+import { named, logoFile } from './public/name.js'
 import http from 'node:http'
 import https from 'node:https'
 import { networkInterfaces } from 'node:os'
@@ -41,7 +41,7 @@ const types = {
   wav: 'audio/wav',
   woff2: 'font/woff2',
 }
-const painted = paintings.every(file => existsSync('public/' + file))
+const painted = existsSync('public/' + logoFile)
 function pages(origin, files) {
   const routes = new Map(
     files.map((file) => [
@@ -70,9 +70,9 @@ function pages(origin, files) {
 }
 const mac = http.createServer(
   pages(screen, [
-    ...(painted ? paintings : []),
+    ...(painted ? [logoFile] : []),
     'index.html', 'name.js', 'share.jpg',
-    'ui.woff2', 'display.woff2', 'logo.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
+    'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
     'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp', 'venue-space.webp',
     ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
     ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
@@ -102,7 +102,7 @@ const mac = http.createServer(
 const mobile = https.createServer(
   credentials(ip),
   pages(phone, [
-    ...(painted ? paintings : []),
+    ...(painted ? [logoFile] : []),
     'phone.html', 'name.js',
     'phone.js', 'i18n.js', 'english.js',
     'sound.js',
@@ -110,7 +110,7 @@ const mobile = https.createServer(
     'contacts.wav',
     'motion.js',
     'style.css',
-    'ui.woff2', 'display.woff2', 'logo.woff2', 'rubber.webp', 'grip.webp',
+    'ui.woff2', 'display.woff2', 'rubber.webp', 'grip.webp',
     'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
     'connection.js',
     'three.core.js',

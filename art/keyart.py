@@ -11,7 +11,6 @@ import io
 import json
 import math
 import pickle
-import re
 from pathlib import Path
 
 import bpy
@@ -19,10 +18,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 here = Path(__file__).parent
-GAME = re.search(r"gameName = '([^']+)'", (here.parent / 'public/name.js').read_text())[1]
 TEAM = {True: (0.0033, 0.0497, 0.3916), False: (0.3916, 0.004, 0.0091)}
 LAMP = {True: (.115, .578, 1), False: (1, .144, .069)}
-BEAM = (1, .45, .02), (1, .10, .015), (1, .02, .30), (.03, .42, 1)   # 打球の光の帯
 turn = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)   # ゲーム座標 → Blender
 
 
@@ -199,188 +196,6 @@ def players(spec, out):
             smooth(o, rubber(image(piece['map'], out, f"{piece['kind']}{i}"), piece['kind'] == 'red'), .6)
 
 
-def sign(spec, out, cam, eye, material):
-    """題名の立体文字。最後の1語を下の段に大きく置き、1文字ずつ弾ませる。画面上の位置(幅と高さに対する割合)と奥行きで、カメラの前に置く。"""
-    from fontTools.ttLib import TTFont
-    font = TTFont(here.parent / 'public/logo.woff2')
-    # 大文字の高さを1とする。Blenderは書体の上端から下端までを文字の大きさとして扱う。
-    tall = (font['hhea'].ascent - font['hhea'].descent) / font['OS/2'].sCapHeight
-    font.flavor = None
-    font.save(out / 'logo.ttf')
-    font = bpy.data.fonts.load(str(out / 'logo.ttf'))
-    words = GAME.split(' ')
-    rows = [(' '.join(words[:-1]), 1, POP), (words[-1], 1.16, ICE)] if len(words) > 1 else [(GAME, 1, POP)]
-    rim = material('rim', (.62, .66, .74), .14, 1)
-    back = material('back', (.012, .006, .05), .22, 0)
-    group, sizes = [], []
-    for row, (text, big, paint) in enumerate(rows):
-        letters, edge = [], np.zeros(BANDS)   # edge は、それまでの文字の右端。高さの帯ごとに持つ。
-        for i, char in enumerate(text):
-            if char == ' ':
-                edge += .5
-            else:
-                # 文字の後ろに、ひと回り太い濃紺の板を敷く。明るい客席の前でも読める。
-                for plate in (False, True):
-                    me = letter(font, char, tall, .075 if plate else 0)
-                    v = np.empty(len(me.vertices) * 3, 'f')
-                    me.vertices.foreach_get('co', v)
-                    v = v.reshape(-1, 3)
-                    if not plate:
-                        left, right = profile(me, v)
-                        pen = (edge - left).max() + .15
-                        edge = np.maximum(edge, right + pen)
-                    letters.append((i, plate, me, v + (pen, 0, -.2 if plate else 0)))
-        spans = {i: (v[:, 0].min(), v[:, 0].max()) for i, plate, _, v in letters if not plate}
-        center = (min(l for l, _ in spans.values()) + max(r for _, r in spans.values())) / 2
-        for i, plate, me, v in letters:
-            attribute(me, 'height', 'FLOAT', v[:, 1])
-            middle = np.array([sum(spans[i]) / 2, .5, 0])
-            sway = (-1) ** (i + row)
-            angle, grow = .045 * sway, 1 + .04 * sway
-            q = (v - middle) * (grow, grow, 1)
-            q = np.stack([q[:, 0] * math.cos(angle) - q[:, 1] * math.sin(angle), q[:, 0] * math.sin(angle) + q[:, 1] * math.cos(angle), q[:, 2]], 1)
-            q += middle - (center, 0, 0) + (0, .05 * sway, 0)
-            q[:, :2] *= big
-            # 下の段は右へずらし、上の段より手前に出す。
-            q += (row * .3, -row * 1.52, row * .36)
-            me.vertices.foreach_set('co', q.astype('f').ravel())
-            if plate:
-                me.materials.append(back)
-            else:
-                low, high = paint(i / max(1, len(text) - 1))
-                me.materials.append(enamel(low, high, .4))
-                me.materials.append(rim)
-                me.polygons.foreach_set('material_index', [0 if p.normal.z > .98 else 1 for p in me.polygons])
-            o = bpy.data.objects.new('sign', me)
-            bpy.context.scene.collection.objects.link(o)
-            group.append(o)
-            sizes.append((q.min(0), q.max(0)))
-    low, high = np.min([a for a, _ in sizes], 0), np.max([b for _, b in sizes], 0)
-    width = high[0] - low[0]
-    half = math.tan(math.radians(spec['fov']) / 2)
-    s = spec['sign']
-    size = s['width'] * 2 * half * 16 / 9 * s['depth'] / width
-    place = (Matrix.Translation(((s['at'][0] * 2 - 1 + 2 * spec.get('shift', 0)) * half * 16 / 9 * s['depth'], (1 - s['at'][1] * 2) * half * s['depth'], -s['depth']))
-             @ Matrix.Rotation(s['yaw'], 4, 'Y') @ Matrix.Rotation(s['pitch'], 4, 'X') @ Matrix.Rotation(s['roll'], 4, 'Z')
-             @ Matrix.Diagonal((size, size * s['tall'], size, 1)) @ Matrix.Translation((-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, 0)))
-    group.append(trail(low, high))
-    for o in group:
-        o.matrix_world = cam.matrix_world @ place
-    return group
-
-
-def blend(stops, k):
-    """色の並び stops の、割合 k の位置の色。"""
-    at = k * (len(stops) - 1)
-    i = min(int(at), len(stops) - 2)
-    return tuple(a + (b - a) * (at - i) for a, b in zip(stops[i], stops[i + 1]))
-
-
-def POP(k):
-    """上の段。桃色から橙、黄へ、文字ごとに変わる。"""
-    return blend([(.42, .001, .20), (.75, .008, .03), (.85, .09, .002)], k), blend([(1, .015, .24), (1, .13, .01), (1, .50, .005)], k)
-
-
-def ICE(k):
-    """下の段。白い塗装の裾を、水色から青紫へ変える。"""
-    return blend([(.0, .30, .85), (.02, .07, .80), (.20, .01, .70)], k), (.90, .94, 1)
-
-
-BANDS = 24
-
-
-def profile(me, v):
-    """文字の左端と右端の位置を、高さの帯ごとに返す。傾いた文字どうしの間をそろえるのに使う。"""
-    ends = np.empty(len(me.edges) * 2, 'i')
-    me.edges.foreach_get('vertices', ends)
-    a, b = v[ends[::2], :2], v[ends[1::2], :2]
-    p = np.concatenate([a + (b - a) * k for k in np.linspace(0, 1, BANDS * 2)])
-    band = np.clip((p[:, 1] * BANDS).astype(int), 0, BANDS - 1)
-    left, right = np.full(BANDS, 9.), np.full(BANDS, -9.)
-    np.minimum.at(left, band, p[:, 0])
-    np.maximum.at(right, band, p[:, 0])
-    return left, right
-
-
-def letter(font, char, tall, swell):
-    curve = bpy.data.curves.new('sign', 'FONT')
-    curve.font, curve.body, curve.size = font, char, tall
-    curve.extrude, curve.bevel_depth, curve.bevel_resolution, curve.resolution_u, curve.offset = .2, .028, 3, 10, swell
-    o = bpy.data.objects.new('sign', curve)
-    bpy.context.scene.collection.objects.link(o)
-    bpy.context.view_layer.update()
-    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(o)
-    me.materials.clear()
-    return me
-
-
-def enamel(low, high, glow):
-    """文字の面の塗装。下から上へ low から high に変わる。縁と側面は金属にする。"""
-    m, t, b = nodes('sign')
-    where = t.nodes.new('ShaderNodeAttribute'); where.attribute_name = 'height'
-    ramp = t.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*low, 1), (*high, 1)
-    ramp.color_ramp.elements[1].position = .62
-    t.links.new(where.outputs['Fac'], ramp.inputs[0])
-    for name in ('Base Color', 'Emission Color'):
-        t.links.new(ramp.outputs[0], b.inputs[name])
-    b.inputs['Emission Strength'].default_value = glow
-    b.inputs['Roughness'].default_value = .26
-    b.inputs['Coat Weight'].default_value = 1
-    b.inputs['Coat Roughness'].default_value = .04
-    return m
-
-
-def trail(low, high):
-    """打球の光の筋。色の違う帯が、文字の下を波打ちながら右から左へ細くなって走る。"""
-    v, f, heat, tint = [], [], [], []
-    rng = np.random.default_rng(11)
-    width, floor = high[0] - low[0], low[1]
-
-    def streak(start, y0, y1, thick, z, hot, color, phase):
-        base, steps = len(v), 96
-        for i in range(steps + 1):
-            k = i / steps
-            x = low[0] + (start + (1.3 - start) * k) * width
-            y = floor + y0 + (y1 - y0) * k + .11 * math.sin(k * 7.5 + phase)
-            half = thick * k ** .8 / 2
-            v.extend([(x, y - half, z), (x, y + half, z)])
-            heat.extend([hot * min(1, 1.35 * k) ** 1.6] * 2)
-            tint.extend([(*color, 1)] * 2)
-        f.extend([(base + 2 * i, base + 2 * i + 2, base + 2 * i + 3, base + 2 * i + 1) for i in range(steps)])
-    for n, color in enumerate(BEAM):
-        streak(-.12 + .05 * n, -.04 - .17 * n, .22 - .15 * n, .13, .04 * n, 1, color, .25 * n)
-    # 火の粉。右ほど多く、大きい。
-    for _ in range(90):
-        k = rng.random() ** .5
-        x, y, z = low[0] + (k * 1.08 - .03) * width, floor + rng.normal(-.12, .34), rng.uniform(-.4, .5)
-        r = rng.uniform(.008, .028) * (.5 + k)
-        long = r * rng.uniform(2, 6)
-        base = len(v)
-        v.extend([(x - long, y - long * .13, z), (x, y - r, z), (x + long, y + long * .13, z), (x, y + r, z)])
-        heat.extend([.9] * 4)
-        tint.extend([(*BEAM[rng.integers(len(BEAM))], 1)] * 4)
-        f.append((base, base + 1, base + 2, base + 3))
-    me = bpy.data.meshes.new('trail')
-    me.from_pydata(v, [], f)
-    attribute(me, 'heat', 'FLOAT', heat)
-    attribute(me, 'tint', 'FLOAT_COLOR', tint)
-    m, t, b = nodes('trail')
-    b.inputs['Base Color'].default_value = (0, 0, 0, 1)
-    hue = t.nodes.new('ShaderNodeAttribute'); hue.attribute_name = 'tint'
-    t.links.new(hue.outputs['Color'], b.inputs['Emission Color'])
-    at = t.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'heat'
-    gain = t.nodes.new('ShaderNodeMath'); gain.operation = 'MULTIPLY'; gain.inputs[1].default_value = 9
-    t.links.new(at.outputs['Fac'], gain.inputs[0])
-    t.links.new(gain.outputs[0], b.inputs['Emission Strength'])
-    t.links.new(at.outputs['Fac'], b.inputs['Alpha'])
-    me.materials.append(m)
-    o = bpy.data.objects.new('trail', me)
-    bpy.context.scene.collection.objects.link(o)
-    return o
-
-
 def bloom(px, strength):
     from scipy.ndimage import gaussian_filter, zoom
     h, w = px.shape[:2]
@@ -406,13 +221,11 @@ def render(job, out, scale, samples, area, material, quad, G):
     from PIL import Image
     scene = bpy.context.scene
     spec = json.loads((here / 'poses' / (job + '.json')).read_text())
-    before = set(scene.objects)
     players(spec, out)
     ball = material('ball', (.95, .235, .012), .42)
     bpy.ops.mesh.primitive_uv_sphere_add(radius=.0655, segments=64, ring_count=32, location=G(*spec['ball']['at']))
     bpy.ops.object.shade_smooth()
     bpy.context.object.data.materials.append(ball)
-    fronts = {x.name for x in scene.objects if x not in before}
     for at, to, size, power, color in spec['lights']:
         area(at, to, size, power, color)
     c = spec['cam']
@@ -439,63 +252,15 @@ def render(job, out, scale, samples, area, material, quad, G):
     scene.cycles.samples = samples
     scene.cycles.max_bounces = 6
     scene.cycles.glossy_bounces = 4
-    bpy.context.view_layer.update()
-    grade = spec.get('exposure', 1.1)
-    letters = sign({**spec, **c}, out, o, eye, material) if 'sign' in spec else []
-    for letter in letters:
-        letter.visible_camera = False
-    code = film(bloom(shoot(out / (job + '.exr')), .55), grade)
-    grain = np.random.default_rng(3).normal(0, .006, code.shape[:2])[..., None]
-    Image.fromarray(np.clip(np.round((code + grain) * 255), 0, 255).astype('u1')).save(out / (job + '.png'))
-    if not letters:
-        return
-    # 題名だけの透過画像。手前の選手と球の形に切り抜き、光のにじみを足す。
-    front = [x for x in scene.objects if x.name in fronts]
-    for x in scene.objects:
-        x.visible_camera = x in front or x in letters
-        x.is_holdout = x in front
-    scene.render.film_transparent = True
-    scene.render.image_settings.color_mode = 'RGBA'
-    cut(shoot(out / 'sign.exr', 4), grade).save(out / 'sign.png')
-    # 小さく使うロゴ。同じ照明のまま、手前の物を外して正面から写す。
-    for x in scene.objects:
-        x.visible_camera = x in letters and x.name != 'trail'
-        x.is_holdout = False
-    box = np.array([o.matrix_world @ Vector(p) for o in letters if o.name != 'trail' for p in o.bound_box])
-    m = letters[0].matrix_world.to_3x3()
-    side, up, front_ = (m.col[i].normalized() for i in range(3))
-    span = np.ptp(box @ np.array(side))
-    middle = Vector((box.min(0) + box.max(0)) / 2)
-    o.location = middle + (front_ * 1.5 - up * .22 + side * .12) * span
-    o.rotation_quaternion = (middle - o.location).to_track_quat('-Z', 'Y')
-    roll = (o.rotation_quaternion.inverted() @ side)
-    o.rotation_quaternion = o.rotation_quaternion @ Matrix.Rotation(math.atan2(roll.y, roll.x), 4, 'Z').to_quaternion()
-    cam.dof.use_dof, cam.shift_x = False, 0
-    cam.sensor_fit, cam.lens = 'HORIZONTAL', 36 * 1.5 / 1.16
-    scene.render.resolution_x, scene.render.resolution_y = int(1600 * scale), int(760 * scale)
-    logo = cut(shoot(out / 'logo.exr', 4), grade, 0)
-    logo.crop(logo.getchannel('A').point(lambda a: 255 * (a > 8)).getbbox()).save(out / 'logo.png')
-
-
-def shoot(path, channels=3):
-    scene = bpy.context.scene
+    path = out / (job + '.exr')
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(str(path))
     im.colorspace_settings.name = 'Non-Color'
-    im.alpha_mode = 'CHANNEL_PACKED'
     w, h = im.size
     px = np.empty(w * h * 4, 'f')
     im.pixels.foreach_get(px)
-    return px.reshape(h, w, 4)[::-1, :, :channels]
-
-
-def cut(px, grade, strength=.55):
-    from PIL import Image
-    a = np.clip(px[..., 3:], 0, 1)
-    glow = bloom(px[..., :3], strength) - px[..., :3]
-    halo = np.clip(film(glow, grade).max(-1, keepdims=True), 0, 1) * (1 - a)
-    total = a + halo
-    light = film(px[..., :3] / np.maximum(a, 1e-3) + glow, grade) * a + film(glow / np.maximum(glow.max(-1, keepdims=True), 1e-4), 1) * halo
-    code = np.concatenate([light / np.maximum(total, 1e-3), total], -1)
-    return Image.fromarray(np.clip(np.round(code * 255), 0, 255).astype('u1'), 'RGBA')
+    px = px.reshape(h, w, 4)[::-1, :, :3]
+    code = film(bloom(px, .55), spec.get('exposure', 1.1))
+    grain = np.random.default_rng(3).normal(0, .006, code.shape[:2])[..., None]
+    Image.fromarray(np.clip(np.round((code + grain) * 255), 0, 255).astype('u1')).save(out / (job + '.png'))

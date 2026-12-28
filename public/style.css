@@ -12,12 +12,6 @@
   font-style: normal;
   font-display: swap;
 }
-/* ロゴの書体。名前を変えても使えるよう、英数字をすべて含む。 */
-@font-face {
-  font-family: Logo;
-  src: url(/logo.woff2) format('woff2');
-  font-display: block;
-}
 * {
   box-sizing: border-box;
 }
@@ -109,7 +103,7 @@ body {
 }
 [data-mode="menu"] .scene::after {
   background:
-    linear-gradient(90deg, #040916f2 4%, #040916b8 30%, transparent 58%),
+    linear-gradient(90deg, #040916d9 4%, #040916a0 30%, transparent 56%),
     linear-gradient(0deg, #040916e0, transparent 30%);
 }
 /* 2人が向き合う絵は右寄りに撮ってある。接続画面では2人の間を画面の中央に合わせて寄る。 */
@@ -120,29 +114,7 @@ body {
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-mode="menu"] .scene img { animation: arrive 1.4s cubic-bezier(.16, .8, .3, 1) }
-  [data-mode="menu"] .scene .sign { animation: arrive 1.4s cubic-bezier(.16, .8, .3, 1), ignite 1.1s ease-out }
-  @keyframes ignite { from { filter: brightness(2.6) } }
   @keyframes arrive { from { transform: scale(1.06) } }
-}
-
-/* ---- 題名の立体文字 ----
-   title.webp と同じカメラで描いた透過画像を、同じ位置に重ねる。両端が切れる縦横比の窓では、メニューの上のロゴに替える。 */
-.scene { isolation: isolate }
-.scene .sign { display: none; z-index: 1; pointer-events: none }
-@media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 12/5) and (min-width: 940px) and (min-height: 560px) {
-  [data-mode="menu"]:has(.sign) .scene [data-scene="title"] { object-position: 8% 0 }
-  [data-mode="menu"][data-scene="title"]:has(#menu:not([hidden])) .scene .sign { display: block }
-  [data-mode="menu"][data-scene="title"]:has(.sign) {
-    #menu { top: max(39vh, 21vw); transform: none }
-    #menu :is(.discipline, h1) { position: absolute; opacity: 0 }
-    .scene::after {
-      background:
-        linear-gradient(0deg, #040916e0, transparent 30%),
-        linear-gradient(90deg, #040916d9 4%, #040916a6 30%, transparent 56%) 0 100% / 100% 66% no-repeat;
-      -webkit-mask: linear-gradient(0deg, #000 52%, transparent 68%);
-      mask: linear-gradient(0deg, #000 52%, transparent 68%);
-    }
-  }
 }
 
 /* ---- トップと対戦の選択 ---- */
@@ -172,9 +144,9 @@ body {
   height: .8em;
   background: var(--stripes);
 }
-.logo { display: block; width: 100%; overflow: visible; fill: currentColor; font: 400 100px/1 Logo, sans-serif }
-.logo tspan { fill: #ff5a36 }
-#menu h1 { margin: 0 0 3.5vh }
+.logo { display: block; width: 100%; overflow: visible; fill: currentColor; font: 800 100px/1 var(--display) }
+.logo tspan { fill: #ff7a1a }
+#menu h1 { margin: 1.2vh 0 3.5vh }
 #menu h1 .logo { filter: drop-shadow(0 6px 22px #0008) }
 #challenge-title {
   margin: -1.2vh 0 .7vh 3%;

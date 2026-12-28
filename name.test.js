@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { gameName, named, paintings, paintName } from './public/name.js'
+import { gameName, logoFile, named, paintName } from './public/name.js'
 
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 
@@ -12,7 +12,7 @@ test('画面の題名はすべて name.js の名前になる', () => {
       const page = named(read(file), painted)
       assert.doesNotMatch(page, /\{\{|undefined/)
       assert.match(page, new RegExp(`<title>${gameName} • `))
-      assert.equal(paintings.some(name => page.includes(name)), painted)
+      assert.equal(page.includes(logoFile), painted)
     }
   }
   for (const file of ['athlete.js', 'english.js', 'equipment.js', 'game.js', 'stage.js'])
