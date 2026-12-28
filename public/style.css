@@ -1309,7 +1309,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   display: grid;
   gap: clamp(10px, 2.2vmin, 22px);
 }
-#result:is([data-act="board"], [data-act="pose"]) #sheet { visibility: hidden }
+#result:is([data-act="board"], [data-act="replay"], [data-act="pose"]) #sheet { visibility: hidden }
 #result[data-act="name"] #sheet > :not(#headline) { visibility: hidden }
 #headline {
   position: relative;
@@ -1408,6 +1408,58 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #record dd small { margin-left: .15em; font: 800 .6em/1 var(--ui) }
 #record dd { margin: 0; font: 800 clamp(20px, 3.4vmin, 48px)/1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap }
 
+/* 決着のリプレイ。上下の黒帯で試合中と見分け、打点で集中線と文字を出す。 */
+#replay { position: absolute; inset: 0; overflow: hidden; --bar: clamp(34px, 9vh, 110px) }
+#replay::before, #replay::after { content: ''; position: absolute; left: 0; right: 0; height: var(--bar); background: #02040a }
+#replay::before { top: 0 }
+#replay::after { bottom: 0 }
+#replay i { position: absolute; z-index: 3; inset: 0 -30vh; transform: translateX(-140%) skewX(-14deg); background: linear-gradient(90deg, var(--orange) 0 12%, #f5f8ff 12% 24%, #0a1c4c 24%) }
+#replay u {
+  position: absolute;
+  inset: -30%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 3deg, #fff 0 .5deg, transparent .9deg 4.3deg, #fff 4.6deg 5.4deg, transparent 5.8deg 11deg);
+  mask: radial-gradient(circle, transparent 24%, #000 62%);
+}
+#replay b {
+  position: absolute;
+  z-index: 1;
+  right: calc(var(--edge) * 1.4);
+  top: 0;
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: .4em;
+  font: 800 clamp(20px, 4.6vh, 54px)/1 var(--display);
+  letter-spacing: .04em;
+}
+#replay b::before { content: ''; width: .5em; height: .5em; border-radius: 50%; background: #ff3b3b }
+#replay strong {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--bar) + 3vh);
+  opacity: 0;
+  text-align: center;
+  font: 800 min(15vw, 27vh)/1 var(--display);
+  color: white;
+  text-shadow: 0 .03em 0 var(--deep), 0 0 .3em var(--team), 0 .05em .5em #000a;
+}
+#replay small {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: var(--bar);
+  display: grid;
+  place-content: center;
+  font: 800 clamp(11px, 1.8vmin, 20px)/1 var(--ui);
+  color: #b9c7e0;
+}
+#result:not([data-act="replay"]) #replay > :not(i),
+#result:not([data-act="replay"]) #replay::before,
+#result:not([data-act="replay"]) #replay::after { visibility: hidden }
+
 /* 場面を切り替える3枚の帯 */
 #wipe { position: absolute; inset: 0; overflow: hidden }
 #wipe i { position: absolute; inset: 0 -30vh; transform: translateX(0) skewX(-14deg); background: #050a16 }
@@ -1475,6 +1527,10 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #quit { background: var(--solid) !important; color: white !important }
 #quit:hover { background: #23365c !important }
 @media (prefers-reduced-motion: no-preference) {
+  #replay i { animation: swish .52s linear both }
+  #replay b::before { animation: live 1s steps(2, jump-none) infinite }
+  #replay[data-beat] u { animation: rush .62s ease-out }
+  #replay[data-word] strong { animation: hit-word 1.25s both }
   #wipe i { animation: wipe 1.12s cubic-bezier(.7, 0, .3, 1) both }
   #wipe i:nth-child(2) { animation-delay: .06s; animation-duration: 1.02s }
   #wipe i:nth-child(3) { animation-delay: .12s; animation-duration: .9s }
@@ -1499,6 +1555,19 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   40% { opacity: 1; transform: scale(1) }
   64% { opacity: 1; transform: scale(.97) }
   78%, 100% { opacity: 0; transform: translateX(40vw) scale(.97) }
+}
+@keyframes swish { from { transform: translateX(-140%) skewX(-14deg) } to { transform: translateX(140%) skewX(-14deg) } }
+@keyframes live { to { opacity: .15 } }
+@keyframes rush {
+  0% { opacity: .95; transform: scale(1.25) }
+  30% { opacity: .6 }
+  100% { opacity: 0; transform: scale(1) rotate(3deg) }
+}
+@keyframes hit-word {
+  0% { opacity: 0; transform: scale(2.6) skewX(-8deg) }
+  13% { opacity: 1; transform: scale(.96) skewX(-8deg) }
+  20%, 78% { opacity: 1; transform: scale(1) skewX(-8deg) }
+  100% { opacity: 0; transform: translateX(16vw) scale(1) skewX(-8deg) }
 }
 @keyframes burst { from { opacity: .55 } }
 @keyframes band { from { transform: skewX(-12deg) scale(16, 0) } }

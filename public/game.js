@@ -1,6 +1,6 @@
 import { swingGuide } from './guide.js'
 import { say, label, language, setLanguage } from './i18n.js'
-import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound, boomSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
 import { stage, surroundings, picture } from './stage.js'
@@ -10,6 +10,7 @@ import { Duel } from './duel.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
+import { recorder, timeline, shot as replayShot } from './replay.js'
 import * as T from './three.module.js'
 import {
   handZ, nearHand, matchReceive, matchStep, rollLimit, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, challengeEffect, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
@@ -466,16 +467,18 @@ function ballTrail() {
     if (!active || smash !== wasSmash || now - samples[0].time > lifetime) length = 0
     wasSmash = smash
     if (active) {
-      const sample = samples.pop()
+      // コマの間隔が短いスロー中は先頭だけを動かし、尾の長さを保つ。
+      const close = length > 1 && now - samples[1].time < 6
+      const sample = close ? samples.shift() : samples.pop()
       sample.time = now
       sample.point.copy(ball.position)
       samples.unshift(sample)
-      length = Math.min(count, length + 1)
+      if (!close) length = Math.min(count, length + 1)
       while (length && now - samples[length - 1].time > lifetime) length--
     }
     trail.visible = length > 1
   }
-  function drawTrail(side) {
+  function drawTrail(sizeAt) {
     if (!trail.visible) return
     const now = samples[0].time
     const smash = wasSmash
@@ -485,7 +488,7 @@ function ballTrail() {
       direction.subVectors(samples[Math.max(0, i - 1)].point, samples[Math.min(length - 1, i + 1)].point).normalize()
       across.set(0, direction.z, -direction.y).normalize()
       vertical.crossVectors(direction, across)
-      const size = depthSize(side, point.z)
+      const size = sizeAt(point.z)
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
         // 炎は球のすぐ後ろで広がり、赤い尾の先に向かって細くなる。
@@ -615,7 +618,7 @@ function frameCourt(side, age, serving, beat = 0) {
   camera.updateMatrixWorld()
   // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
   const size = depthSize(side, ball.position.z)
-  drawTrail(side)
+  drawTrail(z => depthSize(side, z))
   ball.scale.setScalar(radius * size)
   if (decoys[0].visible) {
     const spread = 0.32 + 0.35 * Math.cos(ball.position.z * 0.62) ** 2
@@ -648,7 +651,7 @@ function covered() {
 function renderCourt(view) {
   if (!covered()) hiddenFrames = 0
   else if (++hiddenFrames > 40 && hiddenFrames % 60) return
-  const split = mode === 'duel' && !room && !finalists.visible
+  const split = mode === 'duel' && !room && !finalists.visible && !show?.replay
   film.shoot(view, innerWidth / (split ? 2 : 1), innerHeight, previousFrame)
 }
 function resize() {
@@ -1157,6 +1160,7 @@ function begin(now = performance.now()) {
     rig.body.reset()
   }
   resetTally()
+  footage.watch(mode === 'duel' ? players.map(rig => rig.side) : [home.side, cpuSide])
   combo = 0
   byKey = false
   nextBall()
@@ -2190,7 +2194,8 @@ function startFinale(a, b) {
     left: [home.side.scale.x < 0, vs && players[1].side.scale.x < 0],
     voice: rally ? undefined : vs ? (winner ? 'p2' : 'p1') : (winner ? 'lose' : 'win'),
     // 得点板が消えるのに合わせて切り替える。ラリーチャレンジには得点板がない。
-    cutAt: previousFrame + (rally ? 450 : 950) + wipeFor,
+    cutAt: rally || reducedMotion.matches ? previousFrame + (rally ? 450 : 950) + wipeFor : Infinity,
+    replayAt: rally || reducedMotion.matches ? Infinity : previousFrame + 950 + swishFor,
   }
   stageShow ??= finale(finalists, reducedMotion.matches)
   stageShow.start(show)
@@ -2255,7 +2260,168 @@ function startFinale(a, b) {
     return pair
   }))
 }
+
+// 決着の1球の見せ直し。打った人の正面で打点を見せ、打った人の側から行方を追う。
+const footage = recorder()
+const replay = $('#replay'), replayWord = replay.querySelector('strong')
+const replayCamera = new T.PerspectiveCamera(36, 1, 0.1, 80)
+const swishFor = 240
+/** 最後に打った人と、その球の軌道。位置は1P・自分から見たコートの座標で返す。 */
+function lastFlight() {
+  const vs = mode === 'duel'
+  const flown = vs ? duel.path : path ?? cpuPath
+  const hitter = vs ? duel.source : path ? 0 : 1
+  const hit = vs ? duel.since : since
+  // 2度目に弾んだ後は、判定用の軌道にない小さな跳ね返りを足す。
+  const last = flown?.result === 'イン' ? flown.at(flown.second) : undefined
+  const again = last && Math.abs(last.x) <= 1.6 && Math.abs(last.z) <= 2.5 ? flown.second : Infinity
+  function at(now) {
+    const t = Math.max(0, now - hit) / 1000
+    if (!flown) {
+      const { x, y, z } = drivePosition(t / driveDuration, predictedPoint)
+      return { x, y, z }
+    }
+    let { x, y, z } = flown.at(t)
+    if (t > again) {
+      const above = Math.abs(x) <= 1.6 && Math.abs(z) <= 2.5
+      y = Math.max(above ? last.y : radius, last.y + 1.9 * (t - again) - 6 * (t - again) ** 2)
+    }
+    // 2Pの球は左右と奥行き、CPUの球は奥行きだけを、打った側から見た向きで計算している。
+    return hitter ? { x: vs ? -x : x, y, z: -z } : { x, y, z }
+  }
+  const landings = [flown ? flown.first : undefined, flown ? (last || flown.result === '自陣に落下' ? flown.impact : undefined) : driveDuration * bounceAt, again]
+  return {
+    hitter, hit, at, smash: !!flown?.isSmash, fault: { ネット: 'NET!', アウト: 'OUT!', 自陣に落下: 'SHORT!' }[flown?.result],
+    landAt: flown ? hit + flown.impact * 1000 : Infinity, service: flown?.first !== undefined,
+    bounces: landings.filter(Number.isFinite).map(t => hit + t * 1000),
+  }
+}
+// 選手の立つ位置。2Pの側は半回転した座標で動いている。
+function inCourt({ root }) {
+  const turned = root.parent.rotation.y && root.parent !== cpuSide ? -1 : 1
+  const { x, z } = root.position
+  return { x: root.parent.position.x + turned * root.parent.scale.x * x, y: 0, z: turned * z }
+}
+// 判定では届かなかった球も、近くで遅く見るとラケットに重なることがある。球がラケットの外側を抜けて見えるまで、体ごと離す幅を返す。
+const blade = new T.Vector3(), torso = new T.Vector3()
+function missGap(rig, { hit, at }, end) {
+  let closest = Infinity, shift = 0
+  for (let moment = hit + 60; moment < end; moment += 8) {
+    footage.pose(moment)
+    const ball = at(moment)
+    rig.player.children[0].getWorldPosition(blade)
+    const depth = Math.abs(blade.z - ball.z)
+    if (depth >= closest) continue
+    closest = depth
+    rig.body.root.getWorldPosition(torso)
+    const outward = Math.sign(blade.x - torso.x), past = outward * (ball.x - blade.x)
+    const room = Math.sqrt(Math.max(0, 0.54 ** 2 - (blade.y - ball.y) ** 2))
+    // 体の反対側を抜ける球は、もともと離れて見える。
+    shift = past < room && outward * (ball.x - torso.x) > -0.45 ? outward * (past - room) : 0
+  }
+  return closest < 0.3 ? shift : 0
+}
+function openReplay(local) {
+  show.replayAt = Infinity
+  const shot = lastFlight(), point = mode === 'duel' ? duel.pointAt : pointAt
+  // 画面を隠していたなどで打点の姿勢が残っていなければ、そのまま決めポーズへ進む。
+  if (!(footage.start < shot.hit - 60 && footage.end > shot.hit + 60)) {
+    show.cutAt = local + wipeFor
+    return
+  }
+  const time = timeline({ start: footage.start, end: footage.end, hit: shot.hit, point })
+  const bodies = [home.body, mode === 'duel' ? players[1].body : cpuBody]
+  const rigs = [home, mode === 'duel' ? players[1] : { side: cpuSide, player: cpu, body: cpuBody }]
+  const loser = rigs[1 - shot.hitter]
+  court.rotation.y = 0
+  const gap = shot.hitter === show.winner ? missGap(loser, shot, time.to) : 0
+  show.replay = { ...shot, time, loser: loser.side, gap, bodies, startAt: local, pointAt: time.when(point), landAt: time.when(shot.landAt), bounces: shot.bounces.map(time.when), contact: shot.at(shot.hit) }
+  show.cutAt = local + time.duration + 60
+  result.dataset.act = 'replay'
+  replayWord.textContent = shot.fault ?? (shot.service ? 'SERVICE ACE!' : shot.smash ? 'SMASH!!' : 'FINISH!')
+  for (const body of bodies) body.express()
+  sampleTrail(0, false)
+  updateBallMarkers(false, shot.smash)
+  ball.material.visible = true
+  cue.visible = false
+  serverTag.hidden = true
+}
+function closeReplay() {
+  replay.hidden = true
+  delete replay.dataset.beat
+  delete replay.dataset.word
+  if (!show?.replay) return
+  show.replay.loser.position.x = 0
+  show.replay = undefined
+  court.rotation.y = cpuSide.rotation.y = 0
+}
+function drawReplay(local, now) {
+  const { time, hitter, hit, smash, bodies, startAt, contact, at, bounces } = show.replay
+  const ms = local - startAt, moment = time.at(ms)
+  if (ms >= time.hitAt && !replay.dataset.beat) {
+    replay.dataset.beat = 'hit'
+    hitBall(1, smash, show.gear[hitter])
+    boomSound(smash)
+  }
+  if (ms >= (show.replay.fault ? show.replay.landAt : time.hitAt)) replay.dataset.word = 'on'
+  if (bounces.length && ms >= bounces[0]) {
+    bounces.shift()
+    tableHit(0.6, 0.7)
+  }
+  if (ms >= show.replay.pointAt) {
+    show.replay.pointAt = Infinity
+    bodies.forEach((body, slot) => body.express(slot === show.winner))
+  }
+  footage.pose(moment)
+  ball.position.copy(moment < hit ? footage.ball(moment, hit, contact) : at(moment))
+
+  // 会場の景色は奥だけにあるので、カメラではなくコートごと回して、見せたい側を奥に置く。
+  const front = ms < time.cutAt
+  const spin = front === (hitter === 0)
+  if (!front) show.replay.loser.position.x = show.replay.gap
+  court.rotation.y = cpuSide.rotation.y = spin ? Math.PI : 0
+  const seen = ({ x, y, z }) => spin ? { x: -x, y, z: -z } : { x, y, z }
+  const { eye, aim, fov, shake } = replayShot(front, {
+    ms, cut: time.cutAt, hit: time.hitAt, duration: time.duration, contact: seen(contact), ball: seen(ball.position),
+    hitter: seen(inCourt(bodies[hitter])), receiver: seen(inCourt(bodies[1 - hitter])), fault: show.replay.fault,
+  })
+  replayCamera.position.set(...eye)
+  replayCamera.position.x += 0.03 * shake * Math.sin(ms * 0.21)
+  replayCamera.position.y += 0.04 * shake * Math.sin(ms * 0.29)
+  replayCamera.lookAt(...aim)
+  replayCamera.aspect = innerWidth / innerHeight
+  // 縦長の窓でも、左右が同じだけ入る画角まで広げる。
+  replayCamera.fov = Math.min(80, T.MathUtils.radToDeg(2 * Math.atan(Math.tan(T.MathUtils.degToRad(fov / 2)) * Math.max(1, 1.25 / replayCamera.aspect))))
+  replayCamera.updateProjectionMatrix()
+  replayCamera.updateMatrixWorld()
+
+  const size = 1.12, after = (moment - hit) / 1000
+  ball.scale.setScalar(radius * size)
+  sampleTrail(moment, !front, smash)
+  // 尾がカメラのすぐ横を通るときは、画面を覆わないよう細くする。
+  drawTrail(z => Math.min(size, 0.36 * Math.abs(replayCamera.position.z - (spin ? -z : z))))
+  updateBallMarkers(false, smash && moment >= hit)
+  const height = Math.max(0, ball.position.y - 1.02 - radius)
+  shadow.material.opacity = 0.88 / (1 + 0.85 * height)
+  shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
+  drawRipple(mode === 'duel' || path || cpuPath ? 'point' : 'in', after)
+  // 光は打点の遅さに合わせて、見ている時間で消す。
+  const lit = ms - time.hitAt, fade = lit < 0 ? 0 : Math.max(0, 1 - lit / 520)
+  impact.position.copy(contact)
+  impact.visible = fade > 0
+  impact.scale.setScalar((smash ? 2 : 1.3) * (1 - 0.55 * fade))
+  impact.material.opacity = fade
+  spill.intensity = 0.036 + (smash ? 0.29 : 0.16) * fade * fade
+  for (const body of bodies) body.focus(replayCamera, ball, false)
+  // 打点へ近づくほど客席を沈め、選手と球を浮き立たせる。
+  const dark = T.MathUtils.smoothstep(ms, 0, time.hitAt) * (1 - T.MathUtils.smoothstep(lit, 260, 700))
+  drawCrowd(now, lit < 0 ? 9 : lit / 1000, true, 1 - 0.6 * dark)
+  renderer.setViewport(0, 0, innerWidth, innerHeight)
+  renderer.setScissor(0, 0, innerWidth, innerHeight)
+  renderCourt(replayCamera)
+}
 function stopFinale() {
+  closeReplay()
   show = undefined
   delete result.dataset.act
   wipe.hidden = true
@@ -2310,12 +2476,21 @@ function enterAct(act, live) {
 function drawFinale(now) {
   if (!show) return false
   const local = previousFrame
+  if (local >= show.replayAt - swishFor && replay.hidden) {
+    replay.hidden = false
+    wipeSound()
+  }
+  if (local >= show.replayAt) openReplay(local)
   if (wipe.hidden && !reducedMotion.matches && local >= show.cutAt - wipeFor && local < show.cutAt) {
     wipe.hidden = false
     wipeSound()
   }
-  if (local < show.cutAt) return false
+  if (local < show.cutAt) {
+    if (show.replay) drawReplay(local, now)
+    return !!show.replay
+  }
   if (!finalists.visible) {
+    closeReplay()
     showStage(true)
     selectMusic('result')
   }
@@ -2339,8 +2514,9 @@ function countUp(s) {
   const digits = String(Math.round(show.streak * (1 - (1 - t) ** 3))).padStart(outcome.children.length, ' ')
   Array.from(outcome.children).forEach((span, i) => { if (span.textContent !== digits[i]) span.textContent = digits[i] })
 }
-// 演出は1回押すと成績まで進む。
+// 演出は1回押すと成績まで進む。リプレイ中なら、先に決めポーズへ移る。
 function skipFinale() {
+  if (show?.replay) show.cutAt = Math.min(show.cutAt, previousFrame + wipeFor)
   if (!show || !finalists.visible) return
   show.cutAt = Math.min(show.cutAt, previousFrame - tableAt * 1000)
 }
@@ -2445,6 +2621,7 @@ function frame(now) {
     cpuStanceX = matchFootX(cpuStanceX, goal, chasing ? chaseTime(now, dt) : dt, Math.abs(tumble), Math.abs(tumble) - dt * 1000 / rollMs, 0.02, 0.44)
   } else cpuStanceX = cpuPoint.x
   cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, expertMatch() ? cpuStanceX : undefined, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs), undefined, cpuFatigue)
+  if (!soloChallenge && !practice) footage.record(now, ball.position)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
     (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine, beatZoom(now))
@@ -2728,6 +2905,7 @@ function drawDuel(now, dt) {
       pendingShot: queued?.shot, approach, tossAge: mine ? age : undefined,
     })
   }
+  if (!duel.challenge) footage.record(now, ball.position)
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。
   const half = Math.floor(innerWidth / 2)
   for (let slot = 0; slot < 2; slot++) {

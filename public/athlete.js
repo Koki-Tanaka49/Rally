@@ -716,5 +716,5 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       arm(grip, 0, armed ? (racket.visible ? 0 : 1) : Math.max(pose.shrug, p.open), pose.tuck, pose.sleep, hold)
     }
   }
-  return { update, reset, focus, servePose, express, strike }
+  return { root, update, reset, focus, servePose, express, strike }
 }
