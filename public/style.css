@@ -211,10 +211,10 @@ body {
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
 }
 /* ---- ステージ選択 ----
-   対戦画面の見本を横1列に並べ、狭い窓では3枚ずつに折り返す。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
+   対戦画面の見本を3枚ずつ2段に並べる。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
 #stages {
-  --row: 5;
-  --card: min(17.4vw, 46vh, 400px);
+  --row: 3;
+  --card: min(27vw, 38vh, 460px);
   position: absolute;
   inset: 0;
   margin: auto;
@@ -243,7 +243,7 @@ body {
   box-shadow: inset 0 0 0 1px var(--edge-line), 0 18px 60px #0009;
   text-align: left;
 }
-#stages img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: clamp(10px, 1.8vh, 20px) }
+#stages img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: clamp(8px, 1.3vh, 16px) }
 #stages button :is(span, small) { padding-inline: clamp(12px, 1.9vmin, 24px) }
 #stages button span { display: flex; justify-content: space-between; align-items: center; font: 800 clamp(17px, 2.7vmin, 30px)/1.3 var(--ui); white-space: nowrap }
 #stages button small { margin-top: .4em; color: var(--mute); font: 500 clamp(12px, 1.6vmin, 18px)/1.45 var(--text) }
@@ -264,6 +264,7 @@ body {
   #stages button:nth-of-type(3) { animation-delay: .08s }
   #stages button:nth-of-type(4) { animation-delay: .12s }
   #stages button:nth-of-type(5) { animation-delay: .16s }
+  #stages button:nth-of-type(6) { animation-delay: .2s }
   #stages button:focus { scale: 1.025 }
   @keyframes rise { from { opacity: 0; transform: translateY(28px) } }
 }
@@ -1732,8 +1733,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .court { --pair-from: var(--pair-top) }
 }
 @media (width < 1100px) {
-  #stages { --row: 3; --card: min(29vw, 34vh, 340px) }
-  #stages img { aspect-ratio: 16 / 9 }
+  #stages { --card: min(29vw, 34vh, 340px) }
   .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) { left: 50%; translate: -50% 0 }
   #menu button small { white-space: normal }
 }

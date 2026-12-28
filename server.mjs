@@ -69,9 +69,10 @@ const mac = http.createServer(
   pages(screen, [
     'index.html',
     'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
-    'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp',
+    'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp', 'venue-space.webp',
     ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
     ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
+    ...['galaxy', 'ground', 'lights', 'floor', 'shade', 'env'].map(part => `space-${part}.webp`), 'space-stars.bin',
     'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
     'stage.js', 'finale.js', 'practice.js', 'replay.js', 'picture.js', 'models.js', 'models.bin',
