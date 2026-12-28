@@ -149,6 +149,14 @@ export function slamSound() {
   chirp(now, 96, 46, 0.8, 0.45)
   airSound(1900, 260, 0.004, 1.1, 0.36)
 }
+/** 決着のリプレイで、遅く見せる打球に重ねる重い響き。 */
+export function boomSound(smash) {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  chirp(now, smash ? 240 : 190, 34, 0.95, smash ? 0.7 : 0.5)
+  chirp(now, 74, 40, 1.2, 0.36)
+  airSound(1500, 180, 0.01, smash ? 0.8 : 0.45, 0.42)
+}
 export function rowSound(step) {
   if (sound.state !== 'running') return
   const now = sound.currentTime

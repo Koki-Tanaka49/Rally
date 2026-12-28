@@ -177,6 +177,7 @@ export const english = {
 
   // 結果
   '試合結果': 'Match result',
+  'クリックか Enter でスキップ': 'Click or press Enter to skip',
   'リスタート': 'Restart',
   '次の試合へ': 'Next match',
   '最終結果': 'Final results',
