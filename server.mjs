@@ -73,7 +73,7 @@ const mac = http.createServer(
     ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
     'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
-    'stage.js', 'finale.js', 'replay.js', 'picture.js', 'models.js', 'models.bin',
+    'stage.js', 'finale.js', 'practice.js', 'replay.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
     'game.js',
     'safety.js', 'i18n.js', 'english.js',
