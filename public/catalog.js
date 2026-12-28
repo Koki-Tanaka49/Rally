@@ -43,8 +43,10 @@ export const balls = [
 export const scenes = { intro: '登場', point: '得点', win: '勝利' }
 export const plain = { avatar: 'robot', intro: 'auto', point: 'auto', win: 'auto', ball: 'auto' }
 
-/** 持っているか。いまは全部を開放している。販売を始めるときは、ここで持ち物と照らし合わせる。 */
-export const owned = () => true
+// 体型から作り直している間、選べなくしておくアバター。
+export const remaking = new Set(avatars.slice(1).map(avatar => avatar.id))
+/** 持っているか。作り直し中のもの以外は、全部を開放している。販売を始めるときは、ここで持ち物と照らし合わせる。 */
+export const owned = id => !remaking.has(id)
 
 const motions = new Set(['auto', 'none', ...emotes.map(emote => emote.id)])
 const trails = new Set(['auto', 'none', ...balls.map(ball => ball.id)])

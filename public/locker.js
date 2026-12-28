@@ -70,7 +70,7 @@ export function locker({ styles, remember, change, closed }) {
   function fill() {
     sceneTabs.hidden = tab !== 'motion'
     grid.dataset.tab = tab
-    grid.replaceChildren(...(tab === 'avatar' ? avatars : tab === 'ball' ? [matching, standard, ...balls] : [auto, ...(scene === 'win' ? [] : [none]), ...emotes]).map(card))
+    grid.replaceChildren(...(tab === 'avatar' ? avatars.filter(({ id }) => owned(id)) : tab === 'ball' ? [matching, standard, ...balls] : [auto, ...(scene === 'win' ? [] : [none]), ...emotes]).map(card))
     mark()
     shown = undefined
     const now = grid.querySelector('[aria-pressed="true"]') ?? grid.firstChild

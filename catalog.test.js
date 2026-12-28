@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Euler, Vector3 } from 'three'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
-import { avatars, ballFor, balls, emotes, motionFor, pack, plain, scenes, unpack } from './public/catalog.js'
+import { avatars, ballFor, balls, emotes, motionFor, owned, pack, plain, scenes, unpack } from './public/catalog.js'
 import { controllerInput } from './public/input.js'
 
 // 動きの定義はブラウザ用なので、three は node_modules のもの、描画に使う部品は代わりのものを渡す。
@@ -49,7 +49,7 @@ test('動きの途中で、体と手足の位置が1コマで大きく飛ばな�
 })
 
 test('選んだ組み合わせは、保存と通信を通しても変わらない', () => {
-  for (const { id: avatar } of avatars) for (const { id } of emotes) {
+  for (const { id: avatar } of avatars.filter(({ id }) => owned(id))) for (const { id } of emotes) {
     const style = { avatar, intro: id, point: 'none', win: id, ball: 'rainbow' }
     const look = pack(style)
     assert.deepEqual(unpack(look), style)
@@ -61,7 +61,8 @@ test('選んだ組み合わせは、保存と通信を通しても変わらな�
 test('知らない見た目は標準に戻し、形の崩れたものは受け取らない', () => {
   for (const text of [undefined, null, '', 'nobody,nothing,nowhere,never,nil', 'constructor,x,y,z,w'])
     assert.deepEqual(unpack(text), plain)
-  assert.deepEqual(unpack('ace,bow,sleep,none,ice'), { avatar: 'ace', intro: 'bow', point: 'auto', win: 'auto', ball: 'ice' })
+  assert.deepEqual(unpack('robot,bow,sleep,none,ice'), { avatar: 'robot', intro: 'bow', point: 'auto', win: 'auto', ball: 'ice' })
+  for (const { id } of avatars) assert.equal(unpack(id + ',bow,bow,bow,ice').avatar, owned(id) ? id : 'robot')
   for (const look of [1, {}, 'ace', 'ace,bow,bow,bow,<b>', 'ace,bow,bow,bow', 'ace,bow,bow,bow,ice,ice', 'a'.repeat(13) + ',bow,bow,bow,ice'])
     assert.equal(controllerInput(JSON.stringify({ ready: true, stance: 'back', pose: [0, 0, 0, 1], look }), false), undefined)
 })
