@@ -1572,19 +1572,25 @@ $('#open-locker').onclick = () => {
   wardrobe.show(0, !!room || mode === 'solo')
 }
 // 着せ替え中に見せる一式。読み込みが終わるまでは、前の姿のままにする。
-let tryOn, tryOnId = 'robot'
+let tryOn, tryOnId = 'robot', tryOnReady = true
 function drawWardrobe(now) {
   const { seat, spin, wide, avatar, motion, time, again } = wardrobe.scene(now)
   if (avatar !== tryOnId) {
     tryOnId = avatar
-    outfit(avatar).then(next => { if (tryOnId === avatar) tryOn = next }, error => console.warn('アバターを読み込めません', avatar, error))
+    // 名前と違う姿を見せないよう、読み込みが済むまで舞台を空けておく。
+    tryOnReady = false
+    const show = next => { if (tryOnId === avatar) [tryOn, tryOnReady] = [next, true] }
+    outfit(avatar).then(show, error => {
+      console.warn('アバターを読み込めません', avatar, error)
+      show()
+    })
   }
   if (!finalists.visible) showStage(true, 'blue')
   if (motion && time > findEmote(motion).play + 1.3) again()
   film.pace(now)
   drawCrowd(now, 9, false, outdoors ? 0.7 : 0.4)
   const s = motion && reducedMotion.matches ? findEmote(motion).play : time
-  const view = stageShow.portrait({ seat, outfit: tryOn, motion, open: !!outdoors }, s, now, innerWidth / innerHeight,
+  const view = stageShow.portrait({ seat, away: !tryOnReady, outfit: tryOn, motion, open: !!outdoors }, s, now, innerWidth / innerHeight,
     { spin, ...(wide ? { shift: 0.23 } : { rise: 0.24 }) })
   shootStage(view)
 }

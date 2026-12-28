@@ -342,11 +342,11 @@ export function finale(parent, calm) {
     return camera
   }
   // 1人だけを映す。登場の場面と、着せ替えの画面で使う。
-  function portrait({ seat, outfit, gear = '', left = false, motion, open }, s, now, aspect, { spin = 0, shift = 0, rise = 0, push = 0 } = {}) {
+  function portrait({ seat, away = false, outfit, gear = '', left = false, motion, open }, s, now, aspect, { spin = 0, shift = 0, rise = 0, push = 0 } = {}) {
     tint.value.set(seat ? redLight : blueLight)
     cup.visible = false
     ceiling.visible = !open
-    actors.forEach(({ side }, i) => { side.visible = i === seat })
+    actors.forEach(({ side }, i) => { side.visible = i === seat && !away })
     const { side, holder, racket, body } = actors[seat]
     side.scale.x = racket.scale.x = left ? -1 : 1
     selectPaddle(racket, gear)
