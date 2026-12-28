@@ -241,94 +241,66 @@ test('同じ振りで左右に打ち分けられ、押す力、入射方向、�
   }
 })
 
-test('両面とも振り抜いた角度で台を狙え、面を真横近くまで向けると外れる', () => {
-  for (const direction of [-1, 1]) {
-    for (const side of [-1, 1]) {
-      for (const angle of [0.58, 0.7, 0.76, 0.85, 0.9]) {
-        const p = flight(center, 0, { ...shot, direction, sideTilt: side * angle })
-        assert.equal(p.result, angle === 0.9 ? 'アウト' : 'イン')
+const degrees = value => Math.sin(value * Math.PI / 180)
+// side の側へ面を angle 度向け、同じ側へ twist だけひねって x から打つ。
+const angled = (x, side, angle, twist = 0, params = {}, stroke) => flight({ ...center, x }, x / 0.54,
+  { ...shot, direction: side, sideTilt: side * degrees(angle), twist: side * twist, ...params }, 0, stroke)
+
+test('台の中央からは、面を大きく横に向けて強くひねったときだけ外れる', () => {
+  for (const side of [-1, 1]) for (const direction of [-1, 1]) for (const x of [-0.5, 0, 0.5]) {
+    for (const stroke of [undefined, 'smash', 'lob']) for (const power of [0.25, 0.6, 1]) for (const brush of [-0.8, 0]) {
+      const play = (angle, twist) => angled(x, side, angle, twist, { direction, power, brush }, stroke)
+      for (const angle of [30, 50, 65]) for (const twist of [-1, 0, 1]) {
+        const p = play(angle, twist)
+        assert.equal(p.result, 'イン')
         assert.ok(p.at(p.impact).x * side > 0)
       }
+      assert.equal(play(80, 0).result, 'イン')
+      assert.equal(play(80, 1).result, 'アウト')
     }
   }
 })
 
-test('中央では少し広く狙え、端から同じ側への強い傾きは逆角より外れやすい', () => {
-  for (const side of [-1, 1]) {
-    const play = (x, tilt) => flight({ ...center, x: x * side }, x * side / 0.54,
-      { ...shot, direction: side, sideTilt: tilt * side }).result
-    assert.equal(play(0, 0.87), 'イン')
-    assert.equal(play(0, 0.875), 'イン')
-    assert.equal(play(0, 0.88), 'アウト')
-    assert.equal(play(0, 0.885), 'アウト')
-    assert.equal(play(0.9, 0.862), 'アウト')
-    assert.equal(play(1.4, 0.905), 'アウト')
-    assert.equal(play(-1.4, 0.905), 'イン')
+test('端から同じ側へ面を向けると外れ、同じ向きにひねるほど小さな角度で外れる', () => {
+  for (const side of [-1, 1]) for (const edge of [1.4, 1.6, 2]) {
+    const out = (angle, twist) => angled(edge * side, side, angle, twist).result === 'アウト'
+    for (const twist of [-1, 0, 1]) assert.ok(!out(25, twist))
+    assert.ok(!out(40, 0))
+    assert.ok(out(40, 1))
+    assert.ok(out(50, 0))
+    // 内側へのひねりは助けにも不利にもならない。
+    assert.ok(!out(40, -1))
+    assert.ok(out(50, -1))
   }
 })
 
-test('端から同じ側を狙うと面の向きでインからアウトへ移り、中央や逆側には返せる', () => {
-  for (const side of [-1, 1]) {
-    const x = 1.4 * side
-    const play = tilt => flight({ ...center, x }, x / 0.6, { ...shot, direction: side, sideTilt: tilt * side })
-    const inside = play(0.3), outside = play(0.99)
-    assert.equal(inside.result, 'イン')
-    const landing = inside.at(inside.impact).x * side
-    assert.ok(landing > 1.3 && landing < 1.45)
-    assert.equal(play(0.4).result, 'イン')
-    assert.equal(outside.result, 'アウト')
-    assert.ok(outside.at(outside.impact).x * side > 1.6)
-    const cross = play(-0.5)
-    assert.equal(cross.result, 'イン')
-    assert.ok(cross.at(cross.impact).x * side < 0)
-    assert.equal(play(0).result, 'イン')
-    assert.equal(flight(center, 0, { ...shot, direction: side, sideTilt: 0.4 * side }).result, 'イン')
-    let previous = Infinity
-    for (const edge of [1.4, 1.6, 1.98, 2.07]) {
-      const origin = { ...center, x: side * edge }
-      const vx = origin.x / cpuLevels.expert.duration
-      assert.equal(flight(origin, vx, { ...shot, direction: side, power: 1, sideTilt: side * 0.1 }, 1).result, 'イン')
-      const outward = tilt => flight(origin, vx, { ...shot, direction: side, sideTilt: side * tilt })
-      assert.equal(outward(0.4).result, 'イン')
-      const safe = outward(0.85)
-      assert.equal(safe.result, 'イン')
-      const position = safe.at(safe.impact).x * side
-      assert.ok(position < previous)
-      previous = position
-      assert.equal(outward(0.89).result, 'イン')
-      assert.equal(outward(0.9).result, edge === 1.4 ? 'アウト' : 'イン')
-      assert.equal(outward(0.99).result, 'アウト')
-      for (const aimSide of [-1, 1]) {
-        const p = flight(origin, vx, { ...shot, direction: aimSide, sideTilt: aimSide * 0.9, twist: aimSide })
-        assert.equal(p.result, edge === 1.4 && aimSide === side ? 'アウト' : 'イン')
-        assert.ok(aimSide * p.at(p.impact).x > 1.3)
-      }
+test('端から中央や逆の角へは、大きく面を向けてひねっても返せる', () => {
+  for (const side of [-1, 1]) for (const edge of [1.4, 1.6, 2]) {
+    const cross = (angle, twist) => angled(-edge * side, side, angle, twist)
+    for (const angle of [30, 50, 70]) for (const twist of [-1, 0, 1]) {
+      const p = cross(angle, twist)
+      assert.equal(p.result, 'イン')
+      assert.ok(p.at(p.impact).x * side > 0)
     }
+    assert.equal(angled(edge * side, side, 0).result, 'イン')
   }
 })
 
-test('端から逆の角へ強く面を向けたときだけ、同方向のひねりで少し外へ伸びる', () => {
-  for (const d of [-1, 1]) {
-    const play = (tilt, twist, x = -1.6 * d) => flight({ ...center, x }, x / 0.54,
-      { ...shot, direction: d, sideTilt: tilt * d, twist: twist * d })
-    const landing = p => p.at(p.impact).x * d
-    const straight = play(0.925, 0)
-    assert.equal(straight.result, 'イン')
-    assert.equal(play(0.925, 0.5).result, 'イン')
-    const wide = play(0.925, 1)
-    assert.equal(wide.result, 'アウト')
-    const shift = landing(wide) - landing(straight)
-    assert.ok(shift > 0.03 && shift < 0.05)
-    assert.equal(landing(play(0.925, -1)), landing(straight))
-    assert.ok(Math.abs(landing(play(0.925, 0.001)) - landing(straight)) < 0.0001)
-    for (const [tilt, x] of [[0.6, -1.6 * d], [0.925, 0], [0.925, 1.6 * d]])
-      assert.equal(landing(play(tilt, 1, x)), landing(play(tilt, 0, x)))
+test('打つ位置と面の角度に応じて、着地点はなめらかに外へ伸びる', () => {
+  const landing = p => p.at(p.impact).x
+  for (const twist of [0, 1]) {
+    for (let angle = 0; angle < 80; angle++) {
+      const step = landing(angled(1.5, 1, angle + 1, twist)) - landing(angled(1.5, 1, angle, twist))
+      assert.ok(step > 0 && step < 0.12)
+    }
+    for (let x = 0; x < 1.6; x += 0.02)
+      assert.ok(Math.abs(landing(angled(x + 0.02, 1, 45, twist)) - landing(angled(x, 1, 45, twist))) < 0.05)
   }
 })
 
 test('奥へのオーバーだけ防ぎ、サイドアウト、ネット、自陣バウンドは残す', () => {
   const play = (params) => flight(center, 0, { ...shot, ...params })
-  const wide = play({ sideTilt: 0.9 })
+  const wide = play({ sideTilt: 0.99, twist: 1 })
   assert.equal(wide.result, 'アウト')
   assert.ok(wide.at(wide.impact).x > 1.6)
   const long = play({ power: 1, lift: 0.7, aim: 0.8 })
