@@ -8,6 +8,7 @@ import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
+import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import * as T from './three.module.js'
 import {
@@ -545,14 +546,14 @@ const serverTag = $('#server-tag')
 let pan = 0, closeUp = 1
 function trackBall(now, dt, state, age, smash, chance) {
   // 構え中はサーバーの手が離れる間だけ球を隠し、光源の数は保つ。
-  const server = mode === 'duel' ? players[duel.server] : playerServes(score, losses) ? home : undefined
+  const server = mode === 'duel' ? players[duel.server] : homeServes() ? home : undefined
   const appeal = server?.appeal
   ball.material.visible = state !== 'idle' || !appeal || now >= appeal.start + appeal.duration
   updateBallMarkers(chance, smash)
-  const hideServer = state !== 'idle' || (mode === 'duel' && !bothReady())
+  const hideServer = state !== 'idle' || practice || (mode === 'duel' && !bothReady())
   if (serverTag.hidden !== hideServer) serverTag.hidden = hideServer
   if (!hideServer) {
-    const opponent = mode === 'duel' ? duel.server === (guest ? 0 : 1) : !playerServes(score, losses)
+    const opponent = mode === 'duel' ? duel.server === (guest ? 0 : 1) : !homeServes()
     serverTag.classList.toggle('opponent', opponent)
   }
   const elapsed = now - (mode === 'duel' ? duel.since : since)
@@ -682,7 +683,7 @@ const levelName = level => [levelNames[Object.keys(levelNames).find(name => cpuL
 function showLevel(streak) {
   say(levelBadge, 'CPU {0}', levelName(challengeLevel(streak)))
 }
-const selectedLevel = (streak = soloStreak) => soloChallenge ? challengeLevel(streak) : cpuLevels[difficulty.querySelector(':checked').value]
+const selectedLevel = (streak = soloStreak) => practice ? cpuLevels.easy : soloChallenge ? challengeLevel(streak) : cpuLevels[difficulty.querySelector(':checked').value]
 // クリック後はすぐに↑とスペースで打てる。Tabで選択中はラジオボタンのキー操作を優先。
 difficulty.onclick = e => {
   if (e.detail && e.target.matches('input')) e.target.blur()
@@ -835,7 +836,7 @@ function soloRoll(x) {
   return defense.rollDirection || defense.missRoll
 }
 
-function feed(now, origin, trajectory) {
+function feed(now, origin, trajectory, given) {
   phase = 'in'
   earlyReturn = undefined
   bounced = firstBounce = false
@@ -855,7 +856,7 @@ function feed(now, origin, trajectory) {
     driveDuration = undefined
     to = trajectory.at(trajectory.impact).x
   } else {
-    const drive = cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random(),
+    const drive = given ?? cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random(),
       { lastX, lastDuration: driveDuration, counter: path?.isSmash, rolled: home.rollDirection })
     driveDuration = drive.duration
     to = drive.x
@@ -866,6 +867,92 @@ function feed(now, origin, trajectory) {
 let soloChallenge, soloStreak, soloEffect
 function soloOver() {
   return !soloChallenge ? gameOver(score, losses) : score + losses > 0
+}
+// 練習は soloChallenge と同じく1人用の一種。CPUが同じ球を出し続け、点数は数えない。
+let practice = false
+const homeServes = () => !practice && playerServes(score, losses)
+const practicePanel = $('#practice'), lessonPicker = $('#lessons'), verdictBoard = $('#verdict')
+for (const [value, { name }] of Object.entries(lessons)) {
+  const option = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span')
+  Object.assign(input, { type: 'radio', name: 'lesson', value, autocomplete: 'off', checked: value === 'fore' })
+  say(text, name)
+  option.append(input, text)
+  lessonPicker.append(option)
+}
+const lessonName = () => lessonPicker.querySelector(':checked').value
+let hit = false, whiffed, combo = 0, byKey = false
+function showLesson() {
+  const lesson = lessons[lessonName()]
+  say($('#lesson-name'), lesson.name)
+  say($('#lesson-how'), ...howTo(lesson, home.side.scale.x < 0))
+}
+lessonPicker.onchange = () => {
+  showLesson()
+  combo = 0
+  verdictBoard.hidden = true
+  readyForServe(performance.now())
+}
+lessonPicker.onclick = e => {
+  if (e.detail && e.target.matches('input')) e.target.blur()
+}
+// スマホの準備ができるまで球を出さない。キーボードでは ↑ で始める。
+const drillReady = now => home.stance ? now >= (goAt ?? 0) + 500 : byKey
+function startByKey() {
+  if (home.stance || phase !== 'idle') return
+  byKey = true
+  selectMusic('rally')
+}
+function nextBall() {
+  hit = false
+  whiffed = undefined
+  verdictBoard.hidden = true
+}
+function whiff(kind) {
+  whiffed = kind
+  combo = 0
+  showNote(missed(lessonName(), kind))
+}
+function swungLate(shot, now) {
+  if (!practice || phase !== 'point' || hit || whiffed || shot.nearOnly || now - pointAt > 500) return
+  whiff('late')
+  missSwing(home, shot, now)
+}
+function showVerdict(verdict) {
+  hit = true
+  combo = verdict.good ? combo + 1 : 0
+  showNote(verdict)
+  if (!verdict.good) return
+  rowSound(Math.min(combo, 5))
+  if (combo % 5) return
+  celebrate(performance.now())
+  if (!reducedMotion.matches) throwConfetti(true)
+}
+// 打った球は落ちた所で、打てなかった球は通り過ぎた所で終える。
+function finishBall() {
+  if (!hit) {
+    if (whiffed) return
+    combo = 0
+    showNote(missed(lessonName(), undefined, home.side.scale.x < 0))
+  } else if (path.result !== 'イン') showNote(fault(path.result))
+}
+function showNote({ word, place, good, perfect, tip }) {
+  verdictBoard.hidden = true
+  void verdictBoard.offsetWidth // 同じ言葉が続いても、毎回出し直す。
+  verdictBoard.dataset.grade = perfect ? 'perfect' : good ? 'good' : 'retry'
+  say(verdictBoard.querySelector('strong'), word)
+  const meter = verdictBoard.querySelector('.meter')
+  meter.hidden = place === undefined
+  meter.style.setProperty('--place', place ?? 0)
+  say(verdictBoard.querySelector('p'), ...(tip ?? ['']))
+  const run = verdictBoard.querySelector('small')
+  run.hidden = combo < 2
+  say(run, '{0}回連続', combo)
+  verdictBoard.hidden = false
+}
+// 返した球が体を通り抜けないよう、CPUは着地点の反対側へよける。
+function stepAside(dt) {
+  const { x } = path.at(path.impact)
+  cpuPoint.x = T.MathUtils.damp(cpuPoint.x, x > -0.2 ? -1.15 : 0.75, 7, dt)
 }
 const spotlights = document.querySelectorAll('.spotlight')
 const projectedBall = new T.Vector3()
@@ -972,7 +1059,7 @@ function readyForServe(now) {
   home.missX = undefined
   home.rollDirection = 0
   home.strikeFace = undefined
-  const mine = playerServes(score, losses)
+  const mine = homeServes()
   // CPUは自分のサーブごとに表と裏を交互に使う。レットなら同じ面でやり直す。
   const total = score + losses
   const firstServe = total < 20 ? total % 2 === 0 : total % 4 === 1
@@ -1070,6 +1157,10 @@ function begin(now = performance.now()) {
     rig.body.reset()
   }
   resetTally()
+  combo = 0
+  byKey = false
+  nextBall()
+  if (practice) showLesson()
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0
@@ -1102,6 +1193,7 @@ function point(now, winner) {
   phase = 'point'
   earlyReturn = undefined
   pointAt = now
+  if (practice) return finishBall()
   if (winner === 'player') score++
   if (winner === 'cpu') losses++
   if (winner !== 'let') record(winner === 'player' ? 0 : 1, soloStreak, winner === 'player' ? path?.isSmash : cpuPath?.isSmash)
@@ -1111,27 +1203,34 @@ function point(now, winner) {
 }
 function throwBall(now) {
   tally.from ??= performance.now()
+  if (practice) verdictBoard.hidden = true // トスの間は相手の手元を見せる。
   tossSound()
   document.body.classList.remove('solo-pairing')
-  if (!playerServes(score, losses)) cpuLevel = selectedLevel()
+  if (!homeServes()) cpuLevel = selectedLevel()
   phase = 'toss'
   since = now
   home.hitAt = -Infinity
 }
 function requestToss() {
-  if (phase !== 'idle' || !playerServes(score, losses) || performance.now() < goAt) return
+  if (practice) return startByKey()
+  if (phase !== 'idle' || !homeServes() || performance.now() < goAt) return
   if (!home.stance) selectMusic('rally')
   throwBall(performance.now())
 }
 function positionToss(now) {
-  const mine = playerServes(score, losses)
+  const mine = homeServes()
   const t = toss.time((now - since) / 1000, mine)
   ball.position.y = toss.height(t)
   if (!mine) {
     const move = T.MathUtils.smoothstep(t, 0.73, 1)
     cpuPoint.x = (cpuFront ? -0.55 : 0.55) * (1 - move)
     cpuPoint.y = T.MathUtils.lerp(1.55, toss.height(1), move)
-    if (t >= 1) {
+    if (t >= 1 && practice) {
+      ball.position.y = toss.height(1)
+      const { drive, trajectory } = lessonBall(lessons[lessonName()], home.side.scale.x < 0)
+      feed(now, ball.position, trajectory, drive)
+      nextBall()
+    } else if (t >= 1) {
       const service = serve(toss.height(1), {
         direction: cpuFront ? 1 : -1,
         power: cpuLevel.power + Math.random() * Math.min(0.15, 1 - cpuLevel.power),
@@ -1174,7 +1273,7 @@ function swing(shot) {
   const rotation = shot.rotation ?? home.wrist.clone()
   const now = performance.now()
   if (phase === 'toss') {
-    if (!playerServes(score, losses) || !toss.canHit(shot)) return
+    if (!homeServes() || !toss.canHit(shot)) return
     const age = positionToss(now)
     if (phase !== 'toss') return
     if (age < toss.start) return missSwing(home, shot, now, false)
@@ -1183,12 +1282,14 @@ function swing(shot) {
       return
     }
   } else {
-    if (phase !== 'in') return
-    incoming(now, now - since)
-    if (phase !== 'in') return
+    if (phase === 'in') incoming(now, now - since)
+    if (phase !== 'in') return swungLate(shot, now)
     if (shot.nearOnly && (!bounced || !nearHand(ball.position.z) || !canReturn(shot))) return
     const bounce = since + bounceTime() * 1000
-    if (bounce - now > returnLeadMs) return missSwing(home, shot, now)
+    if (bounce - now > returnLeadMs) {
+      if (practice) whiff('early')
+      return missSwing(home, shot, now)
+    }
     const hand = since + (cpuPath?.receiveAt ?? driveDuration) * 1000
     const contact = contactTime(shot, now, bounce, hand)
     if (!bounced || contact > now) {
@@ -1297,6 +1398,10 @@ function returnBall(now, shot, defense) {
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
     path = home.stretch ? stretchLob(ball.position, incomingX, shot, timing)
       : flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
+    if (practice) showVerdict(judge(lessonName(), {
+      shot, at: (earlyReturn?.start ?? now) - since, path,
+      incoming: { bounce, hand, second: cpuPath?.second, smashAt: cpuPath?.smashAt },
+    }))
   }
   impact.position.copy(ball.position)
   if (shot.slot === undefined) hitBall(shot.power, path.isSmash, selectedGear(0))
@@ -1313,7 +1418,7 @@ function returnBall(now, shot, defense) {
   if (!expertMatch()) homeRollStreak = 0
   cpuStart.copy(cpuPoint)
   startFront = cpuFront
-  receive = path.result === 'イン' ? cpuReceive(cpuLevel, cpuStart.x, path, previousLevel === cpuLevel ? receive?.rollStreak : 0, soloChallenge) : undefined
+  receive = path.result === 'イン' && !practice ? cpuReceive(cpuLevel, cpuStart.x, path, previousLevel === cpuLevel ? receive?.rollStreak : 0, soloChallenge) : undefined
 }
 function serveBounce(service, t) {
   if (!firstBounce && t >= service.first) {
@@ -1323,12 +1428,12 @@ function serveBounce(service, t) {
 }
 function outgoing(now, seconds) {
   if (path.first !== undefined) serveBounce(path, seconds)
-  const t = Math.min(seconds, path.catchAt)
+  const t = practice ? seconds : Math.min(seconds, path.catchAt)
   ball.position.copy(path.at(t))
   if (phase === 'out' && seconds >= path.impact) {
     if (['イン', '自陣に落下', 'レット'].includes(path.result)) tableHit(1.03)
     if (path.result === 'レット') return point(now, 'let')
-    if (path.result !== 'イン') return point(now, 'cpu')
+    if (practice || path.result !== 'イン') return point(now, 'cpu')
     if (!firstBounce) countReturn()
     phase = 'bounce'
   }
@@ -1545,6 +1650,7 @@ function setHand(rig, left) {
   rig.stanceX *= -1
   rig.hitAt = -Infinity
   rig.lean = rig.shownStretch = rig.rollDirection = rig.stretch = 0
+  if (practice) showLesson()
 }
 hands.forEach((hand, slot) => {
   hand.onchange = e => setHand(players[guest ? 1 : slot], e.target.value === 'left')
@@ -1583,7 +1689,8 @@ function sideName(slot) {
   if (mode === 'duel') return [slot ? '2P' : '1P']
   return [slot ? 'CPU' : '自分']
 }
-function choose(next, challenge = false) {
+function choose(next, challenge = false, drills = false) {
+  practice = drills
   duel.challenge = next === 'duel' && challenge
   soloChallenge = next === 'solo' && challenge
   $('#losses').hidden = challenge
@@ -1612,8 +1719,9 @@ function choose(next, challenge = false) {
   $('#menu').hidden = next !== 'menu'
   stages.hidden = true
   $('#navigation').hidden = next === 'menu'
-  points.hidden = next === 'menu'
-  difficulty.hidden = next !== 'solo' || challenge
+  points.hidden = next === 'menu' || practice
+  difficulty.hidden = next !== 'solo' || challenge || practice
+  practicePanel.hidden = lessonPicker.hidden = !practice
   levelBadge.hidden = !soloChallenge
   say($('#hits-label'), ...sideName(0))
   say($('#misses-label'), ...sideName(1))
@@ -1788,7 +1896,7 @@ function showOpponents(challenge) {
   $('#solo').hidden = $('#versus').hidden = false
   say($('#challenge-title'), 'ラリーチャレンジ')
   $('#challenge-title').hidden = !challenge
-  $('#challenge').hidden = challenge
+  $('#challenge').hidden = $('#drills').hidden = challenge
   say($('#solo span'), challenge ? 'CPU' : 'CPU戦')
   say($('#versus span'), challenge ? '対人' : '対人戦')
   const title = challenge ? 'ラリーチャレンジ' : 'CPU戦'
@@ -1803,7 +1911,7 @@ function showOpponents(challenge) {
 function showVersus(single = false) {
   showMenu()
   showScene('versus')
-  $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = true
+  $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = $('#drills').hidden = true
   say($('#challenge-title'), single ? '1回勝負' : '対人戦')
   $('#challenge-title').hidden = $('#navigation').hidden = false
   $('#single').hidden = $('#cup').hidden = single
@@ -1909,6 +2017,7 @@ function showChallenge() {
   $('#solo').focus({ preventScroll: true })
 }
 $('#challenge').onclick = showChallenge
+$('#drills').onclick = () => showStages({ title: '打ち方の練習', start: () => choose('solo', false, true), back: menu })
 $('#home').onclick = $('#quit').onclick = leave
 $('#back').onclick = async () => {
   if (!stages.hidden) return stagePick.back()
@@ -2029,7 +2138,7 @@ function receiveInput(msg, now = performance.now(), lag) {
       duel.resetBall()
     } else if (rig.stance) duel.turn(msg.slot, msg.stance)
   } else if (mode === 'solo' && rig === home) {
-    if (!msg.ready && rig.stance && phase === 'toss' && playerServes(score, losses))
+    if (!msg.ready && rig.stance && phase === 'toss' && homeServes())
       readyForServe(performance.now())
     switchedFace = rig.stance && msg.stance
     if (!msg.ready) earlyReturn = undefined
@@ -2252,7 +2361,7 @@ function frame(now) {
   }
   const elapsed = Math.max(0, now - since)
   if (phase === 'point') {
-    if (now - pointAt >= 1100 && !soloOver()) {
+    if (now - pointAt >= (practice && hit ? 900 : 1100) && !soloOver()) {
       readyForServe(now)
     } else if (path) {
       ball.position.copy(path.at(Math.min(elapsed / 1000, path.impact + 0.75)))
@@ -2261,7 +2370,7 @@ function frame(now) {
       ball.position.z += 3 * dt
     }
   } else if (phase === 'idle') {
-    if (!playerServes(score, losses) && elapsed >= 550) throwBall(now)
+    if (practice ? elapsed >= 300 && drillReady(now) : !homeServes() && elapsed >= 550) throwBall(now)
   } else if (phase === 'toss') {
     positionToss(now)
   } else if (path) {
@@ -2270,7 +2379,8 @@ function frame(now) {
     incoming(now, elapsed)
   }
   if (drawFinale(now)) return
-  const mine = playerServes(score, losses)
+  if (practice && path) stepAside(dt)
+  const mine = homeServes()
   // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
   const tossAge = phase === 'idle' ? 0 : phase === 'toss' ? toss.time(Math.max(0, now - since) / 1000, mine) : undefined
   let targetX = path ? from : home.missX ?? to

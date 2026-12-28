@@ -109,6 +109,11 @@
         <span>ラリーチャレンジ</span>
         <small>何回つなげるかに挑む</small>
       </button>
+      <button id="drills" type="button">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="7"/><circle cx="16" cy="16" r="1.5"/></svg>
+        <span>打ち方の練習</span>
+        <small>同じ球を何度も打ち、コツをつかむ</small>
+      </button>
     </main>
     <p id="keys" aria-hidden="true"><kbd></kbd><kbd></kbd>選ぶ<kbd>Enter</kbd>決定<span><kbd>Esc</kbd>トップへ</span></p>
     <section id="stages" aria-labelledby="stage-title" hidden>
@@ -298,6 +303,16 @@
       <label><input type="radio" name="cpu" value="hard" autocomplete="off" />強</label>
       <label><input type="radio" name="cpu" value="expert" autocomplete="off" />最強</label>
     </div>
+    <div id="lessons" hidden role="radiogroup" aria-label="練習する打ち方"></div>
+    <section id="practice" hidden aria-label="打ち方の練習">
+      <p><b id="lesson-name"></b><span id="lesson-how"></span></p>
+      <div id="verdict" role="status" hidden>
+        <strong></strong>
+        <div class="meter" aria-hidden="true"><span>早い</span><i></i><span>遅い</span></div>
+        <p></p>
+        <small></small>
+      </div>
+    </section>
     <div id="intro" hidden aria-live="polite"></div>
     <audio src="./menu.mp3" preload="none" loop></audio>
     <div id="connections">

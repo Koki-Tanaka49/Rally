@@ -29,6 +29,7 @@ Web試用版ではPCとスマホをインターネットにつなぎます。ス
 | 対人戦・1回勝負 | 2台 | 1人1台を持ち、11点以上で2点差をつけたら勝ち |
 | 対人戦・トーナメント | 2台 | 2〜8人の名前と利き手を登録。1台のPCで試合ごとにスマホを渡し、各自のラケットを選択。大会の結果はトップに戻るか再読み込みすると消えます |
 | ラリーチャレンジ | 1台または2台 | CPUまたは友達と、ラリーが何回続くかに挑戦 |
+| 打ち方の練習 | 1台 | 点数なしで同じ球を何度も打ち、タイミングと振り方を1球ごとに確かめる |
 
 ## 遠くの人と対戦する（Web版）
 
@@ -95,6 +96,7 @@ npm run build
 | QRの発行、WebRTC接続、相互認証 | [connection.js](web/connection.js) · [proof.js](web/proof.js) |
 | センサーの取得、スイング判定、打球のフィードバック | [phone.js](public/phone.js) · [motion.js](public/motion.js) |
 | 試合の進行、対人戦、ボールの軌道 | [game.js](public/game.js) · [duel.js](public/duel.js) · [physics.js](public/physics.js) |
+| 練習の球出しと評価 | [practice.js](public/practice.js) |
 | 勝者の決めポーズと結果画面の演出 | [finale.js](public/finale.js) |
 | 会場、映り込み、仕上げの描画 | [stage.js](public/stage.js) · [picture.js](public/picture.js) · [models.js](public/models.js) |
 
@@ -106,6 +108,6 @@ npm run build
 
 Node.js 24 で `npm ci` を実行し、`npx wrangler@4.175.0 dev --local` で確認します。Wrangler が `npm run build:cloudflare` を実行し、静的ファイルを `dist-cloudflare/` に生成します。既存の Vercel 用ビルドは `dist/` のままです。
 
-トップの「全世界累計試合数」は、集計開始後に決着したCPU戦と対人戦をSQLite-backed Durable Objectに保存します。遠隔対戦はホストのみが送信します。ラリーチャレンジと途中退出は含みません。公開後は `GET /api/matches` の `total` に1000を加えた値がトップに「回」付きで表示されることを確認します。
+トップの「全世界累計試合数」は、集計開始後に決着したCPU戦と対人戦をSQLite-backed Durable Objectに保存します。遠隔対戦はホストのみが送信します。ラリーチャレンジ、打ち方の練習、途中退出は含みません。公開後は `GET /api/matches` の `total` に1000を加えた値がトップに「回」付きで表示されることを確認します。
 
 Workers Free のアカウントで、Rally 用の Worker に `CF_ACCOUNT_ID`、`CF_ANALYTICS_TOKEN`、`TURN_KEY_ID`、`TURN_KEY_API_TOKEN` を暗号化されたシークレットとして設定します。初回はリポジトリ外の非公開 JSON を `wrangler deploy --secrets-file` で同時に登録できます。更新時は `npx wrangler@4.175.0 deploy` を使います。公開後にトップと `/phone.html` の表示、同一オリジンからの `POST /api/turn` で中継用の鍵が発行されることを確認してください。設定不足や利用量取得エラー時には直接接続のみになります。TURN の無料枠と上記の発行停止条件は同じアカウントの Vercel 版と共有します。

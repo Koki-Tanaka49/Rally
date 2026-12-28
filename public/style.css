@@ -205,6 +205,7 @@ body {
   #menu button { transition: transform .16s ease-out; animation: slide-in .34s cubic-bezier(.2, .8, .3, 1) backwards }
   #menu button:nth-of-type(2n) { animation-delay: .05s }
   #menu button#challenge { animation-delay: .1s }
+  #menu button#drills { animation-delay: .15s }
   #menu button:focus { transform: translateX(12px) }
   #menu button:focus:active { transform: translateX(16px) scale(.99) }
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
@@ -462,7 +463,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 .hand label:hover { color: white }
 .hand label:has(:checked) { background: var(--team, var(--blue)); color: white }
-#difficulty input, .hand input {
+#difficulty input, #lessons input, .hand input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1058,7 +1059,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   }
   @keyframes point-out { to { opacity: 0 } }
 }
-#challenge-level, #difficulty {
+#challenge-level, #difficulty, #lessons {
   position: absolute;
   bottom: var(--edge);
   left: var(--edge);
@@ -1080,7 +1081,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font-size: clamp(16px, 2.4vmin, 24px);
 }
 #difficulty span { margin: 0 12px; color: white; font: 800 20px/1 var(--display) }
-#difficulty label {
+#difficulty label, #lessons label {
   position: relative;
   display: grid;
   place-items: center;
@@ -1089,8 +1090,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   padding: 0 8px;
   border-radius: 4px;
 }
-#difficulty label:hover { background: #1e3254; color: white }
-#difficulty label:has(:checked) { color: white; background: var(--blue) }
+#difficulty label:hover, #lessons label:hover { background: #1e3254; color: white }
+#difficulty label:has(:checked), #lessons label:has(:checked) { color: white; background: var(--blue) }
 #server-tag {
   --center: 50vw;
   /* 各視点の中央を基準に、画角が広がる細い画面では横幅に合わせる。 */
@@ -1170,6 +1171,106 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   from { scale: 1.15 }
   65% { opacity: 1 }
   to { scale: .94; opacity: 0 }
+}
+
+/* ---- 打ち方の練習 ---- */
+#lessons label { padding: 0 14px; white-space: nowrap }
+.solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #practice { display: none }
+#practice {
+  position: absolute;
+  top: var(--edge);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+  text-align: center;
+}
+#practice > p {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  max-width: calc(100vw - 2 * var(--edge) - 260px);
+  margin: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  font: 800 clamp(14px, 2.1vmin, 22px)/1.35 var(--ui);
+}
+#lesson-name { align-self: stretch; display: grid; place-items: center; padding: 0 1em; background: var(--blue); white-space: nowrap }
+#lesson-how { padding: .4em 1.1em }
+#verdict {
+  --tone: #dfe8f8;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  margin-top: clamp(6px, 1.6vh, 18px);
+  padding: .4em 15vw .9em;
+  font: 800 clamp(15px, 2.7vmin, 30px)/1.3 var(--ui);
+}
+#verdict::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: skewY(-1.5deg);
+  background: linear-gradient(90deg, transparent, #071022d9 24% 76%, transparent);
+}
+#verdict[data-grade="good"] { --tone: var(--ice) }
+#verdict[data-grade="perfect"] { --tone: #ffc545 }
+#verdict[data-grade="perfect"]::before { background: linear-gradient(90deg, transparent, #7a2c00e6 24% 76%, transparent) }
+#verdict strong {
+  color: var(--tone);
+  font: 800 clamp(38px, 9vmin, 104px)/1.12 var(--display);
+  white-space: nowrap;
+  text-shadow: 0 .04em 0 #0008, 0 0 .5em color-mix(in srgb, var(--tone) 45%, transparent);
+}
+#verdict .meter {
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  margin: .1em 0 .45em;
+  color: var(--mute);
+  font-size: max(.62em, 12px);
+}
+#verdict .meter i {
+  position: relative;
+  width: clamp(170px, 32vmin, 340px);
+  height: 10px;
+  border-radius: 5px;
+  /* 中央の2割が「ぴったり」の範囲。 */
+  background: linear-gradient(90deg, #35507f 40%, #ffc545 0 60%, #35507f 0);
+}
+#verdict .meter i::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 50% * var(--place));
+  width: 8px;
+  height: 26px;
+  border-radius: 4px;
+  background: white;
+  box-shadow: 0 0 0 3px #071022;
+  transform: translate(-50%, -50%);
+}
+#verdict p { margin: 0 }
+#verdict small { margin-top: .2em; color: #ffc545; font-size: .8em }
+@media (prefers-reduced-motion: no-preference) {
+  #verdict:not([hidden]) { animation: verdict-in .2s ease-out }
+  #verdict[data-grade="perfect"] strong { animation: slam-in .3s cubic-bezier(.2, 1.5, .4, 1) }
+  @keyframes verdict-in { from { opacity: 0; scale: .92 } }
+  @keyframes slam-in { from { scale: 1.9 } }
+}
+@media (width < 940px) {
+  #practice { top: var(--after-back) }
+  #practice > p { max-width: calc(100vw - 2 * var(--edge)) }
+  #lessons label { padding: 0 8px; min-width: 0; font-size: 13px }
+}
+@media (width < 700px) {
+  #lessons { right: calc(var(--edge) + 58px); overflow-x: auto }
 }
 
 /* ---- 結果 ----
