@@ -313,8 +313,9 @@ export function camera(renderer, scene) {
   // メニューを見ている間にシェーダーを用意し、最初の1球で引っかからないようにする。
   function warm(source) {
     renderer.setRenderTarget(film)
-    renderer.compileAsync(scene, source).catch(() => {})
+    const ready = renderer.compileAsync(scene, source).catch(() => {})
     renderer.setRenderTarget(null)
+    return ready
   }
   return {
     surface, discard, shoot, pace, warm,
