@@ -1623,14 +1623,94 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   #safety figure { width: 100%; font-size: 2.6vh }
   #safety svg { height: 18vh }
 }
-.pc-notice {
-  display: grid;
+/* 見出しの上までを映像に使い、下端を背景に溶かす。 */
+.welcome { min-height: 100dvh; overflow-x: hidden }
+#welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  max-width: 480px;
   min-height: 100dvh;
-  align-items: end;
-  padding: 0 24px 16vh;
-  text-align: center;
-  background: linear-gradient(0deg, var(--ink) 18%, transparent 60%), url(/title.webp) 64% 0 / cover;
-  font: 800 22px/1.6 var(--ui);
+  margin: auto;
+  padding: 0 24px calc(18px + env(safe-area-inset-bottom));
+}
+#welcome [hidden] { display: none }
+#welcome p span { display: inline-block }
+#welcome video {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 8 / 9;
+  object-fit: cover;
+  -webkit-mask: linear-gradient(#000 74%, transparent);
+  mask: linear-gradient(#000 74%, transparent);
+}
+#welcome h1 { position: absolute; z-index: 1; top: calc(14px + env(safe-area-inset-top)); left: 24px; margin: 0; width: 112px; line-height: 0; filter: drop-shadow(0 2px 8px #000a) }
+#welcome section { position: relative; margin-top: min(92vw, 442px, max(66vw, 48dvh)) }
+#welcome h2 { margin: 0; font: 800 clamp(32px, 10.2vw, 48px)/1.18 var(--ui); letter-spacing: -.02em; text-shadow: 0 2px 18px var(--ink), 0 0 4px var(--ink) }
+#welcome h2 span { display: block }
+#welcome h2 span + span { color: var(--orange) }
+#welcome p { margin: 10px 0 0; color: var(--mute); font: 500 15px/1.6 var(--text) }
+#welcome #invited { display: inline-block; margin: 0 0 10px; padding: 6px 14px; background: var(--board); color: white; font: 800 14px/1.4 var(--ui) }
+#welcome #invited[hidden] { display: none }
+#welcome button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--edge-line);
+  border-radius: 10px;
+  background: var(--field);
+  color: white;
+  font: 800 15px/1.3 var(--ui);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#welcome button:active { transform: scale(.97) }
+#welcome button:focus-visible { outline: 3px solid var(--ice); outline-offset: 3px }
+#welcome #send, #welcome #send[hidden] + #copy {
+  position: relative;
+  overflow: hidden;
+  min-height: 58px;
+  margin-top: 16px;
+  border: 0;
+  background: linear-gradient(180deg, #ffa53f, var(--orange) 55%, #f0740a);
+  color: #1d0b00;
+  font-size: 18px;
+}
+#send svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round }
+#welcome #address { display: grid; margin-top: 12px; text-align: center; font-size: 13px }
+#welcome #address[hidden] { display: none }
+#address b { color: white; font-size: 15px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all }
+#welcome ol { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; margin: 16px 0 0; padding: 14px 0 0; border-top: 1px solid var(--edge-line); list-style: none; counter-reset: step }
+#welcome li { counter-increment: step; font: 800 12px/1.4 var(--ui) }
+#welcome li::before { content: counter(step); display: block; color: var(--orange); font: 800 26px/1 var(--display) }
+@media (orientation: landscape) and (max-height: 500px) {
+  #welcome { max-width: 860px; padding-left: 48%; justify-content: center }
+  #welcome video { width: 46%; top: 0; bottom: 0; margin-block: auto }
+  #welcome section { margin: 12px 0 0 }
+  #welcome h2 { font-size: 30px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #welcome h2 span { animation: serve .55s cubic-bezier(.16, 1, .3, 1) backwards }
+  #welcome h2 span + span { animation-delay: .14s }
+  #send::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 34%;
+    background: linear-gradient(100deg, transparent, #fff9, transparent);
+    transform: translateX(-140%);
+    animation: gleam 5s 1.4s ease-in-out infinite;
+  }
+  @keyframes serve { from { opacity: 0; transform: translateX(-60px) skewX(-14deg) } }
+  @keyframes gleam { 18%, to { transform: translateX(420%) } }
 }
 
 /* ---- 小さい窓 ---- */

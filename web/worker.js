@@ -1,4 +1,5 @@
 import turn from '../api/turn.js'
+import { partial } from './partial.js'
 import config from '../vercel.json' with { type: 'json' }
 
 export class MatchCounter {
@@ -15,6 +16,7 @@ export class MatchCounter {
 
 async function route(request, env) {
   const { pathname, origin } = new URL(request.url)
+  if (pathname === '/welcome.mp4') return partial(request, await env.ASSETS.fetch(request))
   if (pathname === '/api/turn') return turn.fetch(request)
   if (pathname !== '/api/matches') return new Response(null, { status: 404 })
   if (!['GET', 'POST'].includes(request.method))
