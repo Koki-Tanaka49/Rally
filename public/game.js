@@ -7,13 +7,14 @@ import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
 import { Duel } from './duel.js'
-import { avatars, motionFor, pack, plain, unpack } from './catalog.js'
+import { avatars, ballFor, motionFor, pack, plain, unpack } from './catalog.js'
 import { findEmote } from './emotes.js'
 import { locker } from './locker.js'
 import { outfit } from './looks.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
+import { trail } from './trail.js'
 import { recorder, timeline, shot as replayShot } from './replay.js'
 import * as T from './three.module.js'
 import {
@@ -518,13 +519,29 @@ function ballTrail() {
   }
   return { sampleTrail, drawTrail }
 }
-const { sampleTrail, drawTrail } = ballTrail()
+const plainTrail = ballTrail(), flair = trail(court, ball, matchMedia('(prefers-reduced-motion: reduce)').matches)
+const emberLight = new T.Color(0xff6214)
+/** 球を、最後に打った選手のエフェクトに替える。CPUの球は標準のままにする。 */
+function wearBall(slot) {
+  flair.wear(mode === 'duel' || !slot ? ballFor(styleOf(slot)) : undefined)
+  if (flair.on) spill.color.setHex(flair.tint)
+  else spill.color.copy(emberLight)
+}
+function sampleTrail(now, active, smash) {
+  plainTrail.sampleTrail(now, active && !flair.on, smash)
+  flair.step(now, active, smash)
+}
+function drawTrail(sizeAt) {
+  plainTrail.drawTrail(sizeAt)
+  flair.draw(sizeAt)
+}
 
 function depthSize(side, z) {
   const depth = T.MathUtils.inverseLerp(-2.5, 2.5, side * z)
   return T.MathUtils.lerp(0.88, 1.42, T.MathUtils.clamp(depth, 0, 1))
 }
 
+let landed, launched
 // 描画フレーム間に弾んでも、波紋は球を追わず着地点に残す。
 function drawRipple(state, t) {
   ripple.visible = false
@@ -545,6 +562,13 @@ function drawRipple(state, t) {
   if (Math.abs(x) > 1.6 || Math.abs(z) > 2.5) return
   const side = vs && duel.source ? -1 : 1
   ripple.position.set(side * x, 1.035, !vs && cpuPath ? -z : side * z)
+  ripple.material.color.setHex(flair.tint ?? 0x89faff)
+  // 同じ着台では1度だけ散らす。
+  const landing = contact + (vs ? duel.since : since)
+  if (landing !== landed) {
+    landed = landing
+    flair.burst(ripple.position, 0.7)
+  }
   ripple.scale.setScalar(0.13 + 0.27 * progress)
   ripple.material.opacity = 0.95 * (1 - progress)
   ripple.visible = true
@@ -564,11 +588,18 @@ function trackBall(now, dt, state, age, smash, chance) {
     const opponent = mode === 'duel' ? duel.server === (guest ? 0 : 1) : !homeServes()
     serverTag.classList.toggle('opponent', opponent)
   }
-  const elapsed = now - (mode === 'duel' ? duel.since : since)
+  const started = mode === 'duel' ? duel.since : since, elapsed = now - started
+  const struck = state === 'out' || state === 'in' || state === 'flight'
+  if (struck || state === 'toss' || state === 'idle')
+    wearBall(mode === 'duel' ? (state === 'flight' ? duel.source : duel.server) : state === 'out' ? 0 : state === 'in' ? 1 : Number(!homeServes()))
+  if (struck && launched !== started) {
+    launched = started
+    flair.burst(impact.position, smash ? 1.6 : 1)
+  }
   drawRipple(state, elapsed / 1000)
   const fade = state === 'out' || state === 'in' || state === 'flight'
     ? 1 - T.MathUtils.clamp(elapsed / (smash ? 205 : 145), 0, 1) : 0
-  impact.visible = fade > 0
+  impact.visible = fade > 0 && !flair.on
   impact.scale.setScalar((smash ? 1.85 : 1.05) * (1 - 0.62 * fade))
   impact.material.opacity = fade
   spill.intensity = ball.material.visible ? 0.036 + (smash ? 0.29 : 0.12) * fade * fade : 0
@@ -1562,6 +1593,7 @@ const wardrobe = locker({
     if (mode !== 'menu' && !(room && slot)) dress(room ? Number(guest) : slot)
   },
   closed() {
+    showBall()
     showStage(false)
     if (mode === 'menu') $('#open-locker').focus({ preventScroll: true })
   },
@@ -1574,7 +1606,7 @@ $('#open-locker').onclick = () => {
 // 着せ替え中に見せる一式。読み込みが終わるまでは、前の姿のままにする。
 let tryOn, tryOnId = 'robot', tryOnReady = true
 function drawWardrobe(now) {
-  const { seat, spin, wide, avatar, motion, time, again } = wardrobe.scene(now)
+  const { seat, spin, wide, avatar, motion, time, again, ball: sample } = wardrobe.scene(now)
   if (avatar !== tryOnId) {
     tryOnId = avatar
     // 名前と違う姿を見せないよう、読み込みが済むまで舞台を空けておく。
@@ -1592,7 +1624,39 @@ function drawWardrobe(now) {
   const s = motion && reducedMotion.matches ? findEmote(motion).play : time
   const view = stageShow.portrait({ seat, away: !tryOnReady, outfit: tryOn, motion, open: !!outdoors }, s, now, innerWidth / innerHeight,
     { spin, ...(wide ? { shift: 0.23 } : { rise: 0.24 }) })
+  showBall(sample, now)
   shootStage(view)
+}
+// 着せ替えでは、選んだ球を選手の周りに回して見せる。
+let sampleBall, sampleFlair, lap
+function showBall(style, now) {
+  if (!style) {
+    if (sampleBall?.visible) {
+      sampleBall.visible = false
+      sampleFlair.wear()
+      sampleFlair.step(now, false)
+    }
+    return
+  }
+  if (!sampleBall) {
+    sampleBall = new T.Mesh(ball.geometry, ball.material)
+    sampleBall.scale.setScalar(radius * 1.15)
+    sampleBall.castShadow = true
+    finalists.add(sampleBall)
+    sampleFlair = trail(finalists, sampleBall, reducedMotion.matches)
+  }
+  sampleBall.visible = ball.material.visible = true
+  sampleFlair.wear(ballFor(style))
+  const turn = now / (reducedMotion.matches ? 520 : 260)
+  sampleBall.position.set(1.02 * Math.sin(turn), 1.32 + 0.4 * Math.sin(turn * 0.5 + 1), 1.02 * Math.cos(turn))
+  sampleFlair.step(now, true)
+  // 正面を通るたびに、打ったときの光も見せる。
+  const round = Math.floor(turn / (4 * Math.PI))
+  if (round !== lap) {
+    lap = round
+    sampleFlair.burst(sampleBall.position)
+  }
+  sampleFlair.draw()
 }
 function shootStage(view) {
   renderer.setViewport(0, 0, innerWidth, innerHeight)
@@ -2557,6 +2621,7 @@ function openReplay(local) {
   result.dataset.act = 'replay'
   replayWord.textContent = shot.fault ?? (shot.service ? 'SERVICE ACE!' : shot.smash ? 'SMASH!!' : 'FINISH!')
   for (const body of bodies) body.express()
+  wearBall(1 - show.replay.hitter)
   sampleTrail(0, false)
   updateBallMarkers(false, shot.smash)
   ball.material.visible = true
@@ -2577,6 +2642,8 @@ function drawReplay(local, now) {
   const ms = local - startAt, moment = time.at(ms)
   if (ms >= time.hitAt && !replay.dataset.beat) {
     replay.dataset.beat = 'hit'
+    wearBall(hitter)
+    flair.burst(contact, smash ? 1.6 : 1)
     hitBall(1, smash, show.gear[hitter])
     boomSound(smash)
   }
@@ -2625,7 +2692,7 @@ function drawReplay(local, now) {
   // 光は打点の遅さに合わせて、見ている時間で消す。
   const lit = ms - time.hitAt, fade = lit < 0 ? 0 : Math.max(0, 1 - lit / 520)
   impact.position.copy(contact)
-  impact.visible = fade > 0
+  impact.visible = fade > 0 && !flair.on
   impact.scale.setScalar((smash ? 2 : 1.3) * (1 - 0.55 * fade))
   impact.material.opacity = fade
   spill.intensity = 0.036 + (smash ? 0.29 : 0.16) * fade * fade

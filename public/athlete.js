@@ -848,7 +848,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
         const palm = delta.set(0, 0, -1).applyQuaternion(racket.quaternion).toArray()
         rod.set(0, 1, 0).applyQuaternion(racket.quaternion)
         // 素手では、ラケットの面と同じ向きに手を開く。
-        hold = racket.visible ? { palm, rod, radius: 0.036, flat: gear() === 'slipper' } : { palm, reach: rod.toArray() }
+        hold = racket.visible ? { palm, rod, radius: 0.036, follow: 2.5, flat: gear() === 'slipper' } : { palm, reach: rod.toArray() }
       }
       arm(grip, 0, armed ? (racket.visible ? 0 : 1) : Math.max(pose.shrug, p.open), Math.max(pose.tuck, p.turn === undefined ? 0 : p.tuck), pose.sleep, hold)
     }

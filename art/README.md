@@ -87,10 +87,10 @@ cp art/render/space/space-*.webp art/render/space/space-stars.bin public/
 ```sh
 cd art/avatars
 ../../.venv/bin/python . ace panda     # 名前を省くと10体すべて
-node portraits.mjs ace panda           # 選ぶ画面の絵。名前を省くとアニメーションも含めてすべて
+node portraits.mjs ace panda           # 選ぶ画面の絵。名前を省くとアニメーションと球も含めてすべて
 ```
 
-できたファイルは `public/avatars/` に入ります。`portraits.mjs` には Playwright（Chromium）が要ります。名前、希少さ、並び順は `public/catalog.js`、動きは `public/emotes.js` で変えます。どれもこのゲームのために作った形で、外部の素材は使っていません。
+できたファイルは `public/avatars/` に入ります。`portraits.mjs` には Playwright（Chromium）が要ります。名前、希少さ、並び順は `public/catalog.js`、動きは `public/emotes.js`、球のエフェクトは `public/trail.js` で変えます。どれもこのゲームのために作った形で、外部の素材は使っていません。
 
 ### キービジュアル
 

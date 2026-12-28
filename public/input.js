@@ -15,7 +15,7 @@ function parse(data) {
 const validGear = gear => gear === undefined || ['slipper', 'pan', 'hand'].includes(gear)
 
 // アバターと3つの決め動作。名前の中身は受け取った画面で確かめる。
-const validLook = look => look === undefined || (typeof look === 'string' && /^[a-z]{1,12}(,[a-z]{1,12}){3}$/.test(look))
+const validLook = look => look === undefined || (typeof look === 'string' && /^[a-z]{1,12}(,[a-z]{1,12}){4}$/.test(look))
 
 export function screenFeedback(data) {
   const { slot, power, smash, left, gear, lang, mute } = parse(data) ?? {}

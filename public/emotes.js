@@ -16,7 +16,8 @@ export const stand = {
 // 決め動作だけで使う値。turn は体ごとの回転、fly はラケットが手を離れる度合い、
 // spot と whirl は手を離れたラケットの中心と向き、airR/airL は足が床を離れて legR/legL へ向かう度合い。
 const extra = { turn: 0, fly: 0, spot: [0, 2, 0.4], whirl: [0, PI, 0], airR: 0, airL: 0, legR: [-0.15, -0.9, 0], legL: [0.15, -0.9, 0] }
-const base = { ...stand, ...extra }
+// 決め動作は、ラケットを体の外側へ下げた姿勢から始める。上げ下げは外側を回し、顔と胴の前を通さない。
+const base = { ...stand, ...extra, right: [-0.5, -0.58, 0.12], racket: [0.12, PI, -2.6] }
 
 const eases = {
   soft: t => t * t * (3 - 2 * t),
@@ -53,7 +54,7 @@ const motions = [
     frames: [
       { at: 0 },
       { at: 0.16, body: [0, 1.5, 0], lean: [0.16, 0.2, 0], left: [0.4, -0.3, 0.1] },
-      { at: 0.46, ease: 'back', body: [-0.05, 1.5, -0.03], lean: [-0.06, -0.72, 0], head: [-0.06, 0.06, -0.12], right: [-0.5, -0.16, 0.26], racket: [0.9, PI + 0.1, -0.35], left: [0.24, -0.06, 0.82], palmL: [0, 1, 0], open: 1, footR: [-0.36, -0.2], footL: [0.28, 0.24] },
+      { at: 0.46, ease: 'back', body: [-0.05, 1.5, -0.03], lean: [-0.06, -0.72, 0], head: [-0.06, 0.06, -0.12], right: [-0.58, -0.2, 0.3], racket: [0.4, PI + 0.1, -0.7], left: [0.24, -0.06, 0.82], palmL: [0, 1, 0], open: 1, footR: [-0.36, -0.2], footL: [0.28, 0.24] },
       { at: 1.55 },
       { at: 1.75, ease: 'out', body: [-0.07, 1.52, -0.05], lean: [-0.1, -0.68, 0.04], head: [-0.12, 0.04, -0.16], left: [0.24, -0.07, 0.84], open: 0.85 },
     ],
@@ -69,10 +70,10 @@ const motions = [
     id: 'bow', play: 2.15, duration: 2.6, top: 2.75,
     frames: [
       { at: 0 },
-      { at: 0.32, body: [0, 1.6, 0], lean: [-0.12, 0.15, 0], head: [-0.12, 0, 0], right: [-0.3, 0.24, 0.42], racket: [0.05, PI, 0.12], left: [0.66, 0.16, 0.16], palmL: [0, 0.8, 0.6], open: 0.9, footR: [-0.12, 0], footL: [0.13, 0.03] },
-      { at: 0.86, body: [0, 1.46, -0.16], lean: [0.98, -0.12, 0], head: [0.98, -0.1, 0], right: [-0.1, -0.2, 0.36], racket: [0.5, PI, -1.25], left: [0.66, 0.2, -0.38], palmL: [0, 0.4, 1], footR: [-0.13, -0.12], footL: [0.15, 0.16] },
+      { at: 0.32, body: [0, 1.6, 0], lean: [-0.12, 0.15, 0], head: [-0.12, 0, 0], right: [-0.6, 0.14, 0.4], racket: [0.05, PI, -0.4], left: [0.66, 0.16, 0.16], palmL: [0, 0.8, 0.6], open: 0.9, footR: [-0.12, 0], footL: [0.13, 0.03] },
+      { at: 0.86, body: [0, 1.46, -0.16], lean: [0.98, -0.12, 0], head: [0.98, -0.1, 0], right: [-0.76, 0.02, -0.12], racket: [0.1, PI, -1.7], left: [0.04, -0.34, 0.38], palmL: [0, 0, -1], footR: [-0.13, -0.12], footL: [0.15, 0.16] },
       { at: 1.42 },
-      { at: 1.86, ease: 'out', body: [0, 1.6, 0], lean: [-0.08, 0.3, 0], head: [-0.1, -0.12, 0.05], right: [-0.3, 0.12, 0.4], racket: [0, PI, 0], left: [0.4, -0.36, -0.04], open: 0.25 },
+      { at: 1.86, ease: 'out', body: [0, 1.6, 0], lean: [-0.08, 0.3, 0], head: [-0.1, -0.12, 0.05], right: [-0.66, -0.1, 0.34], racket: [0.1, PI, -0.7], left: [0.4, -0.3, 0.2], palmL: [-1, 0, 0], open: 0.25 },
       { at: 2.15, ease: 'back', body: [0.02, 1.59, 0], lean: [-0.08, 0.34, 0], head: [-0.08, -0.14, 0.08], right: [-0.68, -0.4, 0.26], racket: [0.3, PI, -1.15], left: [0.1, -0.08, 0.27], palmL: [-0.3, 0, -1], open: 0.6 },
     ],
   },
@@ -114,15 +115,15 @@ const motions = [
     },
   },
   {
-    id: 'spin', play: 2.35, duration: 2.8, top: 2.95,
+    id: 'spin', play: 2.35, duration: 2.8, top: 3.2,
     frames: [
       { at: 0 },
-      { at: 0.2, body: [0, 1.48, 0], lean: [0.14, -0.1, 0], right: [-0.44, -0.4, 0.34], racket: [0.1, PI, 0.2] },
-      { at: 0.4, ease: 'out', body: [0, 1.6, 0], lean: [-0.06, 0.15, 0], head: [-0.2, -0.32, 0], right: [-0.42, 0.18, 0.44], racket: [-0.4, PI, 0], open: 0.35, palmR: [0, 1, 0.1], left: [0.4, -0.42, 0.02], footR: [-0.3, 0.06], footL: [0.27, -0.08] },
-      { at: 1.72, right: [-0.43, 0.26, 0.42] },
-      { at: 1.86, body: [0, 1.5, 0], lean: [0.05, 0.05, 0], head: [-0.4, -0.22, 0], right: [-0.44, 0.08, 0.44] },
-      { at: 2.08, ease: 'out', body: [0, 1.62, 0], head: [-0.3, -0.1, 0], right: [-0.44, 0.62, 0.3], racket: [0.1, PI, 0] },
-      { at: 2.35, ease: 'back', body: [-0.04, 1.52, 0.03], lean: [0.06, 0.62, 0], head: [0.02, -0.5, -0.06], right: [-0.12, -0.02, 0.86], racket: [-0.95, PI, 0], left: [0.4, -0.3, -0.16], footR: [-0.2, 0.3], footL: [0.3, -0.16] },
+      { at: 0.2, body: [0, 1.48, 0], lean: [0.14, -0.1, 0], right: [-0.58, -0.36, 0.34], racket: [0.1, PI, -0.5] },
+      { at: 0.4, ease: 'out', body: [0, 1.6, 0], lean: [-0.06, 0.15, 0], head: [-0.3, -0.4, 0], right: [-0.62, 0.5, 0.46], racket: [-0.4, PI, 0], open: 0.35, palmR: [0, 1, 0.1], left: [0.4, -0.42, 0.02], footR: [-0.3, 0.06], footL: [0.27, -0.08] },
+      { at: 1.72, right: [-0.62, 0.55, 0.45] },
+      { at: 1.86, body: [0, 1.5, 0], lean: [0.05, 0.05, 0], head: [-0.44, -0.3, 0], right: [-0.62, 0.42, 0.46] },
+      { at: 2.08, ease: 'out', body: [0, 1.62, 0], head: [-0.3, -0.1, 0], right: [-0.6, 0.68, 0.3], racket: [0.1, PI, -0.1] },
+      { at: 2.35, ease: 'back', body: [-0.04, 1.52, 0.03], lean: [0.06, 0.62, 0], head: [0.02, -0.5, -0.06], right: [-0.52, -0.08, 0.68], racket: [-0.85, PI, -0.95], left: [0.4, -0.3, -0.16], footR: [-0.2, 0.3], footL: [0.3, -0.16] },
     ],
     live(p, s) {
       const top = p.body.map((v, i) => v + p.right[i])
@@ -139,7 +140,7 @@ const motions = [
     id: 'skycatch', play: 2.0, duration: 2.6, top: 3.42,
     frames: [
       { at: 0 },
-      { at: 0.3, body: [0, 1.34, 0], lean: [0.34, -0.3, 0], head: [-0.1, 0, 0], right: [-0.42, -0.5, 0.26], racket: [0.2, PI, 0], left: [0.5, -0.2, 0.3], footR: [-0.34, -0.05], footL: [0.32, 0.08] },
+      { at: 0.3, body: [0, 1.34, 0], lean: [0.34, -0.3, 0], head: [-0.1, 0, 0], right: [-0.58, -0.5, 0.26], racket: [0.2, PI, -0.6], left: [0.5, -0.2, 0.3], footR: [-0.34, -0.05], footL: [0.32, 0.08] },
       { at: 0.5, ease: 'out', body: [0, 1.66, 0], lean: [-0.14, 0.1, 0], head: [-0.5, 0, 0], right: [-0.36, 0.72, 0.3], open: 0.8, palmR: [0, 0.6, 0.8], turn: 0 },
       { at: 0.78, right: [-0.3, -0.1, 0.36], left: [0.3, -0.1, 0.36], body: [0, 1.46, 0], lean: [0.06, 0, 0], head: [-0.1, 0, 0], turn: 0.6, footR: [-0.14, 0], footL: [0.14, 0] },
       { at: 1.26, ease: 'soft', turn: 2 * PI, body: [0, 1.5, 0] },
@@ -177,41 +178,45 @@ const motions = [
     id: 'levitate', play: 1.7, duration: 3.2, top: 2.86,
     frames: [
       { at: 0 },
-      { at: 0.36, body: [0, 1.5, 0], lean: [0.1, 0, 0], head: [0.2, 0, 0], right: [-0.12, 0, 0.36], left: [0.12, 0, 0.36], palmR: [1, 0, 0], palmL: [-1, 0, 0], open: 0.9, footR: [-0.16, 0], footL: [0.16, 0] },
-      { at: 0.6 },
+      { at: 0.32, body: [0, 1.52, 0], lean: [0.06, 0, 0], head: [0.05, -0.2, 0], right: [-0.6, -0.16, 0.36], racket: [0.1, PI, -0.4], left: [0.3, -0.2, 0.3], open: 0.5 },
+      { at: 0.66, body: [0, 1.5, 0], lean: [0.1, 0, 0], head: [0.2, 0, 0], right: [-0.12, 0, 0.36], left: [0.12, 0, 0.36], palmR: [1, 0, 0], palmL: [-1, 0, 0], open: 0.9, footR: [-0.16, 0], footL: [0.16, 0] },
+      { at: 0.8 },
       { at: 1.3, body: [0, 1.62, 0], lean: [-0.04, 0, 0], head: [0.12, 0, 0], right: [-0.5, -0.34, 0.42], left: [0.5, -0.34, 0.42], palmR: [0, 1, 0], palmL: [0, 1, 0], open: 0.7, legR: [0.2, -0.66, 0.36], legL: [-0.2, -0.6, 0.44], airR: 1, airL: 1 },
       { at: 1.7, body: [0, 1.66, 0], head: [0.04, 0, 0] },
     ],
     live(p, s) {
-      p.fly = smoothstep(s, 0.2, 0.42)
+      p.fly = smoothstep(s, 0.32, 0.5)
       const up = smoothstep(s, 0.9, 1.7)
       p.body[1] += 0.05 * Math.sin(s * 2.1) * up
-      const a = 0.7 + 3.1 * Math.max(0, s - 0.3) - 0.5 * smoothstep(s, 0.3, 1)
-      const r = lerp(0.5, 0.98, smoothstep(s, 0.3, 1.2))
-      p.spot = [-Math.sin(a) * r, 1.75 + 0.16 * Math.sin(a * 2 + 1) + 0.12 * up, Math.cos(a) * r]
-      p.whirl = [0.25, PI - a, 0.35 + s * 2.4]
+      // 傾いた軌道を回る。正面では腰の高さ、背中側では頭の高さを通り、顔を隠さない。
+      const a = 1.2 + 3.1 * Math.max(0, s - 0.4)
+      const r = lerp(0.78, 1.02, smoothstep(s, 0.4, 1.2))
+      p.spot = [-Math.sin(a) * r, 1.62 - 0.46 * Math.cos(a) + 0.08 * up, Math.cos(a) * r]
+      p.whirl = [0.25 * Math.cos(a), PI - a, 0.3 * Math.sin(s * 2.4)]
     },
   },
   {
     id: 'flash', play: 2.3, duration: 2.9, top: 2.72,
     frames: [
       { at: 0 },
-      { at: 0.4, body: [0.34, 1.26, 0], lean: [0.42, 0.85, 0], head: [0.02, -0.2, 0], right: [0.22, -0.46, 0.4], racket: [1.15, PI - 0.5, 1.0], left: [0.26, -0.5, 0.2], palmL: [-1, 0, 0], open: 0.3, footR: [-0.02, 0.32], footL: [0.62, -0.26] },
+      { at: 0.2, body: [0.16, 1.42, 0], lean: [0.2, 0.4, 0], right: [-0.3, -0.24, 0.64], racket: [0.5, PI - 0.25, -3.7], left: [0.42, -0.4, 0.1] },
+      { at: 0.4, body: [0.34, 1.26, 0], lean: [0.42, 0.85, 0], head: [0.02, -0.2, 0], right: [0.12, -0.44, 0.56], racket: [1.15, PI - 0.5, 1 - 2 * PI], left: [0.34, -0.4, 0], palmL: [-1, 0, 0], open: 0.3, footR: [-0.02, 0.32], footL: [0.62, -0.26] },
       { at: 0.92, body: [0.36, 1.2, -0.02], lean: [0.48, 0.95, 0] },
       { at: 1.02, ease: 'out', body: [-0.5, 1.2, 0.2], lean: [0.34, -0.85, 0], head: [0.05, 0.1, 0], right: [-0.88, 0.02, 0.1], racket: [0.1, PI, -1.5], left: [0.6, -0.1, -0.3], open: 0.7, footR: [-0.98, 0.36], footL: [0.12, -0.12] },
       { at: 1.5, body: [-0.52, 1.18, 0.2], racket: [0.1, PI, -1.56] },
-      { at: 1.86, body: [-0.3, 1.46, 0.08], lean: [0.02, 0.2, 0], head: [0.16, 0.1, 0], right: [-0.5, 0.3, 0.42], racket: [0.1, PI, 0.1], left: [0.42, -0.4, 0.1], footR: [-0.5, 0.14], footL: [0.02, -0.12] },
-      { at: 2.3, ease: 'out', body: [-0.2, 1.56, 0], lean: [-0.02, 0.62, 0], head: [0.2, -0.3, 0], right: [0.1, -0.44, 0.34], racket: [1.2, PI - 0.6, 0.9], left: [0.24, -0.5, 0.18], open: 0.2, footR: [-0.4, 0.12], footL: [0.08, -0.1] },
+      { at: 1.8, body: [-0.3, 1.46, 0.08], lean: [0.02, 0.2, 0], head: [0.16, 0.1, 0], right: [-0.6, -0.36, 0.36], racket: [0.1, PI, -2.4], left: [0.42, -0.4, 0.1], footR: [-0.5, 0.14], footL: [0.02, -0.12] },
+      { at: 2.02, body: [-0.24, 1.52, 0.04], right: [-0.36, -0.3, 0.6], racket: [0.5, PI - 0.3, -3.6], left: [0.4, -0.4, 0.04] },
+      { at: 2.3, ease: 'out', body: [-0.2, 1.56, 0], lean: [-0.02, 0.62, 0], head: [0.2, -0.3, 0], right: [0.04, -0.44, 0.52], racket: [1.2, PI - 0.6, 0.9 - 2 * PI], left: [0.36, -0.42, 0], open: 0.2, footR: [-0.4, 0.12], footL: [0.08, -0.1] },
     ],
   },
   {
     id: 'thunder', play: 2.1, duration: 2.9, top: 2.95,
     frames: [
       { at: 0 },
-      { at: 0.28, body: [0, 1.24, 0], lean: [0.5, 0, 0], head: [-0.1, 0, 0], right: [-0.5, -0.46, -0.1], racket: [0.4, PI, -1.9], left: [0.5, -0.46, -0.1], footR: [-0.3, 0], footL: [0.3, 0] },
-      { at: 0.7, ease: 'out', body: [0, 1.62, 0], hop: 1.1, lean: [-0.3, -0.25, 0], head: [0.2, 0, 0], tuck: 0.75, right: [-0.36, 0.82, -0.08], racket: [0.8, PI, 0], left: [0.62, 0.3, 0.2], open: 0.8 },
+      { at: 0.28, body: [0, 1.24, 0], lean: [0.5, 0, 0], head: [-0.1, 0, 0], right: [-0.66, -0.4, 0.06], racket: [0.2, PI, -1.9], left: [0.5, -0.46, -0.1], footR: [-0.3, 0], footL: [0.3, 0] },
+      { at: 0.7, ease: 'out', body: [0, 1.62, 0], hop: 1.1, lean: [-0.3, -0.25, 0], head: [0.2, 0, 0], tuck: 0.75, right: [-0.46, 0.8, -0.04], racket: [0.6, PI, -0.15], left: [0.62, 0.3, 0.2], open: 0.8 },
       { at: 0.86, hop: 1.12 },
-      { at: 1.05, ease: 'in', body: [-0.06, 0.86, 0.1], hop: 0, lean: [0.86, 0.1, 0], head: [0.6, 0, 0], tuck: 0, right: [-0.26, -0.52, 0.56], racket: [-1.35, PI, 0], left: [0.62, 0.34, -0.36], palmL: [0, 0, 1], footR: [-0.3, -0.5], footL: [0.32, 0.36] },
+      { at: 1.05, ease: 'in', body: [-0.06, 0.86, 0.1], hop: 0, lean: [0.86, 0.1, 0], head: [0.6, 0, 0], tuck: 0, right: [-0.5, -0.5, 0.52], racket: [-1.35, PI, -0.3], left: [0.62, 0.34, -0.36], palmL: [0, 0, 1], footR: [-0.3, -0.5], footL: [0.32, 0.36] },
       { at: 1.62 },
       { at: 2.1, ease: 'out', body: [-0.03, 0.98, 0.04], lean: [0.3, 0.22, 0.04], head: [-0.16, -0.12, -0.04], right: [-0.52, -0.34, 0.44], racket: [-0.6, PI, -0.4], left: [0.34, -0.2, 0.44], palmL: [0, -1, 0], open: 0.35 },
     ],
@@ -223,9 +228,9 @@ const motions = [
       { at: 0.34, body: [0, 1.6, 0], lean: [-0.06, 0.1, 0], left: [0.44, 0.28, 0.34], palmL: [-0.6, 0, 0.8], open: 0.7, head: [0, 0.3, 0] },
       { at: 0.44, ease: 'out', left: [0.46, 0.22, 0.38], open: 0.05 },
       { at: 0.86, head: [0, 0, 0], left: [0.5, -0.2, 0.2], open: 0.3 },
-      { at: 1.4, body: [0, 1.2, -0.12], lean: [0.06, 0, 0], head: [0.05, 0, 0], left: [0.44, -0.34, 0.3], palmL: [0, -1, 0], right: [-0.44, -0.3, 0.3], racket: [0.3, PI, 0.2], footR: [-0.2, 0.46], footL: [0.2, 0.44] },
+      { at: 1.4, body: [0, 1.2, -0.12], lean: [0.06, 0, 0], head: [0.05, 0, 0], left: [0.44, -0.34, 0.3], palmL: [0, -1, 0], right: [-0.62, -0.28, 0.32], racket: [0.15, PI, -0.35], footR: [-0.2, 0.46], footL: [0.2, 0.44] },
       { at: 1.86, airL: 1, legL: [0.02, -0.36, 0.78] },
-      { at: 2.3, ease: 'back', body: [0.03, 1.19, -0.14], lean: [-0.1, 0, -0.12], head: [0.03, -0.05, 0.2], left: [0.24, 0.12, 0.27], palmL: [-0.7, 0.4, -0.6], open: 0.05, right: [-0.46, -0.26, 0.36], racket: [0.75, PI + 0.15, 0.25], airL: 1, legL: [-0.1, -0.42, 0.72] },
+      { at: 2.3, ease: 'back', body: [0.03, 1.19, -0.14], lean: [-0.1, 0, -0.12], head: [0.03, -0.05, 0.2], left: [0.24, 0.12, 0.27], palmL: [-0.7, 0.4, -0.6], open: 0.05, right: [-0.62, -0.26, 0.36], racket: [0.3, PI + 0.15, -0.3], airL: 1, legL: [-0.1, -0.42, 0.72] },
     ],
   },
 ].map(emote => ({ ...emote, frames: chainFrames(emote.frames) }))
@@ -238,7 +243,7 @@ export function idlePose(s) {
   const breath = Math.sin(s * 1.7)
   const p = {
     ...base, body: [0.02, 1.585 + 0.007 * breath, 0], lean: [-0.03, 0.12, -0.03], head: [0.02 + 0.015 * breath, -0.08 + 0.05 * Math.sin(s * 0.6), 0.03],
-    right: [-0.42, -0.6 + 0.007 * breath, 0.1], racket: [0.12, PI, -2.72], left: [0.3, -0.45, 0.1], palmL: [-1, 0, 0], open: 0.15,
+    right: [-0.5, -0.58 + 0.007 * breath, 0.12], racket: [0.12, PI, -2.6], left: [0.3, -0.45, 0.1], palmL: [-1, 0, 0], open: 0.15,
     footR: [-0.22, 0.06], footL: [0.26, -0.03],
   }
   return { ...p, holdL: { palm: p.palmL }, holdR: { palm: p.palmR }, pivot: gripHeight }
@@ -316,7 +321,7 @@ export function aura(parent, tint) {
           float streak = pow(cloud(vec2(x * 3., y * 60. + 9.)), 5.) * exp(-d * 9.) * 1.6;
           float fade = exp(-s * 3.1) * sin(3.14159 * x);
           gl_FragColor = vec4((vec3(1.) * line * 3.4 + tint * (halo + streak) * 2.6) * fade * wipe * level, 1.); }`)
-      mesh.position.set(-0.05, 1.32, 0.72)
+      mesh.position.set(-0.05, 1.12, 0.72)
       mesh.rotation.z = -0.16
       return mesh
     },

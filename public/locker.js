@@ -1,9 +1,11 @@
 import { say } from './i18n.js'
-import { avatars, emotes, motionFor, owned, pack, plain, ranks } from './catalog.js'
+import { avatars, balls, emotes, motionFor, owned, pack, plain, ranks } from './catalog.js'
 
 const $ = s => document.querySelector(s)
 const auto = { id: 'auto', name: 'おまかせ', line: '出番のたびに違う動きを見せる' }
 const none = { id: 'none', name: 'なし', line: 'この場面では動きを見せない' }
+const matching = { id: 'auto', name: 'アバターに合わせる', line: '選んだアバターと同じ雰囲気の球になる' }
+const standard = { id: 'none', name: '標準', picture: true, line: 'いつものオレンジ色の球' }
 
 /**
  * 着せ替えの画面。左に選んだ姿を立体で映し、右の一覧から選ぶ。選ぶとその場で保存する。
@@ -17,14 +19,17 @@ export function locker({ styles, remember, change, closed }) {
   let spin = 0, speed = 0, held
   const checked = name => dialog.querySelector(`[name="${name}"]:checked`).value
 
+  // いまの一覧で選ぶ項目の名前。
+  const key = () => tab === 'motion' ? scene : tab
+
   function card(item) {
     const button = document.createElement('button')
     button.type = 'button'
     button.value = item.id
-    if (item.rank !== undefined) {
-      button.dataset.rank = item.rank
+    if (item.rank !== undefined) button.dataset.rank = item.rank
+    if (item.picture || item.rank !== undefined) {
       const img = new Image()
-      img.src = `/avatars/${item.id}.webp`
+      img.src = `/avatars/${tab === 'ball' ? 'ball-' : ''}${item.id}.webp`
       img.alt = ''
       img.loading = 'lazy'
       button.append(img)
@@ -36,7 +41,7 @@ export function locker({ styles, remember, change, closed }) {
     button.onfocus = () => preview(item)
     button.onpointermove = () => { if (document.activeElement !== button) button.focus({ preventScroll: true }) }
     button.onclick = () => {
-      styles[seat][tab === 'avatar' ? 'avatar' : scene] = item.id
+      styles[seat][key()] = item.id
       remember('look.' + seat, pack(styles[seat]))
       mark()
       change(seat)
@@ -45,7 +50,7 @@ export function locker({ styles, remember, change, closed }) {
     return button
   }
   function mark() {
-    const pick = styles[seat][tab === 'avatar' ? 'avatar' : scene]
+    const pick = styles[seat][key()]
     for (const button of grid.children) button.setAttribute('aria-pressed', button.value === pick)
     for (const input of sceneTabs.querySelectorAll('input')) {
       const id = styles[seat][input.value]
@@ -63,10 +68,9 @@ export function locker({ styles, remember, change, closed }) {
     rank.dataset.rank = item.rank ?? ''
   }
   function fill() {
-    const wearing = tab === 'avatar'
-    sceneTabs.hidden = wearing
+    sceneTabs.hidden = tab !== 'motion'
     grid.dataset.tab = tab
-    grid.replaceChildren(...(wearing ? avatars : [auto, ...(scene === 'win' ? [] : [none]), ...emotes]).map(card))
+    grid.replaceChildren(...(tab === 'avatar' ? avatars : tab === 'ball' ? [matching, standard, ...balls] : [auto, ...(scene === 'win' ? [] : [none]), ...emotes]).map(card))
     mark()
     shown = undefined
     const now = grid.querySelector('[aria-pressed="true"]') ?? grid.firstChild
@@ -130,7 +134,8 @@ export function locker({ styles, remember, change, closed }) {
       return {
         seat, spin, wide: innerWidth / innerHeight > 1.05,
         avatar: wearing ? id : styles[seat].avatar,
-        motion: wearing || id === 'none' ? undefined : id === 'auto' ? motionFor(plain, scene, turns) : id,
+        motion: tab !== 'motion' || id === 'none' ? undefined : id === 'auto' ? motionFor(plain, scene, turns) : id,
+        ball: tab === 'ball' ? { avatar: styles[seat].avatar, ball: id } : undefined,
         time: (now - startedAt) / 1000,
         again() { startedAt = now; if (id === 'auto') turns++ },
       }
