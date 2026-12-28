@@ -1,7 +1,7 @@
 """画面で使う文字だけを抜き出した書体を public/ に書き出す。
 
-  npm pack @fontsource/line-seed-jp @fontsource/barlow-condensed @fontsource/racing-sans-one を展開したフォルダーを渡す:
-  python art/fonts.py <line-seed-jp/package> <barlow-condensed/package> <racing-sans-one/package>
+  npm pack @fontsource/line-seed-jp @fontsource/barlow-condensed @fontsource/shrikhand を展開したフォルダーを渡す:
+  python art/fonts.py <line-seed-jp/package> <barlow-condensed/package> <shrikhand/package>
 
 いずれも SIL Open Font License 1.1。大会に登録した名前など、含まれない漢字は端末の書体で表示される。
 """
@@ -14,7 +14,7 @@ from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 
 root = Path(__file__).parent.parent
-seed, barlow, racing = map(Path, sys.argv[1:4])
+seed, barlow, shrikhand = map(Path, sys.argv[1:4])
 text = ''
 for name in ('public/index.html', 'public/phone.html', 'public/game.js', 'public/practice.js', 'public/guide.js', 'public/phone.js', 'public/welcome.js', 'public/english.js', 'web/connection.js'):
     source = (root / name).read_text()
@@ -44,5 +44,5 @@ def cut(sources, target, codes, features=('kern',), rename=None):
 have = cut([seed / f'files/line-seed-jp-{part}-800-normal.woff2' for part in ('japanese', 'latin', 'extra')], 'ui.woff2', chars)
 print('含まれない文字:', ''.join(chr(c) for c in sorted(chars - have)))
 cut([barlow / 'files/barlow-condensed-latin-800-italic.woff2'], 'display.woff2', set(range(0x20, 0x7f)) | {0x2013, 0xd7}, ('kern',))
-# 元の書体名は予約されていて、加工したものには使えない。
-cut([racing / 'files/racing-sans-one-latin-400-normal.woff2'], 'logo.woff2', set(range(0x20, 0x7f)), rename='Logo')
+# 加工したものなので、元の書体名は外す。
+cut([shrikhand / 'files/shrikhand-latin-400-normal.woff2'], 'logo.woff2', set(range(0x20, 0x7f)), rename='Logo')

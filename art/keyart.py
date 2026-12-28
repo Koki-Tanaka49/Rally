@@ -22,6 +22,7 @@ here = Path(__file__).parent
 GAME = re.search(r"gameName = '([^']+)'", (here.parent / 'public/name.js').read_text())[1]
 TEAM = {True: (0.0033, 0.0497, 0.3916), False: (0.3916, 0.004, 0.0091)}
 LAMP = {True: (.115, .578, 1), False: (1, .144, .069)}
+BEAM = (1, .45, .02), (1, .10, .015), (1, .02, .30), (.03, .42, 1)   # 打球の光の帯
 turn = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)   # ゲーム座標 → Blender
 
 
@@ -199,100 +200,178 @@ def players(spec, out):
 
 
 def sign(spec, out, cam, eye, material):
-    """題名の立体文字。画面上の位置(幅と高さに対する割合)と奥行きで、カメラの前に置く。"""
+    """題名の立体文字。最後の1語を下の段に大きく置き、1文字ずつ弾ませる。画面上の位置(幅と高さに対する割合)と奥行きで、カメラの前に置く。"""
     from fontTools.ttLib import TTFont
     font = TTFont(here.parent / 'public/logo.woff2')
+    # 大文字の高さを1とする。Blenderは書体の上端から下端までを文字の大きさとして扱う。
+    tall = (font['hhea'].ascent - font['hhea'].descent) / font['OS/2'].sCapHeight
     font.flavor = None
     font.save(out / 'logo.ttf')
     font = bpy.data.fonts.load(str(out / 'logo.ttf'))
     words = GAME.split(' ')
-    last = [words.pop()] if len(words) > 1 else []
-    rim = material('rim', (.62, .66, .74), .16, 1)
-    group, at = [], 0
-    for text, low, high, glow in ((' '.join(words), (.05, .13, .55), (.86, .90, 1), .06), *((w, (.62, .006, .004), (1, .20, .012), .5) for w in last)):
-        curve = bpy.data.curves.new('sign', 'FONT')
-        curve.font, curve.body, curve.size = font, text, 1
-        curve.extrude, curve.bevel_depth, curve.bevel_resolution, curve.resolution_u = .13, .02, 3, 10
-        o = bpy.data.objects.new('sign', curve)
-        bpy.context.scene.collection.objects.link(o)
-        bpy.context.view_layer.update()
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        bpy.data.objects.remove(o)
-        v = np.empty(len(me.vertices) * 3, 'f')
-        me.vertices.foreach_get('co', v)
-        v = v.reshape(-1, 3)
-        v[:, 0] += at - v[:, 0].min()
-        at = v[:, 0].max() + .15
-        me.vertices.foreach_set('co', v.ravel())
-        # 面は塗装、縁と側面は金属にする。
-        m, t, b = nodes('sign')
-        where = t.nodes.new('ShaderNodeAttribute'); where.attribute_name = 'height'
-        ramp = t.nodes.new('ShaderNodeValToRGB')
-        ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*low, 1), (*high, 1)
-        ramp.color_ramp.elements[1].position = .58
-        t.links.new(where.outputs['Fac'], ramp.inputs[0])
-        for name in ('Base Color', 'Emission Color'):
-            t.links.new(ramp.outputs[0], b.inputs[name])
-        b.inputs['Emission Strength'].default_value = glow
-        b.inputs['Roughness'].default_value = .3
-        b.inputs['Coat Weight'].default_value = 1
-        b.inputs['Coat Roughness'].default_value = .05
-        attribute(me, 'height', 'FLOAT', v[:, 1] / .72)
-        me.materials.clear()
-        me.materials.append(m)
-        me.materials.append(rim)
-        me.polygons.foreach_set('material_index', [0 if p.normal.z > .98 else 1 for p in me.polygons])
-        o = bpy.data.objects.new('sign', me)
-        bpy.context.scene.collection.objects.link(o)
-        group.append(o)
-    width = at - .15
+    rows = [(' '.join(words[:-1]), 1, POP), (words[-1], 1.16, ICE)] if len(words) > 1 else [(GAME, 1, POP)]
+    rim = material('rim', (.62, .66, .74), .14, 1)
+    back = material('back', (.012, .006, .05), .22, 0)
+    group, sizes = [], []
+    for row, (text, big, paint) in enumerate(rows):
+        letters, edge = [], np.zeros(BANDS)   # edge は、それまでの文字の右端。高さの帯ごとに持つ。
+        for i, char in enumerate(text):
+            if char == ' ':
+                edge += .5
+            else:
+                # 文字の後ろに、ひと回り太い濃紺の板を敷く。明るい客席の前でも読める。
+                for plate in (False, True):
+                    me = letter(font, char, tall, .075 if plate else 0)
+                    v = np.empty(len(me.vertices) * 3, 'f')
+                    me.vertices.foreach_get('co', v)
+                    v = v.reshape(-1, 3)
+                    if not plate:
+                        left, right = profile(me, v)
+                        pen = (edge - left).max() + .15
+                        edge = np.maximum(edge, right + pen)
+                    letters.append((i, plate, me, v + (pen, 0, -.2 if plate else 0)))
+        spans = {i: (v[:, 0].min(), v[:, 0].max()) for i, plate, _, v in letters if not plate}
+        center = (min(l for l, _ in spans.values()) + max(r for _, r in spans.values())) / 2
+        for i, plate, me, v in letters:
+            attribute(me, 'height', 'FLOAT', v[:, 1])
+            middle = np.array([sum(spans[i]) / 2, .5, 0])
+            sway = (-1) ** (i + row)
+            angle, grow = .045 * sway, 1 + .04 * sway
+            q = (v - middle) * (grow, grow, 1)
+            q = np.stack([q[:, 0] * math.cos(angle) - q[:, 1] * math.sin(angle), q[:, 0] * math.sin(angle) + q[:, 1] * math.cos(angle), q[:, 2]], 1)
+            q += middle - (center, 0, 0) + (0, .05 * sway, 0)
+            q[:, :2] *= big
+            # 下の段は右へずらし、上の段より手前に出す。
+            q += (row * .3, -row * 1.52, row * .36)
+            me.vertices.foreach_set('co', q.astype('f').ravel())
+            if plate:
+                me.materials.append(back)
+            else:
+                low, high = paint(i / max(1, len(text) - 1))
+                me.materials.append(enamel(low, high, .4))
+                me.materials.append(rim)
+                me.polygons.foreach_set('material_index', [0 if p.normal.z > .98 else 1 for p in me.polygons])
+            o = bpy.data.objects.new('sign', me)
+            bpy.context.scene.collection.objects.link(o)
+            group.append(o)
+            sizes.append((q.min(0), q.max(0)))
+    low, high = np.min([a for a, _ in sizes], 0), np.max([b for _, b in sizes], 0)
+    width = high[0] - low[0]
     half = math.tan(math.radians(spec['fov']) / 2)
     s = spec['sign']
     size = s['width'] * 2 * half * 16 / 9 * s['depth'] / width
     place = (Matrix.Translation(((s['at'][0] * 2 - 1 + 2 * spec.get('shift', 0)) * half * 16 / 9 * s['depth'], (1 - s['at'][1] * 2) * half * s['depth'], -s['depth']))
              @ Matrix.Rotation(s['yaw'], 4, 'Y') @ Matrix.Rotation(s['pitch'], 4, 'X') @ Matrix.Rotation(s['roll'], 4, 'Z')
-             @ Matrix.Diagonal((size, size * s['tall'], size, 1)) @ Matrix.Translation((-width / 2, -.36, 0)))
-    group.append(trail(width))
+             @ Matrix.Diagonal((size, size * s['tall'], size, 1)) @ Matrix.Translation((-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, 0)))
+    group.append(trail(low, high))
     for o in group:
         o.matrix_world = cam.matrix_world @ place
     return group
 
 
-def trail(width):
-    """打球の光の筋。文字のすぐ後ろを、右から左へ細くなりながら走る。"""
-    v, f, heat = [], [], []
-    rng = np.random.default_rng(11)
+def blend(stops, k):
+    """色の並び stops の、割合 k の位置の色。"""
+    at = k * (len(stops) - 1)
+    i = min(int(at), len(stops) - 2)
+    return tuple(a + (b - a) * (at - i) for a, b in zip(stops[i], stops[i + 1]))
 
-    def streak(x0, x1, y0, y1, thick, z, hot):
-        base = len(v)
-        for i in range(33):
-            k = i / 32
-            x, y = x0 + (x1 - x0) * k, y0 + (y1 - y0) * k + .05 * math.sin(k * math.pi)
+
+def POP(k):
+    """上の段。桃色から橙、黄へ、文字ごとに変わる。"""
+    return blend([(.42, .001, .20), (.75, .008, .03), (.85, .09, .002)], k), blend([(1, .015, .24), (1, .13, .01), (1, .50, .005)], k)
+
+
+def ICE(k):
+    """下の段。白い塗装の裾を、水色から青紫へ変える。"""
+    return blend([(.0, .30, .85), (.02, .07, .80), (.20, .01, .70)], k), (.90, .94, 1)
+
+
+BANDS = 24
+
+
+def profile(me, v):
+    """文字の左端と右端の位置を、高さの帯ごとに返す。傾いた文字どうしの間をそろえるのに使う。"""
+    ends = np.empty(len(me.edges) * 2, 'i')
+    me.edges.foreach_get('vertices', ends)
+    a, b = v[ends[::2], :2], v[ends[1::2], :2]
+    p = np.concatenate([a + (b - a) * k for k in np.linspace(0, 1, BANDS * 2)])
+    band = np.clip((p[:, 1] * BANDS).astype(int), 0, BANDS - 1)
+    left, right = np.full(BANDS, 9.), np.full(BANDS, -9.)
+    np.minimum.at(left, band, p[:, 0])
+    np.maximum.at(right, band, p[:, 0])
+    return left, right
+
+
+def letter(font, char, tall, swell):
+    curve = bpy.data.curves.new('sign', 'FONT')
+    curve.font, curve.body, curve.size = font, char, tall
+    curve.extrude, curve.bevel_depth, curve.bevel_resolution, curve.resolution_u, curve.offset = .2, .028, 3, 10, swell
+    o = bpy.data.objects.new('sign', curve)
+    bpy.context.scene.collection.objects.link(o)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(o)
+    me.materials.clear()
+    return me
+
+
+def enamel(low, high, glow):
+    """文字の面の塗装。下から上へ low から high に変わる。縁と側面は金属にする。"""
+    m, t, b = nodes('sign')
+    where = t.nodes.new('ShaderNodeAttribute'); where.attribute_name = 'height'
+    ramp = t.nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*low, 1), (*high, 1)
+    ramp.color_ramp.elements[1].position = .62
+    t.links.new(where.outputs['Fac'], ramp.inputs[0])
+    for name in ('Base Color', 'Emission Color'):
+        t.links.new(ramp.outputs[0], b.inputs[name])
+    b.inputs['Emission Strength'].default_value = glow
+    b.inputs['Roughness'].default_value = .26
+    b.inputs['Coat Weight'].default_value = 1
+    b.inputs['Coat Roughness'].default_value = .04
+    return m
+
+
+def trail(low, high):
+    """打球の光の筋。色の違う帯が、文字の下を波打ちながら右から左へ細くなって走る。"""
+    v, f, heat, tint = [], [], [], []
+    rng = np.random.default_rng(11)
+    width, floor = high[0] - low[0], low[1]
+
+    def streak(start, y0, y1, thick, z, hot, color, phase):
+        base, steps = len(v), 96
+        for i in range(steps + 1):
+            k = i / steps
+            x = low[0] + (start + (1.3 - start) * k) * width
+            y = floor + y0 + (y1 - y0) * k + .11 * math.sin(k * 7.5 + phase)
             half = thick * k ** .8 / 2
             v.extend([(x, y - half, z), (x, y + half, z)])
             heat.extend([hot * min(1, 1.35 * k) ** 1.6] * 2)
-        f.extend([(base + 2 * i, base + 2 * i + 2, base + 2 * i + 3, base + 2 * i + 1) for i in range(32)])
-    streak(-.10 * width, 1.3 * width, -.20, -.02, .1, .0, 1)
-    streak(.10 * width, 1.3 * width, -.27, -.1, .022, .02, .7)
-    streak(.30 * width, 1.3 * width, .86, .95, .018, -.1, .5)
+            tint.extend([(*color, 1)] * 2)
+        f.extend([(base + 2 * i, base + 2 * i + 2, base + 2 * i + 3, base + 2 * i + 1) for i in range(steps)])
+    for n, color in enumerate(BEAM):
+        streak(-.12 + .05 * n, -.04 - .17 * n, .22 - .15 * n, .13, .04 * n, 1, color, .25 * n)
     # 火の粉。右ほど多く、大きい。
-    for _ in range(70):
+    for _ in range(90):
         k = rng.random() ** .5
-        x, y, z = (k * 1.08 - .03) * width, rng.normal(-.1, .16), rng.uniform(-.2, .25)
-        r = rng.uniform(.004, .014) * (.5 + k)
+        x, y, z = low[0] + (k * 1.08 - .03) * width, floor + rng.normal(-.12, .34), rng.uniform(-.4, .5)
+        r = rng.uniform(.008, .028) * (.5 + k)
         long = r * rng.uniform(2, 6)
         base = len(v)
         v.extend([(x - long, y - long * .13, z), (x, y - r, z), (x + long, y + long * .13, z), (x, y + r, z)])
         heat.extend([.9] * 4)
+        tint.extend([(*BEAM[rng.integers(len(BEAM))], 1)] * 4)
         f.append((base, base + 1, base + 2, base + 3))
     me = bpy.data.meshes.new('trail')
     me.from_pydata(v, [], f)
     attribute(me, 'heat', 'FLOAT', heat)
+    attribute(me, 'tint', 'FLOAT_COLOR', tint)
     m, t, b = nodes('trail')
     b.inputs['Base Color'].default_value = (0, 0, 0, 1)
-    b.inputs['Emission Color'].default_value = (1, .20, .02, 1)
+    hue = t.nodes.new('ShaderNodeAttribute'); hue.attribute_name = 'tint'
+    t.links.new(hue.outputs['Color'], b.inputs['Emission Color'])
     at = t.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'heat'
-    gain = t.nodes.new('ShaderNodeMath'); gain.operation = 'MULTIPLY'; gain.inputs[1].default_value = 18
+    gain = t.nodes.new('ShaderNodeMath'); gain.operation = 'MULTIPLY'; gain.inputs[1].default_value = 9
     t.links.new(at.outputs['Fac'], gain.inputs[0])
     t.links.new(gain.outputs[0], b.inputs['Emission Strength'])
     t.links.new(at.outputs['Fac'], b.inputs['Alpha'])
@@ -393,7 +472,7 @@ def render(job, out, scale, samples, area, material, quad, G):
     o.rotation_quaternion = o.rotation_quaternion @ Matrix.Rotation(math.atan2(roll.y, roll.x), 4, 'Z').to_quaternion()
     cam.dof.use_dof, cam.shift_x = False, 0
     cam.sensor_fit, cam.lens = 'HORIZONTAL', 36 * 1.5 / 1.16
-    scene.render.resolution_x, scene.render.resolution_y = int(1600 * scale), int(560 * scale)
+    scene.render.resolution_x, scene.render.resolution_y = int(1600 * scale), int(760 * scale)
     logo = cut(shoot(out / 'logo.exr', 4), grade, 0)
     logo.crop(logo.getchannel('A').point(lambda a: 255 * (a > 8)).getbbox()).save(out / 'logo.png')
 

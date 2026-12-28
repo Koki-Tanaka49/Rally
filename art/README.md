@@ -35,7 +35,7 @@ sh art/render.sh
 - 会場の寸法、光の強さ、撮影位置は `layout.json` にまとめています。`stand`、`court`、`view` を変えたら `public/stage.js` の冒頭の値もそろえてください。背景の画像は撮影位置から3Dの客席へ投影しています。
 - 明るさは8bitに圧縮しています。シェーダーでは、客席は `16·c³`、全天球は `64·c⁴`、ライトマップは `4·c^2.2` で戻します。
 - 電光表示の文字は Inter Bold（SIL Open Font License 1.1）です。
-- 見出しは LINE Seed JP、得点と英字は Barlow Condensed、題名は Racing Sans One です。いずれも SIL Open Font License 1.1 で、全文は `OFL-*.txt` にあります。画面の文言に新しい漢字を加えたら `fonts.py` で作り直してください。含まれない字は端末の書体で表示されます。
+- 見出しは LINE Seed JP、得点と英字は Barlow Condensed、題名は Shrikhand です。いずれも SIL Open Font License 1.1 で、全文は `OFL-*.txt` にあります。画面の文言に新しい漢字を加えたら `fonts.py` で作り直してください。含まれない字は端末の書体で表示されます。
 
 ### 森・海・空
 

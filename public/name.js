@@ -1,5 +1,5 @@
 /** ゲーム名。ここを変えると、題名、ロゴ、日英の文言、共有の表示、会場や用具の文字に反映される。画像に写る名前は art/README.md の手順で描き直す。 */
-export const gameName = 'SMASH ACE'
+export const gameName = 'FUNKY SMASH'
 /** 共有の画像を読み込むときの公開先。 */
 export const site = 'https://rally.playpong.workers.dev'
 

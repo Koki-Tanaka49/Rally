@@ -130,10 +130,10 @@ body {
 .scene { isolation: isolate }
 .scene .sign { display: none; z-index: 1; pointer-events: none }
 @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 12/5) and (min-width: 940px) and (min-height: 560px) {
-  [data-mode="menu"]:has(.sign) .scene [data-scene="title"] { object-position: 8% 40% }
+  [data-mode="menu"]:has(.sign) .scene [data-scene="title"] { object-position: 8% 0 }
   [data-mode="menu"][data-scene="title"]:has(#menu:not([hidden])) .scene .sign { display: block }
   [data-mode="menu"][data-scene="title"]:has(.sign) {
-    #menu { top: 39vh; transform: none }
+    #menu { top: max(39vh, 21vw); transform: none }
     #menu :is(.discipline, h1) { position: absolute; opacity: 0 }
     .scene::after {
       background:
