@@ -6,10 +6,12 @@ from hands import hand
 from human import body
 from rig import Rig
 from shoes import last, footprint
+from physique import Physique
 from studio import Avatar
 
 rig = Rig(.226)
 avatar = av = Avatar('comet', rig, detail=.36)
+av.physique = Physique(rig, Rig(.252, .010, hip=.150, seat=-.450, arm=.40, leg=.39), wide={-.25: 1.16}, deep={-.5: 1.16, 0: 1.10}, arm=(1.16, 1.18, .98), leg=(1.12, 1.2, 1.2), head=1.14, foot=1.14)
 SHELL = Paint('#e9ebed', .24, bump=lambda p, n: .00012 * noise(p, 90))
 GREY = Paint('#343941', .48, bump=lambda p, n: .0002 * noise(p, 380))
 GOLDVISOR = mat((1.0, 0.52, 0.12), 0.045, 1.0)

@@ -91,6 +91,7 @@ cp art/render/space/space-*.webp art/render/space/space-stars.bin public/
 3. **硬い部品、手、靴、髪**: `kit.py` と `../sdf.py`、`hands.py`、`shoes.py`、`hair.py`。
 4. **素材**: `cloths.py` に、布、革、うろこ、岩、織り柄などの凹凸と塗り分けがあります。
 5. **書き出し**: `studio.py` が、細かな形を三角形に減らして展開し、色、凹凸、影、粗さを2048×2048の画像3枚に焼き込みます。`detail` で三角形の多さ、`quality` で画像の画質を変えられます。
+6. **体型**: 焼き終えた形を、`physique.py` が胴の幅と厚み、手足の長さと太さ、頭の大きさごと、そのアバターの体型へ移します。骨の長さは `public/looks.js` の `form` と同じ値にそろえます。打つ位置と届く範囲は、体型にかかわらず全員同じです。
 
 服や手足がひじやひざで曲がる重みは `rig.py` と `public/skeleton.js`、布と髪の揺れは `public/streamer.js`、毛並みは `public/models.js` の `fluff`、顔の光は `public/looks.js` にあります。姿勢の急な飛びは `public/settle.js` がならします。
 

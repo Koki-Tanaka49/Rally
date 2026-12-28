@@ -6,10 +6,12 @@ from hands import hand
 from human import body
 from rig import Rig
 from shoes import dress
+from physique import Physique
 from studio import Avatar
 
 rig = Rig(.196)
 avatar = av = Avatar('clock', rig, detail=0.85)
+av.physique = Physique(rig, Rig(.176, .050, hip=.094, seat=-.500, arm=.525, leg=.635), wide={-.32: .82}, deep={-.32: .86, 0: .92}, arm=(.86, .86, .92), leg=(.88, .84, .88), head=1.10)
 VELVET = cloth('#3a1c49', .66, bump=fabric(drift=.0002))
 SATIN = Paint('#121018', .30, bump=lambda p, n: .0004 * noise(p, 30))
 IVORY = cloth('#e9e2d2', 0.66)

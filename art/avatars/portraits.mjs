@@ -83,8 +83,8 @@ window.serve = (id, rank) => {
   return develop(view)
 }
 const frames = {
-  robot: [-0.2, 1.88, 20], ace: [-0.3, 1.72, 21], panda: [-0.22, 1.5, 23], comet: [-0.15, 1.85, 24], neon: [-0.2, 1.62, 22], kitsune: [-0.14, 1.85, 23],
-  clock: [0.1, 1.9, 19], magma: [-0.12, 1.42, 25], jinrai: [0.22, 1.42, 20], hyoka: [0, 1.6, 21], ryuga: [-0.12, 1.6, 21],
+  robot: [-0.2, 1.88, 20], ace: [-0.24, 1.56, 19], panda: [-0.22, 1.5, 23], comet: [-0.15, 1.68, 21], neon: [-0.2, 1.62, 22], kitsune: [-0.14, 1.62, 21],
+  clock: [0.1, 1.9, 19], magma: [-0.12, 1.42, 25], jinrai: [0.18, 1.3, 19], hyoka: [0, 1.6, 21], ryuga: [-0.16, 1.55, 21],
 }
 window.shoot = async (id, rank, moving) => {
   backdrop(rank)

@@ -8,10 +8,12 @@ from hands import hand
 from human import body
 from rig import Rig, along, local, place
 from shoes import greaved
+from physique import Physique
 from studio import Avatar
 
 rig = Rig()
 avatar = av = Avatar('jinrai', rig, detail=0.68)
+av.physique = Physique(rig, Rig(.240, .020, hip=.142, seat=-.470, arm=.47, leg=.43), wide={-.25: 1.26}, deep={-.4: 1.26, 0: 1.18}, arm=(1.34, 1.18, 1.10), leg=(1.18, 1.18, 1.14), head=1.10, foot=1.14)
 LACQUER = mat('#0d0c10', 0.20)
 CRIMSON = mat('#5e0d12', 0.20)
 MASK = mat('#1a171c', 0.36)
@@ -67,7 +69,7 @@ B = body(rig, muscle=.80, vshape=.8, leg=.98)
 U, L, T, S = (local(B, m, r) for m, r in ((rig.upperArm, .09), (rig.forearm, .075), (rig.thighs, .13), (rig.shins, .095)))
 barrel = loft([[-.500, .172, .140, .002], [-.44, .160, .132, .004], [-.36, .150, .126, .008], [-.24, .164, .138, .014], [-.10, .184, .150, .014], [.0, .176, .134, .004], [.08, .120, .09, .0]], 2.35)
 torso = union(both(grow(B, .010), below(.17), above(-.52), lambda x, y, z: np.abs(x) - .20, k=.02), barrel, k=.05)
-sideline = lambda x, y, z: y - .040 + 1.5 * np.clip(np.abs(x) - .110, 0, 1) - .25 * np.clip(-z, 0, 1)
+sideline = lambda x, y, z: y - .040 + 1.5 * np.clip(np.abs(x) - .110 - .035 * (z < 0), 0, 1) - .25 * np.clip(-z, 0, 1)
 PITCH = .050
 step_at = lambda y: ((y + .43) / PITCH) % 1
 lame = both(grow(torso, .006), below(-.055), above(-.430), k=.006)

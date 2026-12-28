@@ -7,11 +7,13 @@ from hands import hand
 from human import body
 from rig import Rig
 from shoes import tabi
+from physique import Physique
 from studio import Avatar
 from visage import enlarged
 
 rig = Rig(.186)
 avatar = av = Avatar('kitsune', rig, detail=0.72)
+av.physique = Physique(rig, Rig(.158, .030, hip=.104, seat=-.500, arm=.43, leg=.50), wide={-.34: .88}, deep={-.34: .90, 0: .94}, arm=(.92, .94, 1), leg=(.96, .98, 1), head=1.02, foot=.96)
 big, seat_at = 1.10, (0, .004, -.010)
 PORCELAIN = Paint('#f1ebe1', .15)
 VERMILION = Paint('#b3161a', .25)

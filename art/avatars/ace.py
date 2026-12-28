@@ -7,10 +7,12 @@ from hands import hand
 from human import body
 from rig import Rig, smooth
 from shoes import trainer
+from physique import Physique
 from studio import Avatar, Paint
 
 rig = Rig(0.198)
 avatar = av = Avatar('ace', rig)
+av.physique = Physique(rig, Rig(.206, .035, hip=.110, arm=.47, leg=.575), wide={-.34: .93}, arm=(1.02, 1, .97), leg=(1.02, .95, .95), head=.93)
 big = 1.14  # 頭の大きさ
 seat_at = (0, 0.004, -0.012)
 JERSEY, NAVY = '#e6e8ec', '#1b2338'
