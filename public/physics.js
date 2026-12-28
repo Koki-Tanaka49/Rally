@@ -401,6 +401,16 @@ export function stretchLob(pos, incomingX, shot, timing) {
   return flight(pos, incomingX, { ...shot, lift: Math.max(-0.5, shot.lift) }, timing, 'lob')
 }
 
+// 面をこれより横へ向けると、着地点が台の外へ伸び始める。
+// 中央から、または端から逆の角へは、強くひねらない限りほぼ台に収まる。端から同じ側へは早めに外れる。
+// 面と同じ向きにひねるほど、どこからでも外れやすくなる。
+function sideLimit(x, sideTilt, twist) {
+  const u = x * sideTilt > 0 ? Math.max(0, Math.min(1, (Math.abs(x) - 0.5) / 0.8)) : 0
+  const outward = u * u * (3 - 2 * u)
+  const curl = Math.max(0, twist * Math.sign(sideTilt))
+  return 0.9 - 0.34 * outward - (0.06 + 0.08 * outward) * curl
+}
+
 export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain = 0) {
   const { direction, power, aim, sideTilt, twist } = shot
   // スマッシュ成立時は斜めの振りでも横振りと同じ速さで弾ませる。
@@ -460,16 +470,11 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
   // 高く浮いたカットでも、横にこすった分は曲げる。
   const spin = twist * (low * (0.25 + 0.75 * fast) * (1 - vertical) + 0.56 * power * slice)
   const rawX = x * 0.28 + incomingX * 0.08 + sweep + sideTilt * 4.1
-  // 端の打点ほど狙いを台の内側に寄せる。
+  // 端の打点ほど、普通の構えの狙いを台の内側に寄せる。
   const edge = Math.max(0, Math.min(2.1, Math.abs(x)) - 0.9)
   const width = 1.54 - 0.05 * edge
-  // 逆の角へ面を向け、さらにその方向へひねるほどサイドアウトの補正を弱める。
-  const crossTwist = x * sideTilt < 0 ? Math.max(0, twist * Math.sign(sideTilt)) : 0
-  // 中央からは少し余裕を持たせ、端から同じ側に向けたときは補正を弱める。
-  const center = Math.max(0, 1 - Math.abs(x) / 0.9)
-  const edgeAssist = x * sideTilt > 0 ? 0.055 : 0.07 - 0.03 * crossTwist
-  const wide = Math.max(0, Math.abs(sideTilt) - (0.76 + 0.018 * center + edgeAssist * edge))
-  const landingX = width * Math.tanh(rawX / width) + 7.5 * wide * wide * Math.sign(sideTilt)
+  const wide = Math.max(0, Math.abs(sideTilt) - sideLimit(x, sideTilt, twist))
+  const landingX = width * Math.tanh(rawX / width) + 7.5 * wide * wide / (1 + 3 * wide) * Math.sign(sideTilt)
   // カットは弱い振りでも手首で横にこすれる。着地点を保ち、空中の弧と着台時の進行方向に反映する。
   // 小さなひねりには敏感に、強くひねるほど増加を緩やかにする。
   const curve = 1.1 * (spin + slice * 2.45 * twist / (1 + 1.2 * Math.abs(twist)))

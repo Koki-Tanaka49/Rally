@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { english } from './public/english.js'
+import { named } from './public/name.js'
 import { screenFeedback } from './public/input.js'
 
 const japanese = /[ぁ-んァ-ヶ一-龠]/
@@ -10,7 +11,7 @@ const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 const internal = ['イン', 'レット', '自陣に落下']
 
 function htmlLines(file) {
-  const html = read(file).replace(/<!--.*?-->|<svg.*?<\/svg>/gs, '')
+  const html = named(read(file)).replace(/<!--.*?-->|<svg.*?<\/svg>/gs, '')
   return [...html.matchAll(/>([^<]+)|(?:aria-label|title|alt|placeholder)="([^"]*)"/g)].map(m => (m[1] ?? m[2]).trim())
 }
 function scriptLines(file) {

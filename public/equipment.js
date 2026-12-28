@@ -1,5 +1,6 @@
 import * as T from './three.module.js'
 import { coat, rubber, shape, timber } from './models.js'
+import { paintName } from './name.js'
 import { paddleRadius } from './physics.js'
 
 export const gripLength = 0.5
@@ -58,8 +59,7 @@ function rubberMap(red) {
   c.strokeRect(-150, 292, 300, 74)
   c.transform(1, 0, -0.2, 1, 0, 0)
   c.fillStyle = '#ffffffd0'
-  c.font = '900 56px Arial, sans-serif'
-  c.fillText('RALLY', -38, 348)
+  paintName(c, '900', 56, -38, 348, 240)
   for (let i = 0; i < 3; i++) c.fillRect(-62 + i * 18 - 40, 306, 11, 42)
   const texture = new T.CanvasTexture(canvas)
   texture.colorSpace = T.SRGBColorSpace
@@ -119,9 +119,8 @@ function slipper(group) {
   ctx.translate(256, 192)
   ctx.transform(1, 0, -0.22, 1, 0, 0)
   ctx.fillStyle = '#fff0d4'
-  ctx.font = '900 30px Arial'
   ctx.textAlign = 'center'
-  ctx.fillText('RALLY', 0, 0)
+  paintName(ctx, '900', 30, 0, 0, 180)
   upper.map = new T.CanvasTexture(canvas)
   upper.map.colorSpace = T.SRGBColorSpace
 

@@ -4,6 +4,7 @@ import { say, label, language, setLanguage } from './i18n.js'
 import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound, boomSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
+import { paintName } from './name.js'
 import { stage, surroundings, picture } from './stage.js'
 import { gripLength, gripHeight, paddleHeight, rubberDepth, rubberOffset, paddle, selectPaddle, tableFrame } from './equipment.js'
 import { draw, advance } from './tournament.js'
@@ -154,9 +155,8 @@ surface(3.06, 0.12, 0, 0.915, 2.4315, c => {
   c.translate(1.53, 0.06)
   c.scale(0.002, 0.002)
   c.textAlign = 'center'
-  c.font = 'italic 900 44px Arial'
   c.fillStyle = '#e9edf2'
-  c.fillText('RALLY', 0, 16)
+  paintName(c, 'italic 900', 44, 0, 16, 700)
 }, { roughness: 0.42 })
 // ネットの網目。糸はよりの明暗をつけ、離れても縞にならないよう縮小画像を持つ。
 const net = surface(3.4, 0.345, 0, 1.196, 0, (c) => {
@@ -356,8 +356,7 @@ ball.material.emissive.setHex(ballGlow)
   c.fillStyle = '#3b2412'
   c.textAlign = 'center'
   for (const x of [276, 788]) {
-    c.font = 'italic 900 44px Arial'
-    c.fillText('RALLY', x, 236)
+    paintName(c, 'italic 900', 44, x, 236, 220)
     c.font = '700 20px Arial'
     c.fillText('★★★  40+', x, 266)
   }
