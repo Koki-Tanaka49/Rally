@@ -631,7 +631,10 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   // 背丈や頭の大きさが違うと、同じ振り付けでもラケットが床や頭に当たる。当たる分だけ手をよける。
   const middle = new T.Vector3(), across = new T.Vector3(), gap = new T.Vector3()
   function shun(at, nearest, thick, w) {
-    const way = nearest.sub(head.position), far = way.length(), short = form.skull + thick - far
+    const way = nearest.sub(head.position)
+    // 顔の前に来た分は、離れていても正面から見ると顔を隠すので、横や上へ逃がす。
+    if (way.z > 0) way.z *= 0.45
+    const far = way.length(), short = form.skull + thick - far
     if (short > 0 && far > 1e-3) at.addScaledVector(way, (short / far) * w)
   }
   function dodge(at, turn, w = 1) {
@@ -870,7 +873,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       // ラケットは選手の外にあるので、選手の向きに直してから混ぜ、体の回転を足して戻す。
       if (near) racket.quaternion.premultiply(root.quaternion)
       racket.quaternion.slerp(spin.setFromEuler(fold.set(...p.racket, 'YXZ')), w)
-      if (!p.fly) dodge(grip, racket.quaternion, w)
+      dodge(grip, racket.quaternion, w * (1 - (p.fly || 0)))
       rod.set(0, near ? 0 : gripHeight / size, 0).applyQuaternion(racket.quaternion)
       racket.position.copy(grip).add(rod)
       if (p.fly) release(p, w, near ? p.pivot : 0, held)
@@ -994,7 +997,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       // 腕が伸び切る手前で止め、手首が前腕から離れないようにする。
       grip.sub(free).clampLength(0, 2 * form.arm + (p.stowed ? 0.11 : 0.05) * form.reach).add(free)
       if (!i && racket) {
-        if (!p.fly && !p.stowed) dodge(grip, racket.quaternion)
+        if (!p.stowed) dodge(grip, racket.quaternion, 1 - (p.fly || 0))
         racket.position.copy(grip)
         if (p.fly) release({ ...p, hop: 0 }, 1, p.pivot, held)
         racket.position.multiplyScalar(form.size)
