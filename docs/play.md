@@ -1,4 +1,4 @@
-# Rallyの遊び方
+# SMASH ACEの遊び方
 
 [READMEに戻る](../README.md)
 

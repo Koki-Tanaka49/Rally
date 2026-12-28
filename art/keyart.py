@@ -11,6 +11,7 @@ import io
 import json
 import math
 import pickle
+import re
 from pathlib import Path
 
 import bpy
@@ -18,6 +19,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 here = Path(__file__).parent
+GAME = re.search(r"gameName = '([^']+)'", (here.parent / 'public/name.js').read_text())[1]
 TEAM = {True: (0.0033, 0.0497, 0.3916), False: (0.3916, 0.004, 0.0091)}
 LAMP = {True: (.115, .578, 1), False: (1, .144, .069)}
 turn = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)   # ゲーム座標 → Blender
@@ -196,6 +198,110 @@ def players(spec, out):
             smooth(o, rubber(image(piece['map'], out, f"{piece['kind']}{i}"), piece['kind'] == 'red'), .6)
 
 
+def sign(spec, out, cam, eye, material):
+    """題名の立体文字。画面上の位置(幅と高さに対する割合)と奥行きで、カメラの前に置く。"""
+    from fontTools.ttLib import TTFont
+    font = TTFont(here.parent / 'public/logo.woff2')
+    font.flavor = None
+    font.save(out / 'logo.ttf')
+    font = bpy.data.fonts.load(str(out / 'logo.ttf'))
+    words = GAME.split(' ')
+    last = [words.pop()] if len(words) > 1 else []
+    rim = material('rim', (.62, .66, .74), .16, 1)
+    group, at = [], 0
+    for text, low, high, glow in ((' '.join(words), (.05, .13, .55), (.86, .90, 1), .06), *((w, (.62, .006, .004), (1, .20, .012), .5) for w in last)):
+        curve = bpy.data.curves.new('sign', 'FONT')
+        curve.font, curve.body, curve.size = font, text, 1
+        curve.extrude, curve.bevel_depth, curve.bevel_resolution, curve.resolution_u = .13, .02, 3, 10
+        o = bpy.data.objects.new('sign', curve)
+        bpy.context.scene.collection.objects.link(o)
+        bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        bpy.data.objects.remove(o)
+        v = np.empty(len(me.vertices) * 3, 'f')
+        me.vertices.foreach_get('co', v)
+        v = v.reshape(-1, 3)
+        v[:, 0] += at - v[:, 0].min()
+        at = v[:, 0].max() + .15
+        me.vertices.foreach_set('co', v.ravel())
+        # 面は塗装、縁と側面は金属にする。
+        m, t, b = nodes('sign')
+        where = t.nodes.new('ShaderNodeAttribute'); where.attribute_name = 'height'
+        ramp = t.nodes.new('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*low, 1), (*high, 1)
+        ramp.color_ramp.elements[1].position = .58
+        t.links.new(where.outputs['Fac'], ramp.inputs[0])
+        for name in ('Base Color', 'Emission Color'):
+            t.links.new(ramp.outputs[0], b.inputs[name])
+        b.inputs['Emission Strength'].default_value = glow
+        b.inputs['Roughness'].default_value = .3
+        b.inputs['Coat Weight'].default_value = 1
+        b.inputs['Coat Roughness'].default_value = .05
+        attribute(me, 'height', 'FLOAT', v[:, 1] / .72)
+        me.materials.clear()
+        me.materials.append(m)
+        me.materials.append(rim)
+        me.polygons.foreach_set('material_index', [0 if p.normal.z > .98 else 1 for p in me.polygons])
+        o = bpy.data.objects.new('sign', me)
+        bpy.context.scene.collection.objects.link(o)
+        group.append(o)
+    width = at - .15
+    half = math.tan(math.radians(spec['fov']) / 2)
+    s = spec['sign']
+    size = s['width'] * 2 * half * 16 / 9 * s['depth'] / width
+    place = (Matrix.Translation(((s['at'][0] * 2 - 1 + 2 * spec.get('shift', 0)) * half * 16 / 9 * s['depth'], (1 - s['at'][1] * 2) * half * s['depth'], -s['depth']))
+             @ Matrix.Rotation(s['yaw'], 4, 'Y') @ Matrix.Rotation(s['pitch'], 4, 'X') @ Matrix.Rotation(s['roll'], 4, 'Z')
+             @ Matrix.Diagonal((size, size * s['tall'], size, 1)) @ Matrix.Translation((-width / 2, -.36, 0)))
+    group.append(trail(width))
+    for o in group:
+        o.matrix_world = cam.matrix_world @ place
+    return group
+
+
+def trail(width):
+    """打球の光の筋。文字のすぐ後ろを、右から左へ細くなりながら走る。"""
+    v, f, heat = [], [], []
+    rng = np.random.default_rng(11)
+
+    def streak(x0, x1, y0, y1, thick, z, hot):
+        base = len(v)
+        for i in range(33):
+            k = i / 32
+            x, y = x0 + (x1 - x0) * k, y0 + (y1 - y0) * k + .05 * math.sin(k * math.pi)
+            half = thick * k ** .8 / 2
+            v.extend([(x, y - half, z), (x, y + half, z)])
+            heat.extend([hot * min(1, 1.35 * k) ** 1.6] * 2)
+        f.extend([(base + 2 * i, base + 2 * i + 2, base + 2 * i + 3, base + 2 * i + 1) for i in range(32)])
+    streak(-.10 * width, 1.3 * width, -.20, -.02, .1, .0, 1)
+    streak(.10 * width, 1.3 * width, -.27, -.1, .022, .02, .7)
+    streak(.30 * width, 1.3 * width, .86, .95, .018, -.1, .5)
+    # 火の粉。右ほど多く、大きい。
+    for _ in range(70):
+        k = rng.random() ** .5
+        x, y, z = (k * 1.08 - .03) * width, rng.normal(-.1, .16), rng.uniform(-.2, .25)
+        r = rng.uniform(.004, .014) * (.5 + k)
+        long = r * rng.uniform(2, 6)
+        base = len(v)
+        v.extend([(x - long, y - long * .13, z), (x, y - r, z), (x + long, y + long * .13, z), (x, y + r, z)])
+        heat.extend([.9] * 4)
+        f.append((base, base + 1, base + 2, base + 3))
+    me = bpy.data.meshes.new('trail')
+    me.from_pydata(v, [], f)
+    attribute(me, 'heat', 'FLOAT', heat)
+    m, t, b = nodes('trail')
+    b.inputs['Base Color'].default_value = (0, 0, 0, 1)
+    b.inputs['Emission Color'].default_value = (1, .20, .02, 1)
+    at = t.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'heat'
+    gain = t.nodes.new('ShaderNodeMath'); gain.operation = 'MULTIPLY'; gain.inputs[1].default_value = 18
+    t.links.new(at.outputs['Fac'], gain.inputs[0])
+    t.links.new(gain.outputs[0], b.inputs['Emission Strength'])
+    t.links.new(at.outputs['Fac'], b.inputs['Alpha'])
+    me.materials.append(m)
+    o = bpy.data.objects.new('trail', me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
 def bloom(px, strength):
     from scipy.ndimage import gaussian_filter, zoom
     h, w = px.shape[:2]
@@ -221,11 +327,13 @@ def render(job, out, scale, samples, area, material, quad, G):
     from PIL import Image
     scene = bpy.context.scene
     spec = json.loads((here / 'poses' / (job + '.json')).read_text())
+    before = set(scene.objects)
     players(spec, out)
     ball = material('ball', (.95, .235, .012), .42)
     bpy.ops.mesh.primitive_uv_sphere_add(radius=.0655, segments=64, ring_count=32, location=G(*spec['ball']['at']))
     bpy.ops.object.shade_smooth()
     bpy.context.object.data.materials.append(ball)
+    fronts = {x.name for x in scene.objects if x not in before}
     for at, to, size, power, color in spec['lights']:
         area(at, to, size, power, color)
     c = spec['cam']
@@ -252,15 +360,63 @@ def render(job, out, scale, samples, area, material, quad, G):
     scene.cycles.samples = samples
     scene.cycles.max_bounces = 6
     scene.cycles.glossy_bounces = 4
-    path = out / (job + '.exr')
+    bpy.context.view_layer.update()
+    grade = spec.get('exposure', 1.1)
+    letters = sign({**spec, **c}, out, o, eye, material) if 'sign' in spec else []
+    for letter in letters:
+        letter.visible_camera = False
+    code = film(bloom(shoot(out / (job + '.exr')), .55), grade)
+    grain = np.random.default_rng(3).normal(0, .006, code.shape[:2])[..., None]
+    Image.fromarray(np.clip(np.round((code + grain) * 255), 0, 255).astype('u1')).save(out / (job + '.png'))
+    if not letters:
+        return
+    # 題名だけの透過画像。手前の選手と球の形に切り抜き、光のにじみを足す。
+    front = [x for x in scene.objects if x.name in fronts]
+    for x in scene.objects:
+        x.visible_camera = x in front or x in letters
+        x.is_holdout = x in front
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = 'RGBA'
+    cut(shoot(out / 'sign.exr', 4), grade).save(out / 'sign.png')
+    # 小さく使うロゴ。同じ照明のまま、手前の物を外して正面から写す。
+    for x in scene.objects:
+        x.visible_camera = x in letters and x.name != 'trail'
+        x.is_holdout = False
+    box = np.array([o.matrix_world @ Vector(p) for o in letters if o.name != 'trail' for p in o.bound_box])
+    m = letters[0].matrix_world.to_3x3()
+    side, up, front_ = (m.col[i].normalized() for i in range(3))
+    span = np.ptp(box @ np.array(side))
+    middle = Vector((box.min(0) + box.max(0)) / 2)
+    o.location = middle + (front_ * 1.5 - up * .22 + side * .12) * span
+    o.rotation_quaternion = (middle - o.location).to_track_quat('-Z', 'Y')
+    roll = (o.rotation_quaternion.inverted() @ side)
+    o.rotation_quaternion = o.rotation_quaternion @ Matrix.Rotation(math.atan2(roll.y, roll.x), 4, 'Z').to_quaternion()
+    cam.dof.use_dof, cam.shift_x = False, 0
+    cam.sensor_fit, cam.lens = 'HORIZONTAL', 36 * 1.5 / 1.16
+    scene.render.resolution_x, scene.render.resolution_y = int(1600 * scale), int(560 * scale)
+    logo = cut(shoot(out / 'logo.exr', 4), grade, 0)
+    logo.crop(logo.getchannel('A').point(lambda a: 255 * (a > 8)).getbbox()).save(out / 'logo.png')
+
+
+def shoot(path, channels=3):
+    scene = bpy.context.scene
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(str(path))
     im.colorspace_settings.name = 'Non-Color'
+    im.alpha_mode = 'CHANNEL_PACKED'
     w, h = im.size
     px = np.empty(w * h * 4, 'f')
     im.pixels.foreach_get(px)
-    px = px.reshape(h, w, 4)[::-1, :, :3]
-    code = film(bloom(px, .55), spec.get('exposure', 1.1))
-    grain = np.random.default_rng(3).normal(0, .006, code.shape[:2])[..., None]
-    Image.fromarray(np.clip(np.round((code + grain) * 255), 0, 255).astype('u1')).save(out / (job + '.png'))
+    return px.reshape(h, w, 4)[::-1, :, :channels]
+
+
+def cut(px, grade, strength=.55):
+    from PIL import Image
+    a = np.clip(px[..., 3:], 0, 1)
+    glow = bloom(px[..., :3], strength) - px[..., :3]
+    halo = np.clip(film(glow, grade).max(-1, keepdims=True), 0, 1) * (1 - a)
+    total = a + halo
+    light = film(px[..., :3] / np.maximum(a, 1e-3) + glow, grade) * a + film(glow / np.maximum(glow.max(-1, keepdims=True), 1e-4), 1) * halo
+    code = np.concatenate([light / np.maximum(total, 1e-3), total], -1)
+    return Image.fromarray(np.clip(np.round(code * 255), 0, 255).astype('u1'), 'RGBA')

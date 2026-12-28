@@ -1,5 +1,6 @@
 import * as T from './three.module.js'
 import { coat, shape } from './models.js'
+import { paintName } from './name.js'
 import { radius, toss } from './physics.js'
 import { unreflected } from './picture.js'
 
@@ -77,9 +78,8 @@ function backPrint(number) {
   canvas.width = canvas.height = 1024
   const c = canvas.getContext('2d')
   c.fillStyle = '#f4f7fa'
-  c.font = 'italic 900 62px Arial, sans-serif'
   c.textAlign = 'center'
-  c.fillText('RALLY', 308, 372)
+  paintName(c, 'italic 900', 62, 308, 372, 260)
   c.font = '900 84px Arial, sans-serif'
   c.fillText(number, 716, 380)
   c.fillStyle = '#23282f'

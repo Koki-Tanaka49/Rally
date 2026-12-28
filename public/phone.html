@@ -5,7 +5,7 @@
     content="width=device-width,initial-scale=1,viewport-fit=cover"
   />
   <meta name="theme-color" content="#c3212b" />
-  <title>Rally • コントローラー</title
+  <title>{{name}} • コントローラー</title
   ><link rel="preload" href="/ui.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/style.css" />
   <body class="phone" hidden>
@@ -56,15 +56,7 @@
         <span id="hit-counts"></span>
         <input id="hit-switch" type="checkbox" switch checked tabindex="-1" />
       </label>
-      <svg class="brand" viewBox="0 0 431 102" aria-hidden="true" fill="currentColor" fill-rule="evenodd">
-        <g transform="translate(23 1) skewX(-13)">
-          <path d="M0 100V0H53Q90 0 90 34Q90 57 68 65L78 100H50L38 70H30V100ZM30 23V47H49Q61 47 61 35T49 23Z"/>
-          <path d="M83 100 120 0H158L191 100H162L157 83H117L111 100ZM125 61H150L138 23Z"/>
-          <path d="M196 0H226V75H266V100H196ZM272 0H302V75H336V100H272Z"/>
-          <path d="M308 0H338L357 37L378 0H411L372 64V100H342V64Z"/>
-        </g>
-        <circle cx="404" cy="86" r="15" fill="#ff992b"/>
-      </svg>
+      <div class="brand">{{logo}}</div>
     </div>
     <script type="importmap">
       { "imports": { "three": "/three.core.js" } }

@@ -1,8 +1,9 @@
 import { controllerInput, screenFeedback } from './public/input.js'
+import { named, paintings } from './public/name.js'
 import http from 'node:http'
 import https from 'node:https'
 import { networkInterfaces } from 'node:os'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import QRCode from 'qrcode'
@@ -40,6 +41,7 @@ const types = {
   wav: 'audio/wav',
   woff2: 'font/woff2',
 }
+const painted = paintings.every(file => existsSync('public/' + file))
 function pages(origin, files) {
   const routes = new Map(
     files.map((file) => [
@@ -47,7 +49,8 @@ function pages(origin, files) {
       [
         types[file.split('.').at(-1)],
         seats.find(s => s.file === file)?.qr ??
-          readFileSync((file.startsWith('three.') ? 'node_modules/three/build/' : 'public/') + file),
+          (file.endsWith('.html') ? named(readFileSync('public/' + file, 'utf8'), painted) :
+            readFileSync((file.startsWith('three.') ? 'node_modules/three/build/' : 'public/') + file)),
       ],
     ]),
   )
@@ -67,8 +70,9 @@ function pages(origin, files) {
 }
 const mac = http.createServer(
   pages(screen, [
-    'index.html',
-    'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
+    ...(painted ? paintings : []),
+    'index.html', 'name.js', 'share.jpg',
+    'ui.woff2', 'display.woff2', 'logo.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
     'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp',
     ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
     ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
@@ -97,14 +101,15 @@ const mac = http.createServer(
 const mobile = https.createServer(
   credentials(ip),
   pages(phone, [
-    'phone.html',
+    ...(painted ? paintings : []),
+    'phone.html', 'name.js',
     'phone.js', 'i18n.js', 'english.js',
     'sound.js',
     'input.js',
     'contacts.wav',
     'motion.js',
     'style.css',
-    'ui.woff2', 'display.woff2', 'rubber.webp', 'grip.webp',
+    'ui.woff2', 'display.woff2', 'logo.woff2', 'rubber.webp', 'grip.webp',
     'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
     'connection.js',
     'three.core.js',

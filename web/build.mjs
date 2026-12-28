@@ -1,6 +1,8 @@
 import { build } from 'esbuild'
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 
+import { named, paintings } from '../public/name.js'
 import config from '../vercel.json' with { type: 'json' }
 
 const cloudflare = process.argv.includes('--cloudflare')
@@ -8,17 +10,21 @@ const out = cloudflare ? 'dist-cloudflare' : 'dist'
 await rm(out, { recursive: true, force: true })
 await mkdir(out)
 for (const file of [
-  'index.html', 'safety.js', 'welcome.js', 'welcome.mp4', 'welcome.webp', 'i18n.js', 'english.js', 'phone.html', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
+  'name.js', 'safety.js', 'welcome.js', 'welcome.mp4', 'welcome.webp', 'i18n.js', 'english.js', 'style.css', 'game.js', 'phone.js', 'sound.js', 'motion.js',
   'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
   'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'practice.js', 'replay.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
-  'ui.woff2', 'display.woff2', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
+  'ui.woff2', 'display.woff2', 'logo.woff2', 'share.jpg', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
   'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp',
   ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
   ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
   'menu.mp3', 'rally.mp3', 'result.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)
+const painted = paintings.every(file => existsSync('public/' + file))
+if (painted) for (const file of paintings) await copyFile('public/' + file, out + '/' + file)
+for (const file of ['index.html', 'phone.html'])
+  await writeFile(out + '/' + file, named(await readFile('public/' + file, 'utf8'), painted))
 for (const file of ['three.module.js', 'three.core.js'])
   await copyFile('node_modules/three/build/' + file, out + '/' + file)
 await build({

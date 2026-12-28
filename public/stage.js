@@ -1,4 +1,5 @@
 import * as T from './three.module.js'
+import { paintName } from './name.js'
 
 // art/layout.json と同じ会場の寸法。背景の画像はこの位置から撮影している。
 const stand = { front: 12.6, side: 11.5, corner: 5, back: 12 }
@@ -66,12 +67,11 @@ function ledBoard() {
     c.fillStyle = '#0f57d8'
     for (let j = 0; j < 9; j++) c.fillRect(490 - j * 21, 0, 4 + j, 128)
     c.fillStyle = '#eef5ff'
-    c.font = '900 92px Arial, sans-serif'
     c.textAlign = 'center'
-    c.fillText('RALLY', -10, 97)
+    const width = paintName(c, '900', 92, -10, 97, 470)
     c.fillStyle = '#ff8a2a'
     c.beginPath()
-    c.arc(180, 88, 11, 0, 7)
+    c.arc(width / 2 + 10, 88, 11, 0, 7)
     c.fill()
     c.restore()
   }
@@ -214,10 +214,9 @@ function courtPaint() {
     c.translate(w / 2 + side * 3.35 * unit, 7.2 * unit)
     c.rotate(-side * Math.PI / 2)
     c.transform(1, 0, -0.18, 1, 0, 0)
-    c.font = '900 ' + 0.72 * unit + 'px Arial, sans-serif'
     c.textAlign = 'center'
     c.fillStyle = '#eee4dcbf'
-    c.fillText('RALLY', 0, 0.25 * unit)
+    paintName(c, '900', 0.72 * unit, 0, 0.25 * unit, 4.4 * unit)
     c.restore()
   }
   const map = new T.CanvasTexture(canvas)
