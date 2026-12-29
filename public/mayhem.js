@@ -306,8 +306,8 @@ export function mayhem({ court, film, sounds, calm }) {
         turn = damp(turn, rest, 7, dt)
       }
     },
-    /** 視点ごとに、カメラを決めた後で呼ぶ。 */
-    frame(camera, ball, sizeAt) {
+    /** 視点ごとに、カメラを決めた後で呼ぶ。distance は目から球までの距離。 */
+    frame(camera, ball, sizeAt, distance = 10.8) {
       if (!props.visible) return
       if (Math.abs(Math.sin(turn)) > 1e-4 || Math.cos(turn) < 0) {
         // 横倒しでは台が画面の短いほうへ向くので、その分だけ引いて収める。
@@ -319,7 +319,7 @@ export function mayhem({ court, film, sounds, calm }) {
       camera.updateMatrixWorld()
       ball.getWorldPosition(point).project(camera)
       riot.spot.set((point.x + 1) / 2, (point.y + 1) / 2)
-      riot.reach = 0.085 * camera.zoom * 0.42 / Math.tan(camera.fov * Math.PI / 360)
+      riot.reach = Math.min(0.3, 0.085 * camera.zoom * 0.42 / Math.tan(camera.fov * Math.PI / 360) * 10.8 / distance)
       if (!swarm.visible) return
       let index = 0
       for (const ghost of ghosts) for (let j = 0; j < beads; j++) {

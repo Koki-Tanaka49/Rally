@@ -199,6 +199,36 @@ export function paddle(z) {
   return pivot
 }
 
+// 一人称では、ラケットの向こうへ回った球が隠れないように透かす。素材は全員で共有しているので、透かす人だけ写しを持つ。
+const veiled = new T.MeshBasicMaterial({ transparent: true, colorWrite: false })
+export function fadePaddle(pivot, opacity) {
+  pivot.children[0].traverse(part => {
+    if (!part.isMesh || part.material === veiled) return
+    const kept = part.userData
+    if (opacity === undefined) {
+      if (!kept.solid) return
+      part.material = kept.solid
+      kept.mask.visible = false
+      part.renderOrder = 0
+      return
+    }
+    if (!kept.solid) {
+      const solid = kept.solid = part.material
+      const clear = kept.clear = solid.clone()
+      Object.assign(clear, { transparent: true, onBeforeCompile: solid.onBeforeCompile, customProgramCacheKey: solid.customProgramCacheKey })
+      // 先に奥行きだけを描き、内側の層が透けて重ならないようにする。
+      kept.mask = new T.Mesh(part.geometry, veiled)
+      kept.mask.renderOrder = 10
+      kept.mask.raycast = () => {}
+    }
+    if (!kept.mask.parent) part.add(kept.mask)
+    part.material = kept.clear
+    part.material.opacity = opacity
+    part.renderOrder = 11
+    kept.mask.visible = opacity < 1
+  })
+}
+
 // 架台、ネット支柱、天板の枠。天板上面とネット上端は従来の競技寸法。
 export function tableFrame(scene) {
   const finish = coat(0x123a7a)
