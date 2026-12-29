@@ -1,7 +1,7 @@
 import { swingGuide } from './guide.js'
 import { settle, settleTurn } from './settle.js'
 import { say, label, language, setLanguage } from './i18n.js'
-import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound, boomSound } from './sound.js'
+import { sound, loadSound, buttonClick, enableSound, beatSound, rubberHit, tableHit, hitBall, missSound, tossSound, rollSound, wipeSound, slamSound, rowSound, boomSound, alarmSound, thunderSound, haltSound, puffSound, burnSound } from './sound.js'
 import { connectScreen, remoteMatch, countMatches } from './connection.js'
 import { camera as filmCamera, unreflected } from './picture.js'
 import { paintName } from './name.js'
@@ -18,10 +18,12 @@ import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import { trail } from './trail.js'
+import { drawTrial, gimmicks } from './gimmicks.js'
+import { mayhem } from './mayhem.js'
 import { recorder, timeline, shot as replayShot } from './replay.js'
 import * as T from './three.module.js'
 import {
-  handZ, nearHand, matchReceive, matchStep, rollLimit, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, challengeEffect, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
+  handZ, nearHand, matchReceive, matchStep, rollLimit, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, perfectReturn, perfectTimeMs, perfectWindowMs, smashLeadMs, bounceAt, cpuDrive, cpuReturn, challengeLevel, drivePath, balkMs, smashPreview, smashWindow, isCut, strongDrive, cpuLevels, cpuReceive, cpuRecoveryX, cpuStrokeDuration,
   cutFloor, cutLimit, scoopLimit, flight, gameOver, playerServes, radius, racketPitch, serve, toss, contactTime, smashInput, cueLeadMs, returnLeadMs, withinReach,
 } from './physics.js'
 const $ = (s) => document.querySelector(s)
@@ -366,14 +368,6 @@ ball.material.emissive.setHex(ballGlow)
   ball.material.map.anisotropy = 8
 }
 ball.castShadow = true
-const decoys = Array.from({ length: 6 }, () => {
-  const copy = new T.Mesh(ball.geometry, new T.MeshBasicMaterial({
-    color: 0xffbc78, transparent: true, opacity: 0.65, depthWrite: false,
-  }))
-  copy.visible = false
-  scene.add(copy)
-  return copy
-})
 const shadow = oval(0.11, 0.002, 0.11, ink, 0, 1.03, 0, scene, 0.42)
 const ripple = new T.Mesh(
   new T.RingGeometry(0.84, 1, 48),
@@ -521,10 +515,15 @@ function ballTrail() {
   return { sampleTrail, drawTrail }
 }
 const plainTrail = ballTrail(), flair = trail(court, ball, matchMedia('(prefers-reduced-motion: reduce)').matches)
+const chaos = mayhem({ court, film, calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
+  sounds: { thunder: thunderSound, halt: haltSound, puff: puffSound } })
 const emberLight = new T.Color(0xff6214)
+// ギミックによっては、誰が打っても同じエフェクトの球になる。
+const trialBalls = { smash: 'lava', zigzag: 'bolt', freeze: 'ice', wind: 'gale' }
 /** 球を、最後に打った選手のエフェクトに替える。CPUの球は標準のままにする。 */
 function wearBall(slot) {
-  flair.wear(mode === 'duel' || !slot ? ballFor(styleOf(slot)) : undefined)
+  const forced = trial && Object.keys(trialBalls).find(name => trial.has(name))
+  flair.wear(forced ? trialBalls[forced] : mode === 'duel' || !slot ? ballFor(styleOf(slot)) : undefined)
   if (flair.on) spill.color.setHex(flair.tint)
   else spill.color.copy(emberLight)
 }
@@ -575,6 +574,22 @@ function drawRipple(state, t) {
   ripple.visible = true
 }
 
+/** 飛んでいる球の道のり。コートの向きにそろえて渡す。 */
+function flying(now) {
+  const vs = mode === 'duel'
+  if (vs ? !duel.challenge || duel.phase !== 'flight' : !soloChallenge || !['in', 'out', 'bounce'].includes(phase)) return
+  const route = vs ? duel.path : path ?? cpuPath
+  if (!route) return
+  const flipX = vs && duel.source ? -1 : 1, flipZ = vs ? flipX : path ? 1 : -1
+  return {
+    t: (now - (vs ? duel.since : since)) / 1000,
+    impact: route.impact, second: route.second, hidden: route.hidden, frozen: route.frozen, smash: route.isSmash,
+    at(t) {
+      const { x, y, z } = route.at(t)
+      return { x: flipX * x, y, z: flipZ * z }
+    },
+  }
+}
 const serverTag = $('#server-tag')
 let pan = 0, closeUp = 1
 function trackBall(now, dt, state, age, smash, chance) {
@@ -582,6 +597,7 @@ function trackBall(now, dt, state, age, smash, chance) {
   const server = mode === 'duel' ? players[duel.server] : homeServes() ? home : undefined
   const appeal = server?.appeal
   ball.material.visible = state !== 'idle' || !appeal || now >= appeal.start + appeal.duration
+  chaos.step(now, dt, flying(now), ball)
   updateBallMarkers(chance, smash)
   const hideServer = state !== 'idle' || practice || (mode === 'duel' && !bothReady())
   if (serverTag.hidden !== hideServer) serverTag.hidden = hideServer
@@ -604,9 +620,9 @@ function trackBall(now, dt, state, age, smash, chance) {
   impact.scale.setScalar((smash ? 1.85 : 1.05) * (1 - 0.62 * fade))
   impact.material.opacity = fade
   spill.intensity = ball.material.visible ? 0.036 + (smash ? 0.29 : 0.12) * fade * fade : 0
-  const flying = state !== 'idle' && state !== 'toss' && state !== 'point'
-  sampleTrail(now, flying || state === 'toss', smash)
-  pan = T.MathUtils.damp(pan, flying ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
+  const moving = state !== 'idle' && state !== 'toss' && state !== 'point'
+  sampleTrail(now, ball.visible && (moving || state === 'toss'), smash)
+  pan = T.MathUtils.damp(pan, moving ? T.MathUtils.clamp(ball.position.x, -1.6, 1.6) : 0, 4, dt)
   const ready = age === undefined ? 0 : 1 - T.MathUtils.smoothstep(age, 0, 0.78)
   closeUp = ready > closeUp ? T.MathUtils.damp(closeUp, ready, 7, dt) : ready
 }
@@ -618,9 +634,9 @@ function lobLift(height) {
   if (excess >= width) return excess
   return (excess + width) ** 2 / (4 * width)
 }
-let beatStart, lastBeat
+let beatStart, lastBeat, beatHue
 function beatZoom(now) {
-  if (document.body.dataset.effect !== 'ビートズーム' || reducedMotion.matches) return 0
+  if (!trial?.has('beat') || reducedMotion.matches) return 0
   beatStart ??= now
   const time = (now - beatStart) / 560
   const beat = Math.floor(time)
@@ -628,11 +644,13 @@ function beatZoom(now) {
     lastBeat = beat
     beatSound(beat % 2 === 1)
     throwConfetti(true)
+    beatHue = beat
   }
   const progress = time - beat
   // 低音の立ち上がりで大きく傾き、短い揺り戻しを重ねて中央へ戻す。
   const pulse = 1 - T.MathUtils.smoothstep(progress, 0, 0.92)
   const shake = Math.cos(progress * Math.PI * 6) * (1 - progress) ** 3
+  chaos.beat(pulse, beatHue)
   return (beat % 2 ? 1 : -1) * (0.68 * pulse + 0.32 * shake)
 }
 function frameCourt(side, age, serving, beat = 0) {
@@ -647,36 +665,23 @@ function frameCourt(side, age, serving, beat = 0) {
   camera.position.set(1.12 * x + 1.48 * zoom, 4.45 - 1.95 * zoom, 10.8 + 1.65 * zoom)
   // 横転で高く上がった球が画面上端に切れないよう、頂点付近だけ少し見上げる。
   const lob = age === undefined ? lobLift(ball.position.y) : 0
-  camera.lookAt(0.11 * x + 0.52 * beat, 0.82 + 0.24 * Math.abs(beat) + aim + 0.55 * lob, 0)
+  camera.lookAt(0.11 * x + 0.62 * beat, 0.82 + 0.30 * Math.abs(beat) + aim + 0.55 * lob, 0)
   camera.fov = Math.max(30 - 8.4 * zoom + field + 3 * lob, 2 * Math.atan((0.30 - 0.084 * zoom) / camera.aspect) * 180 / Math.PI)
-  camera.zoom = 1 + 0.25 * Math.abs(beat) * Math.min(1, camera.aspect)
-  if (beat) camera.rotateZ(0.26 * beat)
+  camera.zoom = 1 + 0.55 * Math.abs(beat) * Math.min(1, camera.aspect)
+  if (beat) camera.rotateZ(0.52 * beat)
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
   const size = depthSize(side, ball.position.z)
   drawTrail(z => depthSize(side, z))
   ball.scale.setScalar(radius * size)
-  if (decoys[0].visible) {
-    const spread = 0.32 + 0.35 * Math.cos(ball.position.z * 0.62) ** 2
-    decoys.forEach((copy, i) => {
-      copy.scale.copy(ball.scale)
-      copy.position.copy(ball.position)
-      const rank = Math.floor(i / 2) + 1
-      copy.position.x += (i % 2 ? 1 : -1) * rank * spread
-      copy.position.y += (rank === 2 ? 0.85 : 0.24) * spread
-    })
-  }
   const height = Math.max(0, ball.position.y - 1.02 - radius)
   shadow.material.opacity = 0.88 / (1 + 0.85 * height)
   shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
+  chaos.frame(camera, ball, z => depthSize(side, z))
   home.body.focus(camera, ball, side === 1)
   if (mode === 'duel') players[1].body.focus(camera, ball, side === -1)
   renderCourt(camera)
-  if (document.body.dataset.effect === '照明ダウン') {
-    const { x, y } = ball.getWorldPosition(projectedBall).project(camera)
-    spotlights[side === 1 ? 0 : 1].style.setProperty('--ball', `${(1 + x) * 50}% ${(1 - y) * 50}%`)
-  }
 }
 // 準備画面が全面を覆う間は、シェーダーを用意する最初の数十コマのあと、描画をほぼ止める。
 let hiddenFrames = 0
@@ -862,7 +867,7 @@ let switchedFace, earlyReturn
 let startZ, startY, from, receiverX, to = 0
 // 移動や打球判定は球の中心を基準にし、ラケットの厚さや振り抜きの分は描画時にずらす。
 const cpuPoint = new T.Vector3(), cpuStart = new T.Vector3()
-let cpuLevel, driveDuration, receive, cpuFront, startFront
+let cpuLevel, driveDuration, lastPace, receive, cpuFront, startFront
 let homeRollStreak = 0, cpuStanceX = 0, cpuFatigue = 0
 const expertMatch = () => mode === 'solo' && !soloChallenge && cpuLevel === cpuLevels.expert
 
@@ -887,24 +892,34 @@ function feed(now, origin, trajectory, given) {
   receiverX = lastX
   if (expertMatch() && path)
     receiverX = cpuRecoveryX(cpuLevel, receiverX, path.catchAt, homeRollStreak)
-  cpuPath = trajectory
+  whiffs = 0
+  balkUntil = undefined
   startZ = origin.z
   startY = origin.y
   from = origin.x
   cpuPoint.copy(origin)
+  let drive
+  if (!trajectory) {
+    drive = given ?? cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random(),
+      { lastX, lastDuration: lastPace, counter: path?.isSmash, rolled: home.rollDirection })
+    // ギミック中は通常の返球も球筋にして、進み方を変えられるようにする。
+    if (trial) trajectory = drivePath(from, drive.x, startZ, startY, drive.duration)
+  }
+  lastPace = drive?.duration
+  if (trial && trajectory.first === undefined) trajectory = trial.blown(trial.incoming(trajectory))
+  cpuPath = trajectory
   if (trajectory) {
     driveDuration = undefined
     to = trajectory.at(trajectory.impact).x
   } else {
-    const drive = given ?? cpuDrive(cpuLevel, from, receiverX, soloChallenge, Math.random(), Math.random(), Math.random(),
-      { lastX, lastDuration: driveDuration, counter: path?.isSmash, rolled: home.rollDirection })
     driveDuration = drive.duration
     to = drive.x
   }
   path = undefined
+  chaos.hit(trajectory?.isSmash, true)
   since = now
 }
-let soloChallenge, soloStreak, soloEffect
+let soloChallenge, soloStreak
 function soloOver() {
   return !soloChallenge ? gameOver(score, losses) : score + losses > 0
 }
@@ -994,38 +1009,61 @@ function stepAside(dt) {
   const { x } = path.at(path.impact)
   cpuPoint.x = T.MathUtils.damp(cpuPoint.x, x > -0.2 ? -1.15 : 0.75, 7, dt)
 }
-const spotlights = document.querySelectorAll('.spotlight')
-const projectedBall = new T.Vector3()
-const effects = ['左右反転', '上下反転', '照明ダウン']
-let lastEffect
-function showEffect(effect) {
-  if (!effect) soloEffect = undefined
-  for (const copy of decoys) copy.visible = effect === '分身・濃いオレンジを打て'
+// ラリーチャレンジで発動中のギミック。
+let trial, recentTrials = [], whiffs = 0, balkUntil
+const trialBanner = $('#gimmick')
+function setTrial(next) {
+  if (!next && !trial) return
+  trial = duel.trial = next
   beatStart = lastBeat = undefined
   beatConfetti.replaceChildren()
-  if (effect) document.body.dataset.effect = effect
-  else delete document.body.dataset.effect
-  say($('#score small'), effect ?? '')
+  chaos.versus = mode === 'duel'
+  chaos.set(next)
+  trialBanner.hidden = true
+  const names = next?.names.map(name => [gimmicks[name].name]) ?? []
+  const line = ['', '{0}', '{0} × {1}', '{0} × {1} × {2}'][names.length]
+  say($('#score small'), line, ...names)
+  if (!next) {
+    delete document.body.dataset.effect
+    return
+  }
+  document.body.dataset.effect = next.names.join(' ')
+  // 14種類のうち直近の9つは出さない。
+  recentTrials = [...next.names, ...recentTrials].slice(0, 9)
+  void trialBanner.offsetWidth // 続けて出るときも、毎回出し直す。
+  trialBanner.dataset.size = names.length
+  say(trialBanner.querySelector('strong'), line, ...names)
+  // 重なったときは、返し方の決まりがあるものを優先して教える。
+  const lead = next.names.find(name => gimmicks[name].kind === 'table') ?? next.names.find(name => gimmicks[name].kind === 'ball') ?? next.names[0]
+  say(trialBanner.querySelector('small'), gimmicks[lead].hint)
+  trialBanner.hidden = false
+  alarmSound(names.length)
 }
-function challengeCount(streak) {
+trialBanner.onanimationend = event => {
+  if (event.target === trialBanner) trialBanner.hidden = true
+}
+// slot は返した人。CPUの返球は undefined で、次に人が打つ直前になるため、そこでは始めない。
+function trialCount(streak, slot) {
+  if (trial && streak >= trial.until) return setTrial()
+  if (trial) {
+    if (slot !== undefined) trial.land(slot, mode === 'solo')
+    return chaos.land()
+  }
+  if (slot === undefined) return
+  const next = drawTrial(streak, { solo: mode === 'solo', recent: recentTrials })
+  if (next) setTrial(next)
+}
+function challengeCount(streak, slot) {
   $('#score b').textContent = streak
-  if (streak < 15) return
-  if (streak % 15 === 0) {
-    const choices = effects.filter(effect => effect !== lastEffect)
-    lastEffect = choices[Math.floor(Math.random() * choices.length)]
-    showEffect(lastEffect)
-  } else if (streak % 15 === 5) showEffect()
+  if (!streak) return setTrial()
+  trialCount(streak, slot)
 }
-function countReturn() {
+function countReturn(slot) {
   soloStreak++
   if (!soloChallenge) return
   $('#score b').textContent = soloStreak
   if (challengeLevel(soloStreak) !== challengeLevel(soloStreak - 1)) showLevel(soloStreak)
-  const next = challengeEffect(soloStreak, soloEffect)
-  if (next !== soloEffect) {
-    soloEffect = next
-    showEffect(next?.name)
-  }
+  trialCount(soloStreak, slot)
 }
 let matchRequest
 async function updateMatchTotal(method) {
@@ -1068,9 +1106,7 @@ function showScore() {
     if (soloChallenge) showLevel(streak)
     points.dataset.server = points.dataset.winner = ''
     label(points, 'aria-label', '連続返球数・やり直し')
-    if (over) {
-      showEffect()
-    }
+    if (over) setTrial()
     return
   }
   $('#score b').textContent = a
@@ -1177,8 +1213,9 @@ function drawIntro(now) {
 }
 function begin(now = performance.now()) {
   goAt = undefined
-  lastEffect = undefined
-  showEffect()
+  recentTrials = []
+  setTrial()
+  chaos.clear()
   document.body.classList.toggle('solo-pairing', mode === 'solo')
   say($('#score-announcement'), '')
   localSwing = undefined
@@ -1328,11 +1365,15 @@ function swing(shot) {
     if (phase !== 'in') return swungLate(shot, now)
     if (shot.nearOnly && (!bounced || !nearHand(ball.position.z) || !canReturn(shot))) return
     const bounce = since + bounceTime() * 1000
-    if (bounce - now > returnLeadMs) {
+    const hand = since + (cpuPath?.receiveAt ?? driveDuration) * 1000
+    const { lead, late } = trial?.window ?? { lead: returnLeadMs, late: Infinity }
+    if (now < balkUntil) return
+    if (bounce - now > lead || now - hand > late) {
       if (practice) whiff('early')
+      // ギミック中に振り回し続けても当たらないよう、2度目の空振りからは構え直す時間を取る。
+      if (trial && ++whiffs > 1) balkUntil = now + balkMs
       return missSwing(home, shot, now)
     }
-    const hand = since + (cpuPath?.receiveAt ?? driveDuration) * 1000
     const contact = contactTime(shot, now, bounce, hand)
     if (!bounced || contact > now) {
       // 再入力で腕を引き直さない。判定には直近の入力時刻を使う。
@@ -1438,8 +1479,11 @@ function returnBall(now, shot, defense) {
     const perfect = !soloChallenge && cpuPath?.smashAt === undefined &&
       perfectReturn(shot, earlyReturn?.start ?? now, since, bounce, hand, cpuPath?.second)
     const stroke = rescue || home.rollDirection ? 'lob' : smash || perfect ? 'smash' : undefined
-    path = home.stretch ? stretchLob(ball.position, incomingX, shot, timing)
-      : flight(ball.position, incomingX, shot, timing, stroke, home.rollDirection ? 1 : 0)
+    const gust = trial?.gust(0), aimed = trial?.aim(shot, ball.position.x, incomingX) ?? shot
+    path = home.stretch ? stretchLob(ball.position, incomingX, aimed, timing, gust)
+      : flight(ball.position, incomingX, aimed, timing, stroke, home.rollDirection ? 1 : 0, gust)
+    if (trial) path = trial.judge(0, path)
+    chaos.hit(false, false)
     if (practice) showVerdict(judge(lessonName(), {
       shot, at: (earlyReturn?.start ?? now) - since, path,
       incoming: { bounce, hand, second: cpuPath?.second, smashAt: cpuPath?.smashAt },
@@ -1460,7 +1504,7 @@ function returnBall(now, shot, defense) {
   if (!expertMatch()) homeRollStreak = 0
   cpuStart.copy(cpuPoint)
   startFront = cpuFront
-  receive = path.result === 'イン' && !practice ? cpuReceive(cpuLevel, cpuStart.x, path, previousLevel === cpuLevel ? receive?.rollStreak : 0, soloChallenge) : undefined
+  receive = path.result === 'イン' && !practice ? cpuReceive(cpuLevel, cpuStart.x, path, previousLevel === cpuLevel ? receive?.rollStreak : 0, soloChallenge, trial?.has('wind') ? 1.1 : 0) : undefined
 }
 function serveBounce(service, t) {
   if (!firstBounce && t >= service.first) {
@@ -1474,9 +1518,10 @@ function outgoing(now, seconds) {
   ball.position.copy(path.at(t))
   if (phase === 'out' && seconds >= path.impact) {
     if (['イン', '自陣に落下', 'レット'].includes(path.result)) tableHit(1.03)
+    if (path.burnt) burnBall()
     if (path.result === 'レット') return point(now, 'let')
     if (practice || path.result !== 'イン') return point(now, 'cpu')
-    if (!firstBounce) countReturn()
+    if (!firstBounce) countReturn(0)
     phase = 'bounce'
   }
   if (!receive) return
@@ -1501,9 +1546,15 @@ function outgoing(now, seconds) {
     if (receive.closeSave) celebrate(now)
     cpuFatigue = expertMatch() ? receive.rollStreak / rollLimit : 0
     cpuBody.express(undefined, cpuFatigue >= 0.5)
-    const smashOnly = soloEffect?.name === 'スマッシュ連打'
+    const smashOnly = !!trial?.has('smash')
     feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random(), smashOnly, home.rollDirection))
   }
+}
+function burnBall() {
+  chaos.burn()
+  burnSound()
+  flair.wear('lava')
+  flair.burst(ball.position, 2.6)
 }
 function positionIncoming(elapsed) {
   if (cpuPath?.first === undefined) cpuPoint.x = cpuRecoveryX(cpuLevel, from, elapsed / 1000, receive?.rollStreak)
@@ -1812,6 +1863,7 @@ const duel = new Duel({
     players[slot].stretch = stretch
     if (rollDirection) rollSound()
     if (closeSave) celebrate(now)
+    chaos.hit(false, true)
     if (!room || slot === Number(guest))
       phoneHit(room ? 0 : slot, shot.power, !!duel.path.isSmash)
   },
@@ -1825,6 +1877,7 @@ const duel = new Duel({
   bounce: () => tableHit(),
   count: challengeCount,
   point(winner, now) {
+    if (duel.path?.burnt) burnBall()
     if (winner === duel.source && duel.path?.result === 'イン')
       finishDive(players[1 - winner], -duel.path.at(duel.path.receiveAt).x, now)
     if (winner !== null) record(winner, duel.streak, winner === duel.source && duel.path?.isSmash)
@@ -2852,7 +2905,7 @@ function frame(now) {
   } else {
     incoming(now, elapsed)
   }
-  if (drawFinale(now)) return
+  if (drawFinale(now)) return chaos.clear()
   if (practice && path) stepAside(dt)
   const mine = homeServes()
   // CPUのトス開始フレームでは throwBall が待機開始時刻を更新している。
@@ -2925,7 +2978,7 @@ function frame(now) {
   cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, expertMatch() ? cpuStanceX : undefined, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs), undefined, cpuFatigue)
   if (!soloChallenge && !practice) footage.record(now, ball.position)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
+    (phase === 'in' && !earlyReturn && (!trial || trial.guided) && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
   frameCourt(1, tossAge, mine, beatZoom(now))
 }
 const rollMs = 720
@@ -3170,7 +3223,7 @@ function updateBallMarkers(chance, smash) {
   cue.geometry = normalRing
   cue.material.opacity = 0.9
   cue.scale.setScalar(chance ? 1.25 : 1)
-  shadow.visible = ball.material.visible && Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
+  shadow.visible = ball.material.visible && ball.visible && Math.abs(ball.position.x) <= 1.6 && Math.abs(ball.position.z) <= 2.5
   shadow.position.x = ball.position.x
   shadow.position.z = ball.position.z
 }
@@ -3185,7 +3238,7 @@ function drawDuel(now, dt) {
     room?.send(undefined, now)
     duel.advance(now)
   }
-  if (drawFinale(now)) return
+  if (drawFinale(now)) return chaos.clear()
   const { source, phase, bounced, path, pending } = duel
   const age = phase === 'idle' ? 0 : phase === 'toss' ? toss.time((now - duel.since) / 1000, true) : undefined
   ball.position.copy(duel.position(0))
@@ -3224,22 +3277,20 @@ function drawDuel(now, dt) {
   }
   if (!duel.challenge) footage.record(now, ball.position)
   // 同じ球と2人を両側から見る。背景の壁と照明は両画面で揃える。
-  const half = Math.floor(innerWidth / 2)
+  const half = Math.floor(innerWidth / 2), beat = beatZoom(now)
   for (let slot = 0; slot < 2; slot++) {
     if (room && slot !== Number(guest)) continue
     const width = room ? innerWidth : slot ? innerWidth - half : half
-    // キャンバス全体を反転しても、1Pの視点は左、2Pは右に残す。
-    const left = room ? 0 : slot * half
-    const x = document.body.dataset.effect === '左右反転' ? innerWidth - left - width : left
+    const x = room ? 0 : slot * half
     renderer.setViewport(x, 0, width, innerHeight)
     renderer.setScissor(x, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
     drawCrowd(now, (now - cheerAt) / 1000, ovation)
     cue.visible = !pending && (source === slot
       ? age >= toss.start
-      : phase === 'flight' && path.result === 'イン' && (chance ||
+      : phase === 'flight' && path.result === 'イン' && (!trial || trial.guided) && (chance ||
         !preview && returnCue(now, duel.since, path.impact, path.receiveAt, path, duel.challenge)))
-    frameCourt(slot ? -1 : 1, age, source === slot)
+    frameCourt(slot ? -1 : 1, age, source === slot, beat)
   }
 }
 

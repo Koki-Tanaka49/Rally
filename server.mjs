@@ -83,7 +83,7 @@ const mac = http.createServer(
     'cheer.mp3',
     'catalog.js', 'looks.js', 'emotes.js', 'poses.js', 'streamer.js', 'settle.js', 'skeleton.js', 'locker.js', 'trail.js',
     ...readdirSync('public/avatars').map(file => 'avatars/' + file),
-    'stage.js', 'finale.js', 'practice.js', 'replay.js', 'picture.js', 'models.js', 'models.bin',
+    'stage.js', 'finale.js', 'practice.js', 'replay.js', 'gimmicks.js', 'mayhem.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
     'game.js',
     'safety.js', 'welcome.js', 'welcome.mp4', 'welcome.webp', 'i18n.js', 'english.js',

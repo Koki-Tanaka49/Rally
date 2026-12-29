@@ -138,6 +138,44 @@ export function beatSound(clap) {
   else airSound(8200, 5600, 0.004, 0.28, 0.065)
 }
 
+// ギミックの発動を告げる警報。重なるほど音を増やす。
+export function alarmSound(count) {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  chirp(now, 210, 40, 0.7, 0.6)
+  airSound(700, 4200, 0.12, 0.55, 0.42)
+  for (let i = 0; i < 2 + count; i++) {
+    chirp(now + 0.08 + i * 0.13, 880, 660, 0.12, 0.13)
+    chirp(now + 0.08 + i * 0.13, 1320, 990, 0.12, 0.07)
+  }
+}
+export function thunderSound() {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  airSound(5200, 900, 0.003, 0.7, 0.2)
+  airSound(420, 70, 0.05, 1.5, 0.42)
+  chirp(now + 0.03, 95, 30, 1.1, 0.5)
+}
+/** 時間が止まる音と、動き出す音。 */
+export function haltSound(stopped) {
+  if (sound.state !== 'running') return
+  const now = sound.currentTime
+  if (!stopped) return void chirp(now, 160, 1500, 0.16, 0.22)
+  chirp(now, 1500, 120, 0.4, 0.3)
+  for (let i = 0; i < 3; i++) chirp(now + 0.1 + i * 0.13, 2300, 2200, 0.05, 0.1)
+}
+/** 球が消える音と、現れる音。 */
+export function puffSound(gone) {
+  if (sound.state !== 'running') return
+  if (gone) airSound(2600, 500, 0.01, 0.55, 0.2)
+  else chirp(sound.currentTime, 500, 1300, 0.12, 0.16)
+}
+export function burnSound() {
+  if (sound.state !== 'running') return
+  chirp(sound.currentTime, 150, 36, 0.8, 0.6)
+  airSound(6400, 2600, 0.02, 0.85, 0.42)
+}
+
 // 結果画面の場面転換、名前が出る衝撃、成績が並ぶ音。
 export function wipeSound() {
   airSound(500, 5200, 0.26, 0.5, 0.42)

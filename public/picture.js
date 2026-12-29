@@ -40,13 +40,119 @@ export function camera(renderer, scene) {
       vec3 c = tap(0.,0.) * 4. + (tap(-1.,0.) + tap(1.,0.) + tap(0.,-1.) + tap(0.,1.)) * 2. + tap(-1.,-1.) + tap(1.,-1.) + tap(-1.,1.) + tap(1.,1.);
       gl_FragColor = vec4(c * gain / 16., 1.);
     }`, { blending: T.AdditiveBlending, transparent: true })
-  const develop = pass({ map: null, bloom: null, toneMappingExposure: 1, time: 0, studio: 0, aspect: 1, texel: new T.Vector2() }, `
+  // ラリーチャレンジのギミック中だけ使う値。普段の画は RIOT のない軽いほうで仕上げる。
+  const riot = {
+    flip: 1, shake: new T.Vector2(), wave: 0, glitch: 0, beat: 0, hue: new T.Color(), dark: 0, flash: 0, lamp: 0, spot: new T.Vector2(), reach: 0.1,
+    halt: 0, haltAge: 0, heat: 0, tint: new T.Color(), storm: 0, vortex: 0, blots: Array.from({ length: 6 }, () => new T.Vector4()), dyes: Array.from({ length: 6 }, () => new T.Color()),
+  }
+  const finish = `
     varying vec2 at; uniform sampler2D map, bloom; uniform float time, studio, aspect; uniform vec2 texel;
     #define saturate(a) clamp(a, 0., 1.)
     #include <tonemapping_pars_fragment>
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    #ifdef RIOT
+      uniform float flip, wave, glitch, beat, dark, flash, lamp, reach, halt, haltAge, heat, storm, vortex;
+      uniform vec2 shake, spot; uniform vec3 hue, tint; uniform vec4 blots[6]; uniform vec3 dyes[6];
+      float field(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
+      // 画面のどこを写すか。裏返し、揺れ、ゆがみ、乱れの順に重ねる。
+      vec2 warp(vec2 p) {
+        p.x = .5 + (p.x - .5) / (abs(flip) < .04 ? .04 : flip);
+        p = (p - .5) * (1. - 2. * max(abs(shake.x), abs(shake.y))) + .5 + shake;
+        if (wave > 0.) {
+          vec2 q = (p - .5) * vec2(aspect, 1.);
+          float r = length(q), a = wave * 1.15 * sin(time * 1.7) * exp(-r * r * 5.);
+          q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+          q *= 1. + wave * .20 * sin(r * 13. - time * 6.);
+          q += wave * vec2(.055 * sin(q.y * 11. + time * 3.7), .045 * sin(q.x * 9. - time * 3.1));
+          p = q / vec2(aspect, 1.) + .5;
+        }
+        if (glitch > 0.) {
+          float beatNo = floor(time * 7.), row = floor(p.y * (5. + 13. * hash(vec2(beatNo, 3.))));
+          float k = hash(vec2(row, beatNo));
+          p.x += glitch * step(.55, k) * (hash(vec2(beatNo, row + 9.)) - .5) * .34;
+          vec2 block = floor(p * vec2(9., 6.));
+          if (hash(block + beatNo * 1.7) > .86) p += glitch * (vec2(hash(block + 4. + beatNo), hash(block + 8. + beatNo)) - .5) * .30;
+        }
+        return p;
+      }
+      vec3 look(vec2 p) {
+        vec2 q = 1. - abs(1. - mod(p, 2.)); // 画面の外は折り返して埋める。
+        return texture2D(map, q).rgb + texture2D(bloom, q).rgb * .085 * (1. - studio);
+      }
+    #endif
     void main() {
-      vec3 color = texture2D(map, at).rgb + texture2D(bloom, at).rgb * .085 * (1. - studio);
+      #ifdef RIOT
+        vec2 p = warp(at), square = vec2(aspect, 1.);
+        vec2 split = vec2(.004 * beat + .011 * glitch + .004 * wave + .004 * halt, 0.);
+        vec3 color = look(p);
+        if (split.x > 0.) color = vec3(look(p + split).r, color.g, look(p - split).b);
+        if (beat > 0.) {
+          vec3 rush = color;
+          float grain = hash(gl_FragCoord.xy);
+          for (int i = 0; i < 4; i++) rush += look(mix(p, vec2(.5), .045 * (float(i) + grain) * beat));
+          color = mix(rush / 5., rush / 5. * hue * 2.4, .72 * beat);
+        }
+        float away = length((p - spot) * square);
+        if (dark > 0.) {
+          // 自分で光る色（溶岩、台の縁のネオン）は闇でも残し、白い照明は消す。
+          float vivid = smoothstep(2.4, 4., max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b)));
+          float seen = lamp * 1.5 * exp(-away * away / (reach * reach));
+          vec3 torch = vec3(0.);
+          for (int i = 0; i < 3; i++) {
+            float n = float(i), a = time * (.9 + .27 * n) + n * 2.1;
+            vec2 c = (p - vec2(.5 + .42 * sin(a), .52 + .30 * cos(a * 1.31 + n))) * square;
+            torch += exp(-dot(c, c) * 90.) * (n < .5 ? vec3(1., .15, .25) : n < 1.5 ? vec3(.2, .45, 1.) : vec3(.75, .2, 1.));
+          }
+          vec3 lit = vec3(.006, .008, .014) + seen + torch * .55 + flash * vec3(.75, .9, 1.25);
+          color = mix(color, color * mix(lit, vec3(1.), vivid), dark);
+          color += dark * lamp * vec3(1., .42, .08) * .22 * exp(-away * 13.);
+        }
+        if (halt > 0.) {
+          // 時間が止まった範囲が球から広がり、色を失う。
+          float ring = haltAge * 4.2, inside = halt * (1. - smoothstep(ring - .05, ring, away));
+          float grey = dot(color, vec3(.2126, .7152, .0722));
+          color = mix(color, (vec3(.10, .22, .46) + grey) * vec3(.55, .82, 1.5) * .8, inside);
+          color += halt * vec3(1.2, 2.4, 4.) * exp(-abs(away - ring) * 38.);
+          vec2 d = (p - spot) * square; float a = atan(d.y, d.x);
+          float tick = smoothstep(.93, .97, cos(a * 12.)) * smoothstep(.155, .16, away) * (1. - smoothstep(.185, .19, away));
+          float dial = 1. - smoothstep(.0, .004, abs(away - .20));
+          float hand = smoothstep(.0, .02, away) * (1. - smoothstep(.13, .135, away)) * smoothstep(.9985, .9995, cos(a + haltAge * 5.));
+          color += halt * vec3(1.5, 2.6, 3.6) * (tick + dial + hand);
+        }
+        if (vortex > 0.) {
+          // 回る間は、画面の外側を渦で囲む。横倒しで見える背景の端も隠す。
+          vec2 q = (at - .5) * square; float r = length(q);
+          float arm = sin(atan(q.y, q.x) * 6. - log(r + .02) * 11. + time * 7.);
+          vec3 swirl = mix(vec3(.010, .016, .06), vec3(1.5, .30, .03), smoothstep(.45, .95, arm)) + vec3(.05, .35, 1.3) * smoothstep(.7, 1., -arm);
+          color = mix(color, swirl, vortex * smoothstep(.42, .52, r));
+        }
+        if (heat > 0.) {
+          // 画面の下と左右の縁から立ちのぼる炎。色を替えて、魔球の気配にも使う。
+          float edge = min(min(at.x, 1. - at.x) * aspect * .8, at.y * 1.2);
+          if (edge < .62 * heat) {
+          vec2 q = at * square * vec2(9., 5.5) - vec2(0., time * 2.6);
+          q.x += field(q * .7) * 1.4;
+          float lick = field(q) * .55 + field(q * 2.3 - vec2(0., time * 2.)) * .30 + field(q * 5.1) * .15;
+          float flame = smoothstep(0., 1., (.27 * min(1., aspect / 1.6) * heat * (.15 + 1.5 * lick * lick * 1.6) - edge) / .13);
+          color = mix(color, tint * (.16 + .62 * flame * flame), min(1., flame * 1.6) * .92);
+          color += tint.brg * .05 * flame * flame + tint * .22 * pow(flame, 6.) + tint * .10 * heat * exp(-edge * 7.);
+          }
+        }
+        if (storm != 0.) {
+          color = mix(color, vec3(dot(color, vec3(.3, .5, .2))) * vec3(.62, .78, 1.), .55 * abs(storm)) * (1. - .28 * abs(storm));
+          for (int i = 0; i < 3; i++) {
+            float n = float(i);
+            vec2 q = (at - .5) * square * (1. + n * .7);
+            q = vec2(q.x - sign(storm) * q.y * -.42, q.y );
+            float lane = floor(q.y * 66. + q.x * -sign(storm) * 28.);
+            float run = fract(q.x * (.7 + .5 * hash(vec2(lane, n))) - sign(storm) * time * (2.2 + 1.6 * hash(vec2(lane, n + 5.))) + hash(vec2(lane, n + 11.)));
+            color += abs(storm) * vec3(.42, .55, .72) * step(.70, hash(vec2(lane, n + 2.))) * smoothstep(.72, .98, run) * .55;
+          }
+        }
+      #else
+        vec3 color = texture2D(map, at).rgb + texture2D(bloom, at).rgb * .085 * (1. - studio);
+      #endif
       vec2 off = (at - .5) * vec2(min(aspect, 1.8), 1.);
       color *= mix(1. - .42 * smoothstep(.25, 1.05, length(off)), 1., studio);
       color = studio > .5 ? min(color, 1.) : ACESFilmicToneMapping(color);
@@ -54,9 +160,46 @@ export function camera(renderer, scene) {
       // 暗部を少しだけ青へ、明部を暖色へ寄せる放送カメラの色。
       float luma = dot(color, vec3(.2126, .7152, .0722));
       color += (1. - studio) * mix(vec3(-.004, .001, .010), vec3(.008, .002, -.008), smoothstep(.1, .8, luma));
+      #ifdef RIOT
+        // 画面に張りついたインク。縁は不規則に跳ね、重みで下へ垂れる。
+        for (int i = 0; i < 6; i++) if (blots[i].z > 0.) {
+          vec2 d = (at - blots[i].xy) * square;
+          float seed = float(i) * 1.7 + blots[i].x * 40., r = blots[i].z, grown = blots[i].w;
+          if (dot(d, d) > r * r * 9.) continue;
+          // 丸い塊をいくつかつなげた、べったりした形。
+          float body = 0.;
+          for (int j = 0; j < 6; j++) {
+            float b = float(j) * 1.05 + seed * 3.; vec2 c = vec2(cos(b), sin(b)) * r * (.50 + .26 * sin(b * 2.7 + seed));
+            vec2 e = d - c; float s = r * (.36 + .15 * sin(b * 4.1)); body += s * s / (dot(e, e) + 1e-5);
+          }
+          float h = min(.6, (body - 1.9) * .22);
+          for (int j = 0; j < 4; j++) {
+            float n = float(j), x = d.x - r * (n - 1.5) * .42 - r * .1 * sin(seed + n), w = r * (.07 + .035 * sin(seed * 3. + n * 2.));
+            float fall = r * (.55 + grown * (.5 + .5 * sin(seed + n * 2.7)));
+            float bead = length(vec2(x, max(0., -d.y - fall)));
+            if (d.y < 0.) h = max(h, (w * (1. + .5 * smoothstep(fall - r * .3, fall, -d.y)) - bead) / r * 2.2);
+          }
+          for (int j = 0; j < 7; j++) {
+            float b = float(j) * .9 + seed; vec2 c = vec2(cos(b), sin(b)) * r * (1.25 + .30 * sin(b * 3.));
+            h = max(h, (r * (.07 + .05 * sin(b * 5.)) - length(d - c)) / r * 2.);
+          }
+          float ink = smoothstep(0., .035, h);
+          float shine = smoothstep(.03, .12, h) * (1. - smoothstep(.12, .30, h)) * smoothstep(.2, 1., dot(normalize(d + 1e-4), vec2(-.6, .8)));
+          color = mix(color, dyes[i] * (.72 + .28 * smoothstep(0., .5, h)) + shine * .75, ink);
+        }
+        if (glitch > 0.) {
+          color *= 1. - glitch * .22 * step(.5, fract(gl_FragCoord.y / 6.));
+          vec2 block = floor(at * vec2(16., 11.)); float tickNo = floor(time * 7.);
+          float bad = step(.955, hash(block + tickNo * 3.1));
+          color = mix(color, vec3(hash(block + 1.) > .5 ? 1. : .05, hash(block + 2.) > .5 ? .95 : .1, hash(block + 3.) > .4 ? 1. : .1), glitch * bad * .85);
+        }
+      #endif
       color += (hash(gl_FragCoord.xy + fract(time) * 91.7) - .5) * mix(.022, .006, studio);
       gl_FragColor = vec4(color, 1.);
-    }`)
+    }`
+  const base = { map: null, bloom: null, toneMappingExposure: 1, time: 0, studio: 0, aspect: 1, texel: new T.Vector2() }
+  const plain = pass(base, finish), wild = pass({ ...base, ...riot }, finish, { defines: { RIOT: '' } })
+  let unruly = false
 
   function run(material, target, clear) {
     quad.material = material
@@ -308,7 +451,9 @@ export function camera(renderer, scene) {
       spread.uniforms.texel.value.set(1 / glow[i].width, 1 / glow[i].height)
       run(spread, glow[i - 1], false)
     }
-    const { uniforms } = develop
+    const develop = unruly ? wild : plain, { uniforms } = develop
+    // 数値はそのつど写す。ベクトルと色は同じ実体を共有している。
+    if (unruly) for (const key in riot) uniforms[key].value = riot[key]
     uniforms.map.value = film.texture
     uniforms.bloom.value = glow[0].texture
     uniforms.time.value = now / 1000 % 60
@@ -322,10 +467,14 @@ export function camera(renderer, scene) {
     renderer.setRenderTarget(film)
     const ready = renderer.compileAsync(scene, source).catch(() => {})
     renderer.setRenderTarget(null)
+    quad.material = wild
+    renderer.compileAsync(sheet, flat).catch(() => {})
+    renderer.setRenderTarget(null)
     return ready
   }
   return {
-    surface, discard, shoot, pace, warm,
+    surface, discard, shoot, pace, warm, riot,
+    set unruly(value) { unruly = value },
     set studio(value) { bright = value },
   }
 }

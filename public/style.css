@@ -1085,19 +1085,60 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 
 /* ---- 試合中の表示 ---- */
-.spotlight { display: none }
-[data-effect="左右反転"] > canvas { transform: scaleX(-1) }
-[data-effect="上下反転"] > canvas { transform: scaleY(-1) }
-[data-effect="照明ダウン"] .spotlight {
-  display: block;
+/* ギミックの発動。球の通り道と相手にかからないよう、足元に出す。 */
+#gimmick {
   position: absolute;
-  inset: 0;
+  bottom: 7%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: .35em;
   pointer-events: none;
-  background: radial-gradient(circle at var(--ball), transparent 5vmin, #010414e6 26vmin);
+  text-align: center;
+  animation: gimmick 1.5s both;
 }
-[data-mode="solo"] .spotlight + .spotlight { display: none }
-[data-mode="duel"] .spotlight { right: 50% }
-[data-mode="duel"] .spotlight + .spotlight { left: 50%; right: 0 }
+#gimmick strong {
+  position: relative;
+  width: 100%;
+  padding: .10em 0 .14em;
+  font: 800 clamp(38px, 10vmin, 116px)/1.12 var(--ui);
+  letter-spacing: .04em;
+  color: white;
+  -webkit-text-stroke: .05em #1a0206;
+  paint-order: stroke fill;
+  background: linear-gradient(90deg, transparent, #e3122ce6 22%, #ff5a00e6 50%, #e3122ce6 78%, transparent);
+}
+#gimmick[data-size="2"] strong { font-size: clamp(30px, 7.6vmin, 88px) }
+#gimmick[data-size="3"] strong { font-size: clamp(24px, 5.4vmin, 64px) }
+#gimmick strong::before, #gimmick strong::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: .07em;
+  background: linear-gradient(90deg, transparent, #ffe14a 25% 75%, transparent);
+}
+#gimmick strong::before { top: 0 }
+#gimmick strong::after { bottom: 0 }
+#gimmick small {
+  padding: .3em 1.1em .36em;
+  border-radius: 4px;
+  background: #0b0308e6;
+  color: #ffe14a;
+  font: 800 clamp(17px, 3.4vmin, 38px)/1.2 var(--ui);
+}
+@keyframes gimmick { 0%, 99% { opacity: 1 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gimmick {
+    0% { opacity: 0; transform: scale(2.4) rotate(-5deg) }
+    11% { opacity: 1; transform: scale(.94) rotate(-2deg) }
+    17% { transform: scale(1.03) rotate(-2deg) }
+    22%, 84% { opacity: 1; transform: rotate(-2deg) }
+    100% { opacity: 0; transform: translateX(28vw) rotate(-2deg) skewX(-24deg) }
+  }
+}
 .court[data-mode="duel"]:not([data-remote])::after {
   content: '';
   position: absolute;
