@@ -73,6 +73,8 @@ export const english = {
   '雲海を見下ろすテラス': 'A terrace above the clouds',
   '宇宙': 'Space',
   '星空と地球を望むデッキ': 'A deck among the stars, high above Earth',
+  '東京': 'Tokyo',
+  'ネオン輝く、夜の渋谷': 'Shibuya by night, ablaze with neon',
   '白グリッド': 'White Grid',
   '白一色の静かな空間': 'A quiet, all-white space',
 

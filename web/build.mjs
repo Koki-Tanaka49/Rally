@@ -17,10 +17,11 @@ for (const file of [
   'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'practice.js', 'replay.js', 'duel.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
   'ui.woff2', 'display.woff2', 'share.jpg', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
-  'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp', 'venue-space.webp',
+  'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp', 'venue-space.webp', 'venue-tokyo.webp',
   ...['far', 'mid', 'near', 'floor', 'shade', 'env', 'leaves'].map(part => `forest-${part}.webp`),
   ...['sea', 'sky'].flatMap(name => ['back', 'floor', 'shade', 'env'].map(part => `${name}-${part}.webp`)),
   ...['galaxy', 'ground', 'lights', 'floor', 'shade', 'env'].map(part => `space-${part}.webp`), 'space-stars.bin',
+  ...['back', 'wide', 'floor', 'shade', 'env', 'screens', 'people'].map(part => `tokyo-${part}.webp`), 'tokyo-city.bin', 'tokyo.js',
   'favicon.svg', 'icon-192.png', 'apple-touch-icon.png',
   'menu.mp3', 'rally.mp3', 'result.mp3', 'cheer.mp3', 'contacts.wav',
 ]) await copyFile('public/' + file, out + '/' + file)

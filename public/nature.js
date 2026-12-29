@@ -1,5 +1,6 @@
 import * as T from './three.module.js'
 import { picture, surroundings } from './stage.js'
+import { shibuya } from './tokyo.js'
 
 // art/nature.json と同じ撮影位置と画角。背景と足元の画像はここから描いている。
 const eye = new T.Vector3(0, 3.3, 11.8), half = 0.92, low = -0.56, high = 0.60, floorTop = -0.165
@@ -28,6 +29,10 @@ export const places = {
   space: {
     sun: color(1.75, 1.62, 1.45), at: toward(52, 27), sky: color(0.33, 0.37, 0.42), shade: [0.941, 0.856, 0.735],
     exposure: 1.05, backdrop: color(0.002, 0.003, 0.006), gloss: 0.42, blur: 2.4,
+  },
+  tokyo: {
+    sun: color(1.7, 1.68, 1.62), at: toward(-38, 52), sky: color(0.43, 0.43, 0.47), shade: [1.03, 1.02, 0.95],
+    exposure: 1, backdrop: color(0.03, 0.018, 0.045), gloss: 1.15, blur: 2, wet: true, glare: 3,
   },
 }
 
@@ -562,6 +567,17 @@ function handrail(group) {
   group.add(merged([[0, -0.03, court.far + 0.004, court.x, 0.012, 0.008], ...[-1, 1].map(s => [s * rail, -0.03, middle, 0.012, 0.012, long / 2])], strip))
 }
 
+// 東京のコートの縁と手すりを走るネオン管。左は赤紫、右は水色。
+function neonEdge(group) {
+  const middle = (court.near + court.far) / 2, long = (court.near - court.far) / 2
+  const tube = (r, g, b) => new T.MeshBasicMaterial({ color: color(r, g, b), toneMapped: false })
+  for (const [side, material] of [[-1, tube(2.6, 0.16, 1.15)], [1, tube(0.10, 1.5, 2.5)]]) {
+    const x = side * (court.x - 0.07)
+    group.add(merged([[x, 1.052, middle, 0.014, 0.014, long], [x - side * 0.06, 0.02, middle, 0.014, 0.014, long],
+      [side * court.x / 2, 1.052, court.far + 0.07, court.x / 2 - 0.07, 0.014, 0.014], [side * court.x / 2, 0.02, court.far + 0.13, court.x / 2 - 0.07, 0.014, 0.014]], material))
+  }
+}
+
 function merged(parts, material) {
   const mesh = new T.InstancedMesh(new T.BoxGeometry(2, 2, 2), material, parts.length)
   const m = new T.Matrix4()
@@ -644,7 +660,7 @@ function dappled(place) {
 
 /** 選ばれそうな場所の画像を先に取りに行く。 */
 export function fetchAhead(name) {
-  const parts = { forest: ['far', 'mid', 'near', 'leaves'], space: ['galaxy', 'ground', 'lights'] }[name] ?? ['back']
+  const parts = { forest: ['far', 'mid', 'near', 'leaves'], space: ['galaxy', 'ground', 'lights'], tokyo: ['back', 'wide', 'screens', 'people'] }[name] ?? ['back']
   for (const part of [...parts, 'floor', 'shade', 'env']) new Image().src = `/${name}-${part}.webp`
 }
 
@@ -654,7 +670,7 @@ export function nature(name, { film, renderer, ready }) {
   const group = new T.Group()
   group.visible = false
   const files = []
-  let leaves, dapple, orbit
+  let leaves, dapple, orbit, town
   let waiting = 0, dropped = false, light
   const arrive = () => {
     if (--waiting || dropped) return
@@ -689,6 +705,21 @@ export function nature(name, { film, renderer, ready }) {
     })
     orbit = charting()
   }
+  else if (name === 'tokyo') {
+    uniforms.eye = { value: eye }
+    uniforms.wide = { value: image('wide') }
+    const screens = image('screens'), people = image('people')
+    screens.colorSpace = T.SRGBColorSpace
+    screens.anisotropy = 8
+    waiting++
+    fetch('/tokyo-city.bin').then(file => file.ok ? file.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0)).then(data => {
+      if (!dropped) {
+        town = shibuya(data, { screens, people }, uniforms)
+        group.add(town.group)
+      }
+      arrive()
+    })
+  }
   else {
     const far = grove(uniforms.map.value, uniforms, { side: 38, back: -34, near: 30, round: 20 })
     const mid = grove(image('mid'), uniforms, { side: 17, back: -20, near: 14, round: 9, cut: true })
@@ -697,16 +728,17 @@ export function nature(name, { film, renderer, ready }) {
     near.renderOrder = -6
     group.add(far, mid, near, sunbeams(place, uniforms))
   }
-  const photo = { map: image('floor'), shade: image('shade'), eye, frame: new T.Vector3(half, low, place.floorTop ?? floorTop), fade: !!place.wide }
+  const photo = { map: image('floor'), shade: image('shade'), eye, frame: new T.Vector3(half, low, place.floorTop ?? floorTop), fade: !!place.wide, wet: !!place.wet }
   photo.map.anisotropy = 8
   const edge = place.edge ?? 0, wide = 2 * (place.wide ?? court.x + edge), end = (place.far ?? court.far) - edge
-  const floor = film.surface(wide, court.near - end, { photo, gloss: place.gloss ?? 0, blur: place.blur, glare: 1.6 })
+  const floor = film.surface(wide, court.near - end, { photo, gloss: place.gloss ?? 0, blur: place.blur, glare: place.glare ?? 1.6 })
   floor.rotation.x = -Math.PI / 2
   floor.position.z = (court.near + end) / 2
   floor.renderOrder = -8
   floor.material.uniforms.shade.value.setRGB(...place.shade, T.LinearSRGBColorSpace)
   group.add(floor)
-  if (name === 'sky') railing(group, uniforms)
+  if (name === 'sky' || name === 'tokyo') railing(group, uniforms)
+  if (name === 'tokyo') neonEdge(group)
   if (name === 'sea') mooring(group)
   if (name === 'space') handrail(group)
   if (place.leaves) {
@@ -731,6 +763,7 @@ export function nature(name, { film, renderer, ready }) {
       uniforms.dim.value = dim
       floor.material.uniforms.gain.value.setScalar(dim)
       if (orbit) fly(uniforms, orbit)
+      town?.step(uniforms.time.value)
       if (leaves) floor.material.uniforms.stir.value = uniforms.time.value + 1
     },
     dispose() {
