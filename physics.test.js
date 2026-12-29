@@ -264,13 +264,13 @@ test('台の中央からは、面を大きく横に向けて強くひねった�
 test('端から同じ側へ面を向けると外れ、同じ向きにひねるほど小さな角度で外れる', () => {
   for (const side of [-1, 1]) for (const edge of [1.4, 1.6, 2]) {
     const out = (angle, twist) => angled(edge * side, side, angle, twist).result === 'アウト'
-    for (const twist of [-1, 0, 1]) assert.ok(!out(25, twist))
-    assert.ok(!out(40, 0))
-    assert.ok(out(40, 1))
-    assert.ok(out(50, 0))
+    for (const twist of [-1, 0, 1]) assert.ok(!out(30, twist))
+    assert.ok(!out(45, 0))
+    assert.ok(out(45, 1))
+    assert.ok(out(55, 0))
     // 内側へのひねりは助けにも不利にもならない。
-    assert.ok(!out(40, -1))
-    assert.ok(out(50, -1))
+    assert.ok(!out(45, -1))
+    assert.ok(out(55, -1))
   }
 })
 

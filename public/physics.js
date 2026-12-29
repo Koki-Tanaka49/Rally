@@ -419,7 +419,7 @@ function sideLimit(x, sideTilt, twist) {
   const u = x * sideTilt > 0 ? Math.max(0, Math.min(1, (Math.abs(x) - 0.5) / 0.8)) : 0
   const outward = u * u * (3 - 2 * u)
   const curl = Math.max(0, twist * Math.sign(sideTilt))
-  return 0.9 - 0.34 * outward - (0.06 + 0.08 * outward) * curl
+  return 0.9 - 0.28 * outward - (0.06 + 0.06 * outward) * curl
 }
 
 // gust は横風で着地点が流される距離。進むほど強く曲がる。
