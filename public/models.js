@@ -128,24 +128,33 @@ export function coat(team, { decal, glow = team, ...options } = {}) {
   })
 }
 
+// 肘から先の骨（skeleton.js の5本目）に付いている割合。一人称で、bare を1にして上腕を消すのに使う。
+const forearm = `
+  vFore = 1.;
+  #ifdef USE_SKINNING
+  vFore = dot(skinWeight, vec4(equal(ivec4(skinIndex + .5), ivec4(4))));
+  #endif`
+
 // 縫い目や織り目まで焼き込んだ画像を着せる素材。grain は布、肌、髪などの照り返しの種類。
 export function tailored(team, maps, { glow = team, ...options } = {}) {
   const uniforms = {
     team: { value: new T.Color(team) }, lamp: { value: new T.Color(glow).multiplyScalar(5) }, heat: { value: 1 },
-    dye: { value: maps.color }, relief: { value: maps.normal }, finish: { value: maps.finish },
+    dye: { value: maps.color }, relief: { value: maps.normal }, finish: { value: maps.finish }, bare: { value: 0 },
   }
   const material = new T.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05, ...options })
   material.userData.heat = uniforms.heat
+  material.userData.bare = uniforms.bare
   return patch(material, 'tailored', uniforms, {
-    vertexHead: 'attribute float grain; varying vec2 vSkin; varying float vGrain;',
-    vertex: 'vSkin = uv; vGrain = grain;',
-    head: 'varying vec2 vSkin; varying float vGrain; uniform vec3 team, lamp; uniform float heat; uniform sampler2D dye, relief, finish;',
+    vertexHead: 'attribute float grain; varying vec2 vSkin; varying float vGrain, vFore;',
+    vertex: 'vSkin = uv; vGrain = grain;' + forearm,
+    head: 'varying vec2 vSkin; varying float vGrain, vFore; uniform float bare; uniform vec3 team, lamp; uniform float heat; uniform sampler2D dye, relief, finish;',
     color: `
       int kind = int(vGrain + .5);
       vec3 own = texture2D(dye, vSkin).rgb, bumps = texture2D(relief, vSkin).xyz, coatOf = texture2D(finish, vSkin).xyz;
       float shine = max(0., coatOf.y * 2. - 1.), metallic = kind == 5 ? 0. : min(1., coatOf.y * 2.) * (1. - step(.52, coatOf.y));
       float painted = (kind == 0 ? 1. : 0.) * (1. - metallic) * smoothstep(.40, .31, coatOf.x);
-      diffuseColor.rgb *= own * mix(vec3(1.), team, coatOf.z);`,
+      diffuseColor.rgb *= own * mix(vec3(1.), team, coatOf.z);
+      diffuseColor.a *= mix(1., smoothstep(.35, .95, vFore), bare);`,
     rough: 'roughnessFactor = clamp(coatOf.x + painted * .10, .04, 1.);',
     metal: 'metalnessFactor = metallic;',
     glow: 'totalEmissiveRadiance += shine * heat * own * mix(vec3(5.), lamp, coatOf.z);',
@@ -177,12 +186,12 @@ export function tailored(team, maps, { glow = team, ...options } = {}) {
 }
 
 // 毛並み。地肌の形を少しずつふくらませて重ね、毛の隙間を抜いて1本ずつの毛先に見せる。
-const furry = (team, maps, glow, { length, comb, away }, shells, trim) => patch(new T.MeshStandardMaterial({ alphaToCoverage: true }), 'fur', {
+const furry = (team, maps, glow, { length, comb, away }, shells, trim, bare) => patch(new T.MeshStandardMaterial({ alphaToCoverage: true }), 'fur', {
   team: { value: new T.Color(team) }, lamp: { value: new T.Color(glow).multiplyScalar(5) }, dye: { value: maps.color }, relief: { value: maps.normal }, finish: { value: maps.finish },
-  furLength: { value: length }, comb: { value: new T.Vector3(...comb) }, away: { value: new T.Vector4(...away) }, shells, trim,
+  furLength: { value: length }, comb: { value: new T.Vector3(...comb) }, away: { value: new T.Vector4(...away) }, shells, trim, bare,
 }, {
-  vertexHead: 'uniform float furLength, shells, trim; uniform vec3 comb; uniform vec4 away; uniform sampler2D finish; varying vec2 vSkin; varying float vTip, vLong;',
-  vertex: `
+  vertexHead: 'uniform float furLength, shells, trim; uniform vec3 comb; uniform vec4 away; uniform sampler2D finish; varying vec2 vSkin; varying float vTip, vLong, vFore;',
+  vertex: forearm + `
     vSkin = uv;
     float lengthOf = textureLod(finish, uv, 0.).y;
     vLong = min(1., lengthOf * 2.) * trim;
@@ -192,9 +201,9 @@ const furry = (team, maps, glow, { length, comb, away }, shells, trim) => patch(
     lie -= normal * dot(lie, normal);
     float full = furLength * vLong;
     transformed += normal * vTip * full * .8 + lie * vTip * vTip * full;`,
-  head: 'varying vec2 vSkin; varying float vTip, vLong; uniform vec3 team, lamp; uniform sampler2D dye, relief, finish;',
+  head: 'varying vec2 vSkin; varying float vTip, vLong, vFore; uniform float bare; uniform vec3 team, lamp; uniform sampler2D dye, relief, finish;',
   color: `
-    if (vLong < .03) discard;
+    if (vLong < .03 || vFore < bare * .8) discard;
     vec3 fine = vLocal * 520.;
     float grown = length(fwidth(fine)), clump = noise3(vLocal * 150. + 9.);
     // 1本が画素より細くなる遠さでは、束の濃淡だけを残す。
@@ -226,7 +235,7 @@ export function fluff(mesh, team, maps, glow) {
     geometry.boundingSphere = new T.Sphere(new T.Vector3(), 2)
     const shells = { value: 18 }, trim = { value: 1 }
     const [length, comb, away] = style
-    const material = furry(team, maps, glow, { length, comb, away }, shells, trim)
+    const material = furry(team, maps, glow, { length, comb, away }, shells, trim, mesh.material.userData.bare)
     const hair = mesh.isSkinnedMesh ? new T.SkinnedMesh(geometry, material) : new T.Mesh(geometry, material)
     if (mesh.isSkinnedMesh) hair.bind(mesh.skeleton, new T.Matrix4())
     hair.frustumCulled = false

@@ -47,6 +47,8 @@ const distant = `
   vec3 scenery(vec3 dir, float soft) {
     float ahead = max(-dir.z, .02);
     vec2 uv = vec2(.5 + dir.x / ahead / frame.x * .5, (dir.y / ahead - frame.y) / (frame.z - frame.y));
+    // 画像の左右の外は、折り返して続ける。端の色を伸ばすと筋になる。
+    uv.x = 1. - abs(1. - abs(uv.x));
     uv = clamp(uv, .001, .999);
     vec3 c = texture2D(map, uv, soft).rgb;
     // 青空のようになだらかな所では、周りを散らして平均し、8ビットの段差を消す。
@@ -107,6 +109,7 @@ function grove(map, uniforms, { side, back, near, round, cut }) {
         vec3 ray = spot - eye;
         vec2 uv = vec2(.5 - ray.x / ray.z / frame.x * .5, (-ray.y / ray.z - frame.y) / (frame.z - frame.y));
         ${cut ? 'if (ray.z > -1. || uv.y < .001) discard;' : ''}
+        uv.x = 1. - abs(1. - abs(uv.x));
         uv = clamp(uv, .001, .999);
         // 緑の濃い所、つまり葉だけを風で揺らす。幹は動かさない。
         vec3 around = textureLod(map, uv, 3.5).rgb;
@@ -451,6 +454,7 @@ function cosmos(uniforms) {
           float ahead = max(-w.z, .02);
           vec2 uv = vec2(.5 + w.x / ahead / frame.x * .5, (w.y / ahead - frame.y) / (frame.z - frame.y));
           vec2 edge = smoothstep(vec2(-.02), vec2(.05), uv) * smoothstep(vec2(1.02), vec2(.95), uv);
+          uv.x = 1. - abs(1. - abs(uv.x));
           vec3 c = texture2D(map, clamp(uv, .001, .999)).rgb;
           color = c * c * c * vec3(3.0, 3.5, 4.3) * edge.x * edge.y;
           veil = .88 * exp(-h / air);

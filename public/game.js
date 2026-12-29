@@ -18,6 +18,7 @@ import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import { trail } from './trail.js'
+import { eyes } from './eyes.js'
 import { drawTrial, gimmicks } from './gimmicks.js'
 import { mayhem } from './mayhem.js'
 import { recorder, timeline, shot as replayShot } from './replay.js'
@@ -113,9 +114,9 @@ function glow(ctx, x, y, size, color) {
   ctx.fillRect(x - size, y - size, 2 * size, 2 * size)
 }
 const crowd = stage(stadium, film.surface)
-function drawCrowd(now, elapsed, loud, dim) {
+function drawCrowd(now, elapsed, loud, dim, soft) {
   if (outdoors) outdoors.draw(now, dim)
-  else crowd(now, elapsed, loud, dim)
+  else crowd(now, elapsed, loud, dim, soft)
 }
 const tableParts = tableFrame(scene)
 
@@ -333,7 +334,7 @@ function human(slot) {
   side.add(player)
   const body = athlete(side, true, player, gripHeight, slot === 0)
   return {
-    side, player, body, pose: pitch.clone(), wrist: pitch.clone(),
+    side, player, body, eyes: eyes(), pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
     move: settle(), turn: settleTurn(), hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
   }
@@ -538,6 +539,8 @@ function drawTrail(sizeAt) {
 
 function depthSize(side, z) {
   const depth = T.MathUtils.inverseLerp(-2.5, 2.5, side * z)
+  // 一人称では遠近がじゅうぶんに付くので、手前の球を大きく描かない。
+  if (firstPerson) return T.MathUtils.lerp(1.2, 0.9, T.MathUtils.clamp(depth, 0, 1))
   return T.MathUtils.lerp(0.88, 1.42, T.MathUtils.clamp(depth, 0, 1))
 }
 
@@ -653,7 +656,36 @@ function beatZoom(now) {
   chaos.beat(pulse, beatHue)
   return (beat % 2 ? 1 : -1) * (0.68 * pulse + 0.32 * shake)
 }
-function frameCourt(side, age, serving, beat = 0) {
+const footing = new T.Vector3(), sighted = new T.Vector3()
+/** 自分のアバターの目の位置から、相手のコートを見る。 */
+function seeThrough(rig, dt, turn, beat) {
+  rig.body.root.getWorldPosition(footing)
+  ball.getWorldPosition(sighted)
+  const { x, y, z, pitch, yaw, field } = rig.eyes.step(dt, footing, sighted, turn, camera.aspect)
+  camera.position.set(x, y, z)
+  camera.rotation.set(pitch, yaw, 0.3 * beat, 'YXZ')
+  camera.fov = field
+  camera.zoom = 1 + 0.3 * Math.abs(beat)
+}
+function frameCourt(side, dt, age, serving, turn, beat = 0) {
+  if (firstPerson) seeThrough(players[side === 1 ? 0 : 1], dt, { ...turn, serving: serving && age !== undefined, tossing: serving && age > 0 }, beat)
+  else overlook(side, age, serving, beat)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
+  const size = depthSize(side, ball.position.z)
+  drawTrail(z => depthSize(side, z))
+  ball.scale.setScalar(radius * size)
+  const height = Math.max(0, ball.position.y - 1.02 - radius)
+  shadow.material.opacity = 0.88 / (1 + 0.85 * height)
+  shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
+  chaos.frame(camera, ball, z => depthSize(side, z), firstPerson ? Math.max(1, camera.position.distanceTo(sighted)) : undefined)
+  home.body.focus(camera, ball, side === 1, firstPerson && side === 1)
+  if (mode === 'duel') players[1].body.focus(camera, ball, side === -1, firstPerson && side === -1)
+  renderCourt(camera)
+}
+/** 選手の後ろの高い所から、コート全体を見下ろす。 */
+function overlook(side, age, serving, beat) {
   // 対戦は両視点で同じ打点に戻す。CPUのトスだけは1秒で打つ。
   const contact = mode === 'duel' || serving ? toss.reach : 1
   const rise = age === undefined ? 0 : Math.sin(Math.PI * Math.min(1, age / contact)) ** 2
@@ -669,19 +701,6 @@ function frameCourt(side, age, serving, beat = 0) {
   camera.fov = Math.max(30 - 8.4 * zoom + field + 3 * lob, 2 * Math.atan((0.30 - 0.084 * zoom) / camera.aspect) * 180 / Math.PI)
   camera.zoom = 1 + 0.55 * Math.abs(beat) * Math.min(1, camera.aspect)
   if (beat) camera.rotateZ(0.52 * beat)
-  camera.updateProjectionMatrix()
-  camera.updateMatrixWorld()
-  // 対戦では同じ球を反対側から見るため、視点ごとに手前の球を大きく描く。
-  const size = depthSize(side, ball.position.z)
-  drawTrail(z => depthSize(side, z))
-  ball.scale.setScalar(radius * size)
-  const height = Math.max(0, ball.position.y - 1.02 - radius)
-  shadow.material.opacity = 0.88 / (1 + 0.85 * height)
-  shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
-  chaos.frame(camera, ball, z => depthSize(side, z))
-  home.body.focus(camera, ball, side === 1)
-  if (mode === 'duel') players[1].body.focus(camera, ball, side === -1)
-  renderCourt(camera)
 }
 // 準備画面が全面を覆う間は、シェーダーを用意する最初の数十コマのあと、描画をほぼ止める。
 let hiddenFrames = 0
@@ -768,6 +787,15 @@ function showMusic() {
   volume.disabled = !musicOn
 }
 showMusic()
+// 遠隔対戦では、それぞれのPCの設定で自分の画面だけが変わる。
+let firstPerson
+function setView(first) {
+  firstPerson = first
+  document.body.dataset.view = first ? 'first' : 'standard'
+  for (const rig of players) rig.eyes.reset()
+}
+setView(recall('view') === 'first')
+settings.querySelector(`[name="view"][value="${document.body.dataset.view}"]`).checked = true
 settings.querySelector(`[name="language"][value="${language}"]`).checked = true
 $('#open-settings').onclick = () => settings.showModal()
 settings.onclose = () => {
@@ -777,6 +805,10 @@ settings.onclose = () => {
 settings.onchange = ({ target }) => {
   if (target.name === 'language') return setLanguage(target.value)
   if (target === volume) return remember('volume', volume.value)
+  if (target.name === 'view') {
+    setView(target.value === 'first')
+    return remember('view', target.value)
+  }
   if (target.name === 'hits') {
     hitsFrom = target.value
     remember('hits', hitsFrom)
@@ -2054,6 +2086,7 @@ function choose(next, challenge = false, drills = false) {
     prepareFinale()
     for (const slot of split ? [0, 1] : [0]) dress(slot)
   }
+  for (const rig of players) rig.eyes.reset()
   begin()
 }
 const cup = $('#tournament')
@@ -2938,7 +2971,7 @@ function frame(now) {
     advance: phase === 'in' ? stepIn(elapsed / 1000, bounceTime(), ball.position.z) : 0,
     pull, pendingShot: (windup ?? earlyReturn)?.shot, tossAge: mine ? tossAge : undefined })
   const smash = phase === 'in' ? cpuPath?.isSmash : (phase === 'out' || phase === 'bounce') && path?.isSmash
-  drawCrowd(now, (now - cheerAt) / 1000, ovation)
+  drawCrowd(now, (now - cheerAt) / 1000, ovation, undefined, firstPerson)
   const preview = !soloChallenge && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
   trackBall(now, dt, phase, tossAge, smash, chance)
@@ -2979,7 +3012,7 @@ function frame(now) {
   if (!soloChallenge && !practice) footage.record(now, ball.position)
   cue.visible = (mine && tossAge >= toss.start && !windup) ||
     (phase === 'in' && !earlyReturn && (!trial || trial.guided) && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
-  frameCourt(1, tossAge, mine, beatZoom(now))
+  frameCourt(1, dt, tossAge, mine, { chasing: phase === 'in', over: phase === 'point' }, beatZoom(now))
 }
 const rollMs = 720
 const cpuMove = settle(), cpuTurn = settleTurn()
@@ -3285,12 +3318,12 @@ function drawDuel(now, dt) {
     renderer.setViewport(x, 0, width, innerHeight)
     renderer.setScissor(x, 0, width, innerHeight)
     court.rotation.y = slot * Math.PI
-    drawCrowd(now, (now - cheerAt) / 1000, ovation)
+    drawCrowd(now, (now - cheerAt) / 1000, ovation, undefined, firstPerson)
     cue.visible = !pending && (source === slot
       ? age >= toss.start
       : phase === 'flight' && path.result === 'イン' && (!trial || trial.guided) && (chance ||
         !preview && returnCue(now, duel.since, path.impact, path.receiveAt, path, duel.challenge)))
-    frameCourt(slot ? -1 : 1, age, source === slot, beat)
+    frameCourt(slot ? -1 : 1, dt, age, source === slot, { chasing: phase === 'flight' && source !== slot, over: phase === 'point' }, beat)
   }
 }
 

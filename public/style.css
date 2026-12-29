@@ -1345,6 +1345,11 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   --center: 50vw;
   --scale: min(1vh, 1.06vw);
 }
+/* 一人称では、球を持つ手とラケットの間の、台の手前に出す。 */
+[data-view="first"] #server-tag .near {
+  top: calc(50% + 27 * var(--scale));
+  left: var(--center);
+}
 /* 接続中と結果では、覆いの下のサーバー表示を消す。 */
 .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #server-tag,
 .court:has(#pairing:not([hidden])) #server-tag { display: none }

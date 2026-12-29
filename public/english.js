@@ -81,6 +81,9 @@ export const english = {
   // 設定
   '設定': 'Settings',
   '言語 / Language': 'Language',
+  '試合の視点': 'Match view',
+  '標準': 'Standard',
+  '一人称': 'First-person',
   'オフ': 'Off',
   'オン': 'On',
   '音量': 'Volume',

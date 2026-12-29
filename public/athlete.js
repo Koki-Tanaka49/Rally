@@ -4,6 +4,7 @@ import { paintName } from './name.js'
 import { hinge as gusset, shaped, skinned, standard } from './skeleton.js'
 import { settle } from './settle.js'
 import { streamer } from './streamer.js'
+import { fadePaddle } from './equipment.js'
 import { radius, toss } from './physics.js'
 import { unreflected } from './picture.js'
 import { aura, emotePose, findEmote } from './emotes.js'
@@ -143,20 +144,41 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const plated = () => coat(team, { glow: lamp, decal: blue ? firstPrint : secondPrint, ...options })
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
   const panels = [], furs = []
-  const target = new T.Vector3(), center = new T.Vector3()
-  function focus(camera, ball, foreground) {
-    if (foreground) ball.getWorldPosition(target).project(camera)
+  const target = new T.Vector3(), center = new T.Vector3(), ballAt = new T.Vector3(), eye = new T.Vector3()
+  /** own は、この選手の目から見ているとき。胴と頭は影だけ残し、腕とラケットを見せる。 */
+  /** ラケットの向こうに球があるほど小さくなる、不透明さ。 */
+  function clearance(camera) {
+    racket.children[0].getWorldPosition(center)
+    const near = center.distanceTo(eye.setFromMatrixPosition(camera.matrixWorld)), far = ballAt.distanceTo(eye)
+    const span = 0.42 / near / Math.tan(camera.fov * Math.PI / 360) * camera.zoom
+    center.project(camera)
+    const apart = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y) / span
+    return 1 - 0.72 * (1 - T.MathUtils.smoothstep(apart, 0.85, 1.25)) * T.MathUtils.smoothstep(far - near, 0.1, 0.5)
+  }
+  function focus(camera, ball, foreground, own = false) {
+    if (foreground) target.copy(ball.getWorldPosition(ballAt)).project(camera)
+    // 決め動作では体が目の前を横切るので、腕もラケットも見せない。
+    const away = own && busy
+    if (racket) {
+      racket.children[0].visible = !away
+      fadePaddle(racket, own ? clearance(camera) : undefined)
+    }
+    glowing.visible = doze.visible = !own
     for (const mesh of panels) {
       let opacity = 1
       if (foreground && !(racket && !racket.visible && mesh.userData.striking)) {
         (mesh.userData.bone ?? mesh).getWorldPosition(center).project(camera)
         const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
-        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.085, 0.23)
+        // 目の前の腕は大きく映るので、早めに透かし始める。
+        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, own ? 0.13 : 0.085, own ? 0.36 : 0.23)
       }
+      if (own && (away || !mesh.userData.arm)) opacity = 0
       mesh.material.opacity = opacity
+      // 胴のない所に肩だけが浮かないよう、つながった腕は肘から先だけにする。
+      if (mesh.material.userData.bare) mesh.material.userData.bare.value = own ? 1 : 0
       // 奥行きの下描きが要るのは透けている間だけ。
       mesh.material.depthWrite = opacity === 1
-      mesh.children[0].visible = opacity < 1
+      mesh.children[0].visible = opacity > 0 && opacity < 1
     }
   }
   // 部品を取り付ける台座。着ているアバターの部品をここへ載せ替える。
@@ -164,6 +186,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   function part(parent, name, x = 0, y = 0, z = 0, paint) {
     const mount = new T.Group()
     mount.position.set(x, y, z)
+    mount.userData.arm = /^(forearm|elbow|palm|finger|thumb)/.test(name)
     parent.add(mount)
     slots.push({ mount, name, paint })
     return mount
@@ -250,6 +273,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       if (!geometry) continue
       const mesh = skinned(name, geometry, near ? dye() : fabric, body, limbs, form, right)
       const mount = new T.Group()
+      mount.userData.arm = name === 'arm'
       mount.userData.striking = name === 'arm' && right
       suits.add(mount)
       cover(mount, mesh, name === 'trunk' ? body : limbs[name][right ? 0 : 1].lower)
@@ -264,7 +288,11 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   const body = new T.Group(), head = new T.Group(), hands = []
   const snooze = new T.Sprite(sleepMaterial)
   snooze.visible = false
-  root.add(body, head, snooze)
+  const doze = new T.Group(), glowing = new T.Group()
+  doze.add(snooze)
+  scene.add(glowing)
+  let busy = false
+  root.add(body, head, doze)
   part(head, 'head')
   part(head, 'visor')
   function express(won, tired) {
@@ -591,7 +619,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       }
       // 床を離れた足は、胴の中心からの位置へ運ぶ。
       // 脚の太い体であぐらをかくと、すねが重なって埋まる。足を交差させず、ひざを外へ開いて座る。
-      const sit = form.apart && loose * T.MathUtils.smoothstep(-side * airborne[0], -0.02, 0.12) * T.MathUtils.smoothstep(airborne[2], 0.1, 0.3)
+      const sit = air && form.apart && loose * T.MathUtils.smoothstep(-side * airborne[0], -0.02, 0.12) * T.MathUtils.smoothstep(airborne[2], 0.1, 0.3)
       if (air) {
         delta.set(...airborne)
         if (sit) delta.x = T.MathUtils.lerp(delta.x, side * Math.max(side * delta.x, form.apart), sit)
@@ -869,6 +897,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     moveHead(pose, time)
     const act = emoting(appeal, time)
     acting = !!act
+    busy = acting || !!(pose.dance || pose.shrug || pose.sleep || pose.flipping)
     if (act) {
       const { p, w } = act
       body.position.lerp(delta.set(...p.body).setY(form.height(p.body[1], p.lean[0]) + p.hop), w)
@@ -922,8 +951,6 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     for (const strip of streamers) strip.draw(time)
   }
   // 試合中の決め動作。始めと終わりは試合の構えへ溶け込ませ、打つときは weight に従って譲る。
-  const glowing = new T.Group()
-  scene.add(glowing)
   let light, shown = false
   const facing = root.rotation.y
   function emoting(appeal, time) {
