@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { eyes, eyeField, eyeHeight } from './public/eyes.js'
+import { eyes, eyeField, eyeHeight, pullBack, stepBack } from './public/eyes.js'
 
 const wide = 16 / 9
 const frames = (eye, count, foot, ball, turn, aspect = wide) => {
@@ -55,4 +55,35 @@ test('細い画面では画角を広げる', () => {
   assert.equal(eyeField(wide), 60)
   assert.ok(eyeField(0.89) > 70)
   assert.ok(eyeField(0.4) <= 78)
+})
+
+test('決め動作では体の後ろへなめらかに離れ、終わると目の位置へ戻る', () => {
+  const leave = stepBack(), path = []
+  for (let i = 0; i < 90; i++) path.push(leave.step(1 / 60, { showing: true }))
+  for (let i = 0; i < 90; i++) path.push(leave.step(1 / 60, { showing: false }))
+  assert.equal(path[89], 1)
+  assert.equal(path.at(-1), 0)
+  for (let i = 1; i < path.length; i++) assert.ok(i < 90 ? path[i] >= path[i - 1] : path[i] <= path[i - 1])
+  // 動き出しでも途中でも、1コマで飛ばない。
+  for (let i = 1; i < path.length; i++) assert.ok(Math.abs(path[i] - path[i - 1]) < 0.06)
+  assert.ok(path[0] < 0.02)
+})
+
+test('球が来たら、離れた途中からでもすぐ目の位置へ戻る', () => {
+  const leave = stepBack()
+  for (let i = 0; i < 25; i++) leave.step(1 / 60, { showing: true })
+  let at
+  for (let i = 0; i < 27; i++) at = leave.step(1 / 60, { showing: false, hurry: true })
+  assert.ok(at < 0.02, String(at))
+})
+
+test('離れた視点には、宙返りの頂点から足元まで全身が映る', () => {
+  for (const aspect of [wide, 0.89, 0.46]) for (const x of [-1.6, 0, 1.6]) {
+    const foot = { x, z: 3.6 }, seen = frames(eyes(), 1, foot, { x: 0, y: 1.3, z: -2 }, {}, aspect)
+    assert.equal(pullBack(seen, foot, 0, aspect), seen)
+    for (const [dx, y] of [[0, 0], [0, 3.4], [-0.9, 1.8], [0.9, 1.8]]) {
+      const at = place(pullBack(seen, foot, 1, aspect), { x: x + dx, y, z: foot.z }, aspect)
+      assert.ok(Math.abs(at.x) < 1 && Math.abs(at.y) < 1, JSON.stringify({ aspect, x, dx, y, at }))
+    }
+  }
 })
