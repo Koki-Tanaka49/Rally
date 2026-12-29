@@ -213,10 +213,10 @@ body {
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
 }
 /* ---- ステージ選択 ----
-   対戦画面の見本を3枚ずつ2段に並べる。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
+   対戦画面の見本を4枚と3枚の2段に並べる。中央に寄せ、上は左右のボタン、下は操作の案内に重ねない。 */
 #stages {
-  --row: 3;
-  --card: min(27vw, 38vh, 460px);
+  --row: 4;
+  --card: min(21.6vw, 38vh, 460px);
   position: absolute;
   inset: 0;
   margin: auto;
@@ -267,6 +267,7 @@ body {
   #stages button:nth-of-type(4) { animation-delay: .12s }
   #stages button:nth-of-type(5) { animation-delay: .16s }
   #stages button:nth-of-type(6) { animation-delay: .2s }
+  #stages button:nth-of-type(7) { animation-delay: .24s }
   #stages button:focus { scale: 1.025 }
   @keyframes rise { from { opacity: 0; transform: translateY(28px) } }
 }
@@ -1903,7 +1904,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .court { --pair-from: var(--pair-top) }
 }
 @media (width < 1100px) {
-  #stages { --card: min(29vw, 34vh, 340px) }
+  #stages { --card: min(22vw, 34vh, 340px) }
   .solo-pairing:not(.offline) #solo-card:has(#qr[src]:not([hidden])) { left: 50%; translate: -50% 0 }
   #menu button small { white-space: normal }
 }

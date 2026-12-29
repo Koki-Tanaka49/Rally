@@ -108,7 +108,7 @@ export function camera(renderer, scene) {
     }))
     const material = new T.ShaderMaterial({
       lights: true,
-      defines: { ...photo && { PHOTO: '' }, ...photo?.fade && { FADE: '' } },
+      defines: { ...photo && { PHOTO: '' }, ...photo?.fade && { FADE: '' }, ...photo?.wet && { WET: '' } },
       transparent: !!photo?.fade,
       depthWrite: !photo?.fade,
       uniforms: {
@@ -174,7 +174,14 @@ export function camera(renderer, scene) {
           vec4 q = matrix * vec4(spot, 1.);
           vec2 uv = q.xy / q.w;
           vec2 turn = (vec2(cell(gl_FragCoord.xy), cell(gl_FragCoord.yx + 7.)) - .5) * .8;
-          float soft = look.y * (.9 + .2 * worn);
+          float soft = look.y * (.9 + .2 * worn), film = 1.;
+          #ifdef WET
+            // 雨上がりの路面。低い所の水たまりは鏡のように、ほかは湿ってぼんやりと映る。
+            float pool = smoothstep(.47, .60, field(p * .42 + 3.7) * .62 + field(p * 1.3) * .27 + field(p * 4.1) * .11);
+            soft *= mix(1.35, .16, pool);
+            film = mix(.62, 2.1, pool);
+            base *= mix(vec3(1.), vec3(.62, .64, .68), pool);
+          #endif
           vec2 span = vec2(.0045, .011) * soft;
           vec3 seen = vec3(0.);
           if (on > 0.) for (int i = 0; i < 8; i++) {
@@ -183,7 +190,7 @@ export function camera(renderer, scene) {
             seen += min(s, look.w);
           }
           seen /= 8.;
-          float shine = clamp(fresnel * look.x * 2.6 * (.88 + .24 * worn), 0., 1.) * on;
+          float shine = clamp(fresnel * look.x * 2.6 * film * (.88 + .24 * worn), 0., 1.) * on;
           float cover = 1.;
           #ifdef FADE
             // 地面の端は、奥の景色へ溶け込ませる。

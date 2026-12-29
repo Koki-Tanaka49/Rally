@@ -31,7 +31,7 @@ const renderer = new T.WebGLRenderer({ canvas: $('canvas'), antialias: false, al
 renderer.setPixelRatio(Math.min(2, devicePixelRatio))
 const film = filmCamera(renderer, scene)
 const stadium = new T.Group()
-// 選ばれている間だけ組み立てる、森・海・空・宇宙のステージ。
+// 選ばれている間だけ組み立てる、森・海・空・宇宙・東京のステージ。
 let outdoors
 scene.add(stadium)
 // 会場の全天球画像は後から届く。それまでは直接光だけで描く。
@@ -1748,7 +1748,8 @@ function moveSelection(event) {
   const card = stageCards.indexOf(document.activeElement)
   if (card >= 0 && /Up|Down/.test(event.code)) {
     const row = stageCards.filter(({ offsetTop }) => offsetTop === stageCards[0].offsetTop).length
-    return stageCards[card + step * row]?.focus()
+    // 下の段は枚数が少ない。真下にカードがなければ、下の段の端へ移る。
+    return (stageCards[card + step * row] ?? (step > 0 && card < row ? stageCards.at(-1) : undefined))?.focus()
   }
   shown.at(at < 0 ? 0 : (at + step) % shown.length).focus()
 }

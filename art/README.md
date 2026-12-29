@@ -14,6 +14,7 @@
 | `rally.webp` | ラリーチャレンジの背景 | 以前のトップ画像 `docs/images/matchpoint.jpg` を縮小 |
 | `sky-*.webp` / `sea-*.webp` / `forest-*.webp` | 空・海・森のステージ。遠景、足元、日陰の濃さ、全天球 | `nature.py`（雲と山は `clouds.py`、足元と木立は `nature_sets.py`、草木は `woods.py`） |
 | `space-*.webp` / `space-stars.bin` | 宇宙のステージ。天の川、地表と雲、街明かり、足元、日陰の濃さ、全天球、星の一覧 | `space.py`（足元は `nature_sets.py`） |
+| `tokyo-*.webp` / `tokyo-city.bin` | 東京のステージ。街の正面と広角、大型ビジョンの絵、歩く人、足元、日陰の濃さ、全天球、建物の形 | `tokyo.py`（看板とビジョンの絵は `signs.py`、足元は `nature_sets.py`） |
 | `welcome.mp4` / `welcome.webp` | スマホだけで開いた人への案内。試合画面と、同じ動きのスマホを重ねた10秒の繰り返しと、その最初のコマ | 試合画面をコマ送りで撮影し、Three.js製のスマホとモニターに合成。ゲーム名は会場とスマホの面に写るだけで、文字は入れていない。撮影の道具はここにはない |
 | `venue-*.webp` | ステージ選択の見本 | 試合画面のスクリーンショット |
 | `ui.woff2` / `display.woff2` | 見出しと得点の書体 | `fonts.py` で使う文字だけを抜き出す |
@@ -81,6 +82,24 @@ cp art/render/space/space-*.webp art/render/space/space-stars.bin public/
 - 雲は大西洋で撮影された実際の雲で、経度をずらして日本の東に置いています。
 - 天の川は写真ではなく、銀河の円盤にある星と塵を計算で積み上げた画です。8等より暗い星は、その濃さに合わせて散らしています。
 - 地球の丸みと大気、大気光、夜明けの光は `public/nature.js` のシェーダーが描きます。地球の向き、地図の範囲、天の川の傾きを `nature.json` で変えたら、`public/nature.js` の `earth` と `chart` もそろえてください。
+
+### 東京
+
+```sh
+.venv/bin/pip install numba
+.venv/bin/python art/tokyo.py fonts art/render/tokyo
+node art/logo.mjs art/render/tokyo/logo.png
+.venv/bin/python art/tokyo.py slides,city,people,env,floor art/render/tokyo 1 36
+cp art/render/tokyo/tokyo-*.webp art/render/tokyo/tokyo-city.bin public/
+```
+
+4コアのCPUで30分ほどです。`logo.mjs` には Playwright（Chromium）が要ります。
+
+- 街並み、看板、広告、店はすべて架空です。看板には業種の言葉と地名だけを使い、実在の店名、企業名、ロゴ、特定のビルの形は入れていません。言葉を足すときも同じ決まりにしてください。広告に出るのはこのゲームのアバターとロゴです。
+- 看板の書体は Dela Gothic One、RocknRoll One、Reggae One、Yusei Magic、Mochiy Pop One、Kaisei Decol、Zen Kaku Gothic New、Shippori Mincho、LINE Seed JP、Bungee、Barlow Condensed、Monoton です。どれも SIL Open Font License 1.1 で、`fonts` が npm の `@fontsource` から取ります。
+- 街は撮影位置から1枚に描き、`tokyo-city.bin` の建物の形へ投影します。ビジョン、人、車、信号、電車は `public/tokyo.js` が動かします。横断歩道（`nature.json` の `crossings`）と、ビジョンの絵の並び（`signs.py` の `sheet`）を変えたら、`public/tokyo.js` の `crossings` と `sheets` もそろえてください。
+- 球が通る中央の看板は、`tokyo.py` の `calm` が寒色で暗めのものに替え、仕上げの `dim` でさらに少し沈めます。オレンジの球を見失わないためです。
+- もや、にじみ、中央の暗さは、`tokyo.py grade <出力先>` で描き直さずに変えられます。
 
 ### アバター
 

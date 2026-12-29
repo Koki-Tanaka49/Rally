@@ -638,3 +638,79 @@ def space(stage):
     posts, bars = handrail_parts()
     for o in (stage.boxes('posts', posts, steel), stage.boxes('bars', bars, steel)):
         o.visible_camera = False
+
+
+# ---- 東京: 渋谷の交差点の上に組んだ、濡れたアスファルトのコート ----------------------------
+def markings(unit=110):
+    """床の塗装。奥と手前に横断歩道、左右に路面標示の書き方で「東京」「渋谷」。"""
+    from pathlib import Path
+    from PIL import Image, ImageDraw, ImageFont
+    edge, far, near = 4.84, -7.2, 13.0
+    im = Image.new('L', (round(2 * edge * unit), round((near - far) * unit)))
+    d = ImageDraw.Draw(im)
+    at = lambda x, z: ((x + edge) * unit, (z - far) * unit)
+    for a, b in ((-6.7, -4.0), (5.6, 9.2)):
+        x = -4.35
+        while x < 4.2:
+            d.rectangle((*at(x, a), *at(x + .50, b)), fill=255)
+            x += .925
+    font = ImageFont.truetype(str(Path(__file__).parent / 'render/fonts/line-seed-jp.ttf'), 400)
+    for x, word in ((-3.25, '東京'), (3.25, '渋谷')):
+        for i, ch in enumerate(word):
+            glyph = Image.new('L', (420, 420))
+            ImageDraw.Draw(glyph).text((210, 210), ch, 255, font, anchor='mm')
+            box = glyph.getbbox()
+            glyph = glyph.crop(box).resize((round(2.0 * unit), round(3.2 * unit)), Image.LANCZOS)
+            a, b = at(x - 1.0, -2.9 + i * 3.8)
+            im.paste(glyph, (round(a), round(b)))
+    return im
+
+
+def tokyo(stage):
+    bpy = stage.bpy
+    edge, far, near = 4.84, -7.2, 13.0
+    im = markings()
+    px = np.asarray(im, 'f')[::-1] / 255
+    paint = bpy.data.images.new('markings', im.width, im.height)
+    paint.colorspace_settings.name = 'Non-Color'
+    rgba = np.ones((*px.shape, 4), 'f')
+    rgba[..., :3] = px[..., None]
+    paint.pixels.foreach_set(rgba.ravel())
+    paint.pack()
+    s = Shade(stage, 'asphalt')
+    at = s.place((1, 1, 1))
+    tex, uv = s.node('TexImage', image=paint, extension='EXTEND'), s.node('UVMap', uv_map='uv')
+    s.link(uv.outputs[0], tex.inputs[0])
+    # 砕石の粒、大きなむら、塗装のかすれとひび
+    stones = s.node('TexVoronoi', feature='F1')
+    stones.inputs['Scale'].default_value = 62
+    s.link(at, stones.inputs['Vector'])
+    split = s.node('SeparateColor')
+    s.link(stones.outputs['Color'], split.inputs[0])
+    cloud, grit, worn = s.noise(at, .8, 8, .62), s.noise(at, 90, 3, .7), s.noise(at, 7, 9, .74)
+    crack = s.node('TexVoronoi', feature='DISTANCE_TO_EDGE')
+    crack.inputs['Scale'].default_value = .55
+    bend = s.node('VectorMath', operation='ADD')
+    wobble = s.node('TexNoise')
+    wobble.inputs['Scale'].default_value, wobble.inputs['Detail'].default_value = 1.6, 8
+    s.link(at, wobble.inputs['Vector'])
+    s.link(at, bend.inputs[0])
+    s.link(wobble.outputs['Color'], bend.inputs[1])
+    s.link(bend.outputs[0], crack.inputs['Vector'])
+    line = s.ramp(crack.outputs['Distance'], (.0, 1.), (.010, 0.))
+    color = s.mix((.026, .027, .031), (.060, .062, .068), s.ramp(cloud, (.3, 0.), (.7, 1.)))
+    color = s.mix(color, s.ramp(split.outputs[0], (0, .55), (.55, 1.0), (.90, 1.2), (.97, 2.6)), .8, 'MULTIPLY')
+    color = s.mix(color, (.008, .008, .010), s.math('MULTIPLY', line, .8))
+    chip = s.ramp(s.math('ADD', s.math('MULTIPLY', worn, .8), s.math('MULTIPLY', grit, .2)), (.36, .06), (.47, 1.))
+    white = s.math('MULTIPLY', tex.outputs['Color'], s.math('SUBTRACT', chip, s.math('MULTIPLY', line, .7)))
+    color = s.mix(color, s.mix((.34, .35, .37), (.60, .60, .60), cloud), white)
+    s.finish(color, s.math('ADD', s.math('MULTIPLY', grit, .2), .5), s.bump(stones.outputs['Distance'], .35, .010, s.bump(worn, .15, .006)))
+    o = stage.mesh('floor', [G(-edge + .1, 0, near), G(edge - .1, 0, near), G(edge - .1, 0, far + .1), G(-edge + .1, 0, far + .1)], [(0, 1, 2, 3)], s.m)
+    k = .1 / (2 * edge)
+    j = .1 / (near - far)
+    o.data.uv_layers.new(name='uv').data.foreach_set('uv', [k, 0, 1 - k, 0, 1 - k, 1 - j, k, 1 - j])
+    metal = stage.material('trim', (.09, .092, .10), .35, .8)
+    stage.boxes('trim', [((0, -.05, far + .05), (edge, .06, .05)), *(((side * (edge - .05), -.05, (near + far) / 2), (.05, .06, (near - far) / 2)) for side in (-1, 1))], metal)
+    posts, bars = rail_parts()
+    for o in (stage.boxes('posts', posts, metal), stage.boxes('bars', bars, metal)):
+        o.visible_camera = False
