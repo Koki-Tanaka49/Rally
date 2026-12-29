@@ -18,7 +18,7 @@ import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import { trail } from './trail.js'
-import { eyes } from './eyes.js'
+import { eyes, pullBack, stepBack } from './eyes.js'
 import { drawTrial, gimmicks } from './gimmicks.js'
 import { mayhem } from './mayhem.js'
 import { recorder, timeline, shot as replayShot } from './replay.js'
@@ -334,7 +334,7 @@ function human(slot) {
   side.add(player)
   const body = athlete(side, true, player, gripHeight, slot === 0)
   return {
-    side, player, body, eyes: eyes(), pose: pitch.clone(), wrist: pitch.clone(),
+    side, player, body, eyes: eyes(), leave: stepBack(), aside: 0, pose: pitch.clone(), wrist: pitch.clone(),
     swingCenter: new T.Vector3(), contactRotation: new T.Quaternion(),
     move: settle(), turn: settleTurn(), hitAt: -Infinity, lean: 0, shownStretch: 0, strikeGripX: 0, gripAngle: 0, swingBrush: 0, backhand: 0, stanceX: 0, stanceZ: 0,
   }
@@ -540,8 +540,8 @@ function drawTrail(sizeAt) {
 function depthSize(side, z) {
   const depth = T.MathUtils.inverseLerp(-2.5, 2.5, side * z)
   // 一人称では遠近がじゅうぶんに付くので、手前の球を大きく描かない。
-  if (firstPerson) return T.MathUtils.lerp(1.2, 0.9, T.MathUtils.clamp(depth, 0, 1))
-  return T.MathUtils.lerp(0.88, 1.42, T.MathUtils.clamp(depth, 0, 1))
+  const far = T.MathUtils.lerp(0.88, 1.42, T.MathUtils.clamp(depth, 0, 1))
+  return firstPerson ? T.MathUtils.lerp(T.MathUtils.lerp(1.2, 0.9, T.MathUtils.clamp(depth, 0, 1)), far, players[side === 1 ? 0 : 1].aside) : far
 }
 
 let landed, launched
@@ -657,11 +657,12 @@ function beatZoom(now) {
   return (beat % 2 ? 1 : -1) * (0.68 * pulse + 0.32 * shake)
 }
 const footing = new T.Vector3(), sighted = new T.Vector3()
-/** 自分のアバターの目の位置から、相手のコートを見る。 */
+/** 自分のアバターの目の位置から、相手のコートを見る。決め動作のあいだだけ、体の後ろへ離れて全身を見せる。 */
 function seeThrough(rig, dt, turn, beat) {
   rig.body.root.getWorldPosition(footing)
   ball.getWorldPosition(sighted)
-  const { x, y, z, pitch, yaw, field } = rig.eyes.step(dt, footing, sighted, turn, camera.aspect)
+  rig.aside = rig.leave.step(dt, { showing: rig.showing, hurry: rig.hurry, still: reducedMotion.matches })
+  const { x, y, z, pitch, yaw, field } = pullBack(rig.eyes.step(dt, footing, sighted, turn, camera.aspect), footing, rig.aside, camera.aspect)
   camera.position.set(x, y, z)
   camera.rotation.set(pitch, yaw, 0.3 * beat, 'YXZ')
   camera.fov = field
@@ -680,8 +681,8 @@ function frameCourt(side, dt, age, serving, turn, beat = 0) {
   shadow.material.opacity = 0.88 / (1 + 0.85 * height)
   shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
   chaos.frame(camera, ball, z => depthSize(side, z), firstPerson ? Math.max(1, camera.position.distanceTo(sighted)) : undefined)
-  home.body.focus(camera, ball, side === 1, firstPerson && side === 1)
-  if (mode === 'duel') players[1].body.focus(camera, ball, side === -1, firstPerson && side === -1)
+  home.body.focus(camera, ball, side === 1, firstPerson && side === 1 ? 1 - home.aside : 0)
+  if (mode === 'duel') players[1].body.focus(camera, ball, side === -1, firstPerson && side === -1 ? 1 - players[1].aside : 0)
   renderCourt(camera)
 }
 /** 選手の後ろの高い所から、コート全体を見下ろす。 */
@@ -789,10 +790,17 @@ function showMusic() {
 showMusic()
 // 遠隔対戦では、それぞれのPCの設定で自分の画面だけが変わる。
 let firstPerson
+function resetEyes() {
+  for (const rig of players) {
+    rig.eyes.reset()
+    rig.leave.reset()
+    rig.aside = 0
+  }
+}
 function setView(first) {
   firstPerson = first
   document.body.dataset.view = first ? 'first' : 'standard'
-  for (const rig of players) rig.eyes.reset()
+  resetEyes()
 }
 setView(recall('view') === 'first')
 settings.querySelector(`[name="view"][value="${document.body.dataset.view}"]`).checked = true
@@ -2086,7 +2094,7 @@ function choose(next, challenge = false, drills = false) {
     prepareFinale()
     for (const slot of split ? [0, 1] : [0]) dress(slot)
   }
-  for (const rig of players) rig.eyes.reset()
+  resetEyes()
   begin()
 }
 const cup = $('#tournament')
@@ -3237,14 +3245,21 @@ function drawHuman(rig, now, dt, { returning, service, targetX, tracking, pull, 
   rig.shownStretch = T.MathUtils.damp(rig.shownStretch, stretching, 25, dt)
   // アピール中もトス・打球・飛び込みの姿勢を優先する。
   const { appeal } = rig
-  if (appeal && appeal.kind !== 'flip' && !(now >= appeal.start + appeal.duration)) {
-    appeal.start ??= now + 140
+  rig.showing = rig.hurry = false
+  if (appeal && !(now >= appeal.start + appeal.duration)) {
     const live = mode === 'duel' ? duel.phase === 'flight' : !['idle', 'toss', 'point'].includes(phase)
-    const playingShot = (appeal.auto && live) || tossAge > 0 || pendingShot || incomingPoint || progress < 1 || tumble || rig.lean || (local && localSwing)
-    appeal.weight = T.MathUtils.damp(appeal.weight, playingShot ? 0 : 1, 28, dt)
-    // 一度プレーに戻ったら、途中から踊り直さない。
-    if (appeal.auto && playingShot && appeal.weight < 0.02) rig.appeal = undefined
-  }
+    // 一人称では、球が来たら自分で選んだアピールも切り上げ、目の位置へ戻って構える。
+    const incoming = firstPerson && (mode === 'duel' ? live && players[duel.source] !== rig : phase === 'in')
+    const playingShot = (appeal.auto && live) || incoming || tossAge > 0 || pendingShot || incomingPoint || progress < 1 || tumble || rig.lean || (local && localSwing)
+    if (appeal.kind !== 'flip') {
+      appeal.start ??= now + 140
+      appeal.weight = T.MathUtils.damp(appeal.weight, playingShot ? 0 : 1, 28, dt)
+      // 一度プレーに戻ったら、途中から踊り直さない。
+      if (appeal.auto && playingShot && appeal.weight < 0.02) rig.appeal = undefined
+    }
+    rig.showing = !playingShot
+    rig.hurry = !!playingShot
+  } else rig.hurry = mode === 'duel' ? duel.phase === 'flight' : phase === 'in'
   body.update(now, dt, ball, tossAge, backhand, stroke, stanceX, preparing ? player.position.x : handX,
     preparing ? approachCut : reach, tumble || rig.lean, cutSide * load, cutSide * finish,
     rig.shownStretch * hand, appeal)

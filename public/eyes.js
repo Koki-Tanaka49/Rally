@@ -46,3 +46,39 @@ export function eyes() {
     },
   }
 }
+
+/** 決め動作を見せるあいだ、目を体の後ろへ離す。戻り値は、目の位置が0、体の全身が入る位置が1。 */
+export function stepBack() {
+  let at = 0, speed = 0
+  return {
+    reset() { at = speed = 0 },
+    /** showing は見せているあいだ、hurry は球に備えて早く戻るとき、still は動きを減らす設定のとき。 */
+    step(dt, { showing, hurry, still }) {
+      const goal = showing ? 1 : 0
+      if (still) speed = 0, at = goal
+      else {
+        // 途中で向きが変わっても速さがつながり、行き過ぎない動き。
+        const rate = hurry ? 15 : 7.5, gap = at - goal, pull = (speed + rate * gap) * dt, ease = Math.exp(-rate * dt)
+        at = goal + (gap + pull) * ease
+        speed = (speed - rate * pull) * ease
+        if (Math.abs(at - goal) < 0.002 && Math.abs(speed) < 0.02) at = goal, speed = 0
+      }
+      return at = clamp(at, 0, 1)
+    },
+  }
+}
+
+// 宙返りの頂点から足元までが入る距離と高さ。
+const behind = { away: 4.9, side: 0.9, y: 3.1, aim: 1.65, field: 46 }
+/** 目 seen から、選手の後ろの少し高い所へ t だけ離れた視点。まっすぐ後ろへ引くので、体の中は通らない。 */
+export function pullBack(seen, foot, t, aspect) {
+  if (!t) return seen
+  const x = foot.x * 0.9 + behind.side, z = foot.z + behind.away
+  const field = Math.max(behind.field, 2 * Math.atan(0.32 / aspect) / degrees)
+  return {
+    x: mix(seen.x, x, t), y: mix(seen.y, behind.y, t), z: mix(seen.z, z, t),
+    pitch: mix(seen.pitch, Math.atan2(behind.aim - behind.y, behind.away), t),
+    yaw: mix(seen.yaw, Math.atan2(x - foot.x, behind.away), t),
+    field: mix(seen.field, field, t),
+  }
+}

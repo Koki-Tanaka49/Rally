@@ -145,7 +145,6 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   // 画面上で球に重なる部位だけを薄くする。分割画面では視点ごとに投影し直す。
   const panels = [], furs = []
   const target = new T.Vector3(), center = new T.Vector3(), ballAt = new T.Vector3(), eye = new T.Vector3()
-  /** own は、この選手の目から見ているとき。胴と頭は影だけ残し、腕とラケットを見せる。 */
   /** ラケットの向こうに球があるほど小さくなる、不透明さ。 */
   function clearance(camera) {
     racket.children[0].getWorldPosition(center)
@@ -155,30 +154,33 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const apart = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y) / span
     return 1 - 0.72 * (1 - T.MathUtils.smoothstep(apart, 0.85, 1.25)) * T.MathUtils.smoothstep(far - near, 0.1, 0.5)
   }
-  function focus(camera, ball, foreground, own = false) {
+  /** own は、この選手の目から見ているとき1。胴と頭は影だけ残し、腕とラケットを見せる。目が体から離れるほど0に近づき、全身が現れる。 */
+  function focus(camera, ball, foreground, own = 0) {
     if (foreground) target.copy(ball.getWorldPosition(ballAt)).project(camera)
     // 決め動作では体が目の前を横切るので、腕もラケットも見せない。
     const away = own && busy
+    const whole = 1 - T.MathUtils.smoothstep(own, 0.62, 0.93)
     if (racket) {
-      racket.children[0].visible = !away
-      fadePaddle(racket, own ? clearance(camera) : undefined)
+      racket.children[0].visible = !away || whole > 0
+      fadePaddle(racket, own ? away ? whole : T.MathUtils.lerp(clearance(camera), 1, whole) : undefined)
     }
-    glowing.visible = doze.visible = !own
+    glowing.visible = doze.visible = whole > 0.5
     for (const mesh of panels) {
       let opacity = 1
       if (foreground && !(racket && !racket.visible && mesh.userData.striking)) {
         (mesh.userData.bone ?? mesh).getWorldPosition(center).project(camera)
         const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
         // 目の前の腕は大きく映るので、早めに透かし始める。
-        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, own ? 0.13 : 0.085, own ? 0.36 : 0.23)
+        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.13 - 0.045 * whole, 0.36 - 0.13 * whole)
       }
-      if (own && (away || !mesh.userData.arm)) opacity = 0
+      if (own && (away || !mesh.userData.arm)) opacity *= whole
       mesh.material.opacity = opacity
       // 胴のない所に肩だけが浮かないよう、つながった腕は肘から先だけにする。
-      if (mesh.material.userData.bare) mesh.material.userData.bare.value = own ? 1 : 0
+      if (mesh.material.userData.bare) mesh.material.userData.bare.value = away ? 0 : 1 - whole
       // 奥行きの下描きが要るのは透けている間だけ。
       mesh.material.depthWrite = opacity === 1
-      mesh.children[0].visible = opacity > 0 && opacity < 1
+      // ほとんど見えない体が、その奥のラケットを切り抜かないようにする。
+      mesh.children[0].visible = opacity > 0.2 && opacity < 1
     }
   }
   // 部品を取り付ける台座。着ているアバターの部品をここへ載せ替える。
@@ -897,7 +899,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     moveHead(pose, time)
     const act = emoting(appeal, time)
     acting = !!act
-    busy = acting || !!(pose.dance || pose.shrug || pose.sleep || pose.flipping)
+    busy = act?.w > 0.02 || Math.max(pose.dance, pose.shrug, pose.sleep) > 0.02 || pose.flipping
     if (act) {
       const { p, w } = act
       body.position.lerp(delta.set(...p.body).setY(form.height(p.body[1], p.lean[0]) + p.hop), w)
