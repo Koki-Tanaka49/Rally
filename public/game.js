@@ -1585,7 +1585,7 @@ function outgoing(now, seconds) {
     }
     if (receive.closeSave) celebrate(now)
     cpuFatigue = expertMatch() ? receive.rollStreak / rollLimit : 0
-    cpuBody.express(undefined, cpuFatigue >= 0.5)
+    cpuBody.express(undefined, cpuFatigue >= 0.5 || !!receive.fault)
     const smashOnly = !!trial?.has('smash')
     feed(now, contact, cpuReturn(cpuLevel, receive, path, soloChallenge, Math.random(), smashOnly, home.rollDirection))
   }
