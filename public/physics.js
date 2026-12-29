@@ -87,9 +87,10 @@ export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, 
 }
 
 // CPUが反応するまでの秒数、横移動速度、返球が手元に届く秒数、狙う幅、サーブの最低出力。
+// steady は、打点での苦しさ（cpuFault）がこれを超えると返球を外す境目。強と最強は外さない。
 export const cpuLevels = {
-  easy:   { reaction: 0.075, speed: 1.93, duration: 0.89, width: 1.34, power: 0.68, lobRate: 0.45 },
-  normal: { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35 },
+  easy:   { reaction: 0.075, speed: 1.93, duration: 0.89, width: 1.34, power: 0.68, lobRate: 0.45, steady: 0.75 },
+  normal: { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35, steady: 0.85 },
   hard:   { reaction: 0.021, speed: 3.72, duration: 0.56, width: 1.86, power: 0.95, lobRate: 0.30,
     cornerRate: 0.68, fast: 0.50, slow: 0.79, diveReach: 1.85 },
   expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.99, lobRate: 0.25,
@@ -176,6 +177,46 @@ export function drivePath(from, to, startZ, startY, duration) {
   }
 }
 
+// 弱・中が返球を外す場面。乱数は使わず、走らされた距離、スマッシュの威力、切れたカット、横回転を足した苦しさで決める。
+// 守備範囲の6割までに来た普通の球は、どれだけ続いても外さない。
+export function cpuFault(level, path, dx, reach) {
+  if (!level.steady || path.smashAt !== undefined) return
+  const run = Math.max(0, Math.abs(dx) / reach - 0.6) / 0.4
+  const smash = path.isSmash ? 0.55 : 0
+  const cut = 0.6 * Math.min(1, path.slice ?? 0)
+  const curl = 0.45 * Math.min(1, Math.abs(path.spin ?? 0) / 0.9)
+  if (run + smash + cut + curl <= level.steady) return
+  // 走らされた側へ腕を伸ばす。スマッシュは振り遅れた側へ、強い横回転は曲がった側へ流れて台を外れる。
+  // カットと、遠くでやっと触った球は、持ち上げきれずネットにかかる。
+  const lean = run ? Math.sign(dx) : 0
+  if (smash) return { side: Math.sign(dx) || 1, lean }
+  return { side: curl > Math.max(run, cut) ? Math.sign(path.spin) : 0, lean }
+}
+
+// 外れる返球。ネットにかかるか、台の横へ流れる。
+function faultPath({ x, y, z }, side) {
+  if (!side) return netPath(x, y, -z)
+  const hit = gust => flight({ x, y, z: -z }, 0, {
+    power: 0.5, direction: x > 0 ? -1 : 1, aim: 0.5, brush: 0, lift: 0.2, sideTilt: 0, twist: 0,
+  }, 0, undefined, 0, gust)
+  const straight = hit(0)
+  return hit(side * (tableHalfWidth + 0.35) - straight.at(straight.impact).x)
+}
+
+// 打点からネットの上端の少し下に当たり、手前に落ちる。
+function netPath(x, y, z) {
+  const impact = z / 6.2, targetX = x * 0.7, hitY = netY - 0.14
+  const vy = (hitY - y) / impact + gravity * impact / 2
+  return {
+    result: 'ネット', impact, receiveAt: impact + 0.6, catchAt: impact + 0.6, second: impact + 1, vx: (targetX - x) / impact, isSmash: false,
+    at(t) {
+      const after = t - impact
+      if (after >= 0) return { x: targetX, y: Math.max(tableY, hitY - gravity * after * after / 2), z: radius + 0.3 * after }
+      return { x: x + (targetX - x) * t / impact, y: y + vy * t - gravity * t * t / 2, z: z + (radius - z) * t / impact }
+    },
+  }
+}
+
 export function cpuReceive(level, startX, path, rollStreak = 0, challenge = false, spare = 0) {
   const contact = path.at(path.catchAt)
   const reaction = level.reaction + (path.isSmash ? 0.08 : 0)
@@ -207,12 +248,14 @@ export function cpuReceive(level, startX, path, rollStreak = 0, challenge = fals
   }
   const { reachable, rollDirection, missRoll } = defense
   const stretch = reachable && !high && !rollDirection && stretched ? reachDirection(startX, contact.x) : 0
+  // 横転して届いた球は、今までどおり高く浮かせて返す。
+  const fault = reachable && !rollDirection && !challenge ? cpuFault(level, path, dx, reach) : undefined
   // 奥の右利きの選手から見ると画面左がフォア。中央の球だけ直前の位置で持ち替える。
   const center = Math.max(-0.25, Math.min(0.25, startX * 0.4))
   return {
     reaction,
     forehand: contact.x < center,
-    ...defense, stretch, stretched,
+    ...defense, stretch: fault ? fault.lean : stretch, stretched, fault,
     x: reachable ? contact.x : startX + Math.sign(dx) * (missRoll ? missDistance : reach),
     contact,
   }
@@ -220,6 +263,7 @@ export function cpuReceive(level, startX, path, rollStreak = 0, challenge = fals
 
 export function cpuReturn(level, receive, path, challenge, random, smashOnly = false, rolled = false) {
   const { contact, reachable, stretched, rollDirection } = receive
+  if (receive.fault) return faultPath(contact, receive.fault.side)
   const expert = level === cpuLevels.expert
   const attacking = expert || (challenge && level === cpuLevels.hard)
   const loose = attacking && contact.y >= 1.8 && Math.abs(contact.x) < 0.85
@@ -545,5 +589,5 @@ export function flight({ x, y, z }, incomingX, shot, timing = 0, stroke, strain 
       z: onTable && depth <= 0 ? Math.max(radius, forward) : forward,
     }
   }
-  return { result, impact, catchAt, at, spin, receiveAt, second, vx: reboundX, smashAt, isSmash: stroke === 'smash' }
+  return { result, impact, catchAt, at, spin, slice, receiveAt, second, vx: reboundX, smashAt, isSmash: stroke === 'smash' }
 }

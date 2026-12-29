@@ -20,7 +20,7 @@ test('奥の右利きCPUは画面左を表、右を裏で拾い、中央だけ�
 
 test('弱・中・強の順に速く広く攻める', () => {
   const { easy, normal, hard } = cpuLevels
-  assert.deepEqual(normal, { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35 })
+  assert.deepEqual(normal, { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35, steady: 0.85 })
   assert.equal(easy.duration, 0.89)
   assert.equal(hard.duration, 0.56)
   assert.ok(hard.reaction < normal.reaction && hard.speed > normal.speed)
@@ -1229,4 +1229,64 @@ test('最強は余裕のある通常球を浮かせず攻め、サーブや苦�
   assert.ok(cpuReturn(level, { ...receive, stretched: true }, path, false, 0.2).smashAt)
   const service = serve(1.6, shot)
   assert.ok(cpuReturn(level, cpuReceive(level, 0, service), service, false, 0.2).smashAt)
+})
+
+const { easy: weak, normal: medium, hard: strong, expert: best } = cpuLevels
+const chase = (level, path, ratio, d = 1, challenge) => {
+  const { x } = path.at(path.catchAt)
+  const reach = 0.52 + level.speed * (path.catchAt - level.reaction - (path.isSmash ? 0.08 : 0))
+  return cpuReceive(level, x - d * ratio * reach, path, 0, challenge)
+}
+const plain = flight(center, 0, shot)
+const attack = flight({ ...center, y: 2.4 }, 0, shot, 0, 'smash')
+const slice = twist => flight(center, 0, { ...shot, brush: -0.95, twist })
+
+test('弱・中は守備範囲の6割までの普通の球と、正面のスマッシュやカットを外さない', () => {
+  for (const level of [weak, medium]) {
+    for (const ratio of [0, 0.3, 0.6]) assert.equal(chase(level, plain, ratio).fault, undefined)
+    for (const path of [attack, slice(0)]) assert.equal(chase(level, path, 0).fault, undefined)
+  }
+})
+
+test('弱・中は走らされるほど外しやすく、同じ球なら弱が先に崩れる', () => {
+  const limit = (level, path) => {
+    for (let ratio = 0; ratio < 1; ratio += 0.01) if (chase(level, path, ratio).fault) return ratio
+    return 1
+  }
+  for (const path of [plain, attack, slice(0), slice(1)]) assert.ok(limit(weak, path) < limit(medium, path))
+  for (const level of [weak, medium]) {
+    assert.ok(limit(level, attack) < limit(level, plain))
+    assert.ok(limit(level, slice(1)) < limit(level, plain))
+  }
+})
+
+test('苦しい返球は乱数によらず同じ外れ方をし、強・最強とラリーチャレンジでは外さない', () => {
+  for (const path of [plain, attack, slice(1)]) for (const d of [-1, 1]) {
+    for (const level of [weak, medium]) {
+      const receive = chase(level, path, 0.97, d)
+      assert.ok(receive.reachable && receive.fault)
+      assert.equal(receive.stretch, d)
+      const results = [0, 0.5, 0.99].map(random => cpuReturn(level, receive, path, false, random).result)
+      assert.deepEqual(new Set(results).size, 1)
+      assert.notEqual(results[0], 'イン')
+      assert.equal(chase(level, path, 0.97, d, true).fault, undefined)
+    }
+    for (const level of [strong, best]) assert.equal(chase(level, path, 0.97, d).fault, undefined)
+  }
+})
+
+test('外れる返球は、どの打点からもネットか台の横へ途切れず飛ぶ', () => {
+  for (const x of [-2.4, 0, 2.4]) for (const y of [0.5, 1.4, 2.6]) for (const z of [-1.4, -3.2]) for (const side of [-1, 0, 1]) {
+    const contact = { x, y, z }
+    const path = cpuReturn(weak, { contact, reachable: true, fault: { side } }, plain, false, 0)
+    assert.equal(path.result, side ? 'アウト' : 'ネット')
+    const start = path.at(0), before = path.at(path.impact - 1e-6), after = path.at(path.impact + 1e-6)
+    for (const axis of ['x', 'y']) {
+      assert.ok(Math.abs(start[axis] - contact[axis]) < 1e-9)
+      assert.ok(Math.abs(before[axis] - after[axis]) < 1e-3)
+    }
+    assert.ok(Math.abs(start.z + z) < 1e-9)
+    if (side) assert.ok(side * path.at(path.impact).x > 1.6)
+    assert.ok(Number.isFinite(path.at(path.receiveAt).x))
+  }
 })
