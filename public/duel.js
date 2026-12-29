@@ -1,4 +1,4 @@
-import { nearHand, reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, withinReach } from './physics.js'
+import { nearHand, reverseSwing, cueLeadMs, perfectTimeMs, perfectReturn, playerRoll, rollMiss, reachDirection, stretchLob, isWideSave, smashLeadMs, contactTime, smashInput, paddleRadius, scoopThreshold, smashPreview, smashWindow, isCut, strongDrive, cutReach, cutLimit, cutFloor, scoopLimit, flight, gameOver, playerServes, serve, toss, returnLeadMs, balkMs, withinReach } from './physics.js'
 
 const duelMargin = 0.36
 const lobSlack = 0.32
@@ -8,6 +8,7 @@ const armReach = shot => 1.08 + paddleRadius * cutReach(shot.brush)
 export class Duel {
   constructor(events = {}) {
     this.challenge = false
+    this.trial = undefined // ラリーチャレンジで発動中のギミック
     this.events = events
     this.restart()
   }
@@ -23,7 +24,8 @@ export class Duel {
   resetBall() {
     if (this.over) return
     this.receiverX = 0
-    this.streak = 0
+    this.streak = this.whiffs = 0
+    this.balkUntil = undefined
     if (this.challenge) this.events.count?.(this.streak)
     this.phase = 'idle'
     this.source = this.server
@@ -127,10 +129,13 @@ export class Duel {
       // 高く跳ねて打ち返せる球は、スマッシュのチャンスを最後まで残す。
       const fastSmash = !this.challenge && this.path.isSmash && this.path.smashAt === undefined
       const extra = this.alignedSmashReturn(shot) ? 40 : 0
-      const lead = fastSmash ? cueLeadMs + extra : returnLeadMs
+      const { trial } = this
+      const lead = fastSmash ? cueLeadMs + extra : trial?.window.lead ?? returnLeadMs
       // 通信分は振ったタイミングにだけ反映し、球・足・確定済みの得点は戻さない。
       const inputAt = now - lag
-      if (inputAt >= bounce - lead && (!fastSmash || inputAt <= this.perfectAt + 120 + extra)) {
+      const late = trial && inputAt > this.since + this.path.receiveAt * 1000 + trial.window.late
+      if (trial && now < this.balkUntil) return
+      if (!late && inputAt >= bounce - lead && (!fastSmash || inputAt <= this.perfectAt + 120 + extra)) {
         const contact = contactTime(shot, now, bounce, this.since + this.path.receiveAt * 1000)
         if (!this.bounced || contact > now) {
           this.queueSwing(slot, shot, now, contact, inputAt)
@@ -140,7 +145,10 @@ export class Duel {
         return this.hit(slot, shot, now, inputAt)
       }
     }
-    if (!shot.nearOnly) this.events.miss?.(slot, shot, now)
+    if (shot.nearOnly) return
+    // ギミック中に振り回し続けても当たらないよう、2度目の空振りからは構え直す時間を取る。
+    if (this.trial && !serving && ++this.whiffs > 1) this.balkUntil = now + balkMs
+    this.events.miss?.(slot, shot, now)
   }
 
   alignedSmashReturn(shot) {
@@ -209,13 +217,17 @@ export class Duel {
         : Math.min(1, gap / lobSlack) * (1 - cutReach(shot.brush))
       this.receiverX = this.path.at(0).x
       const offset = Math.max(-1, Math.min(1, timing))
-      this.path = stretch ? stretchLob(pos, -vx, shot, offset) : flight(pos, -vx, shot, offset, stroke, strain)
+      const gust = this.trial?.gust(slot), aimed = this.trial?.aim(shot, pos.x, -vx) ?? shot
+      this.path = stretch ? stretchLob(pos, -vx, aimed, offset, gust) : flight(pos, -vx, aimed, offset, stroke, strain, gust)
+      if (this.trial) this.path = this.trial.incoming(this.trial.judge(slot, this.path))
     }
     this.phase = 'flight'
     this.ball = pos
     this.source = slot
     this.since = now
     this.firstBounce = this.bounced = false
+    this.whiffs = 0
+    this.balkUntil = undefined
     this.switched[slot] = this.pending = undefined
     this.events.hit?.(slot, shot, pos, now, rollDirection, cut, closeSave, stretch)
   }
@@ -263,7 +275,7 @@ export class Duel {
       // サーブだけは相手コートに届く前に自陣でバウンドする。
       if (!this.firstBounce) {
         this.streak++
-        if (this.challenge) this.events.count?.(this.streak)
+        if (this.challenge) this.events.count?.(this.streak, this.source)
       }
     }
     // 描画が飛んでも2バウンド目の位置で台に入ったか判定する。
