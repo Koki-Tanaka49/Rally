@@ -1460,3 +1460,32 @@ test('手元用の小さな横振りは連続した加減速だけを拾い、�
     assert.deepEqual(replay(wave, 41), [])
   }
 })
+
+test('リズムの判定では、休みなく往復する速い振りを1つも落とさない', () => {
+  for (const period of [0.4, 0.6, 0.8]) for (const alternate of [true, false]) {
+    const d = detector(), rate = 60, count = 16
+    d.tempo = true
+    d.orient(upright(350))
+    for (let i = 0; i < 30; i++) d.sample(idle, i * 1000 / rate)
+    // 速さが山なりに増えて減る1振りを、間を空けずに並べる。片道だけ打つ人は、戻す手も同じ速さで動く。
+    const speed = t => {
+      const step = alternate ? period : period / 2, i = Math.floor(t / step)
+      return i < 0 || t > count * period ? 0 : (i % 2 ? -1 : 1) * 1.5 * Math.sin(Math.PI * (t / step - i)) ** 2
+    }
+    const hits = []
+    // 実際のセンサーには、わずかな偏りと手ぶれが混じる。
+    let seed = 1
+    const shake = () => ((seed = seed * 16807 % 2147483647) / 2147483647 * 2 - 1) * 0.8
+    for (let k = 0; k < (count + 1) * period * rate; k++) {
+      const t = k / rate
+      d.orient(upright(350))
+      const hit = d.sample({ x: (speed(t + 0.002) - speed(t - 0.002)) / 0.004 + 0.4 + shake(), y: 0.4 + shake(), z: shake() }, 1000 + t * 1000)
+      if (hit) hits.push(t)
+    }
+    for (let i = 0; i < count; i++) {
+      const middle = (i + (alternate ? 0.5 : 0.25)) * period
+      const off = Math.min(...hits.map(t => Math.abs(t - middle)))
+      assert.ok(off < 0.13, `${period}秒 ${alternate ? "交互" : "片道"} ${i}本目 ${off} ${hits.slice(0, 5)}`)
+    }
+  }
+})

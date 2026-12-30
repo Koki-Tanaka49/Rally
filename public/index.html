@@ -129,6 +129,11 @@
         <span>ラリーチャレンジ</span>
         <small>何回つなげるかに挑む</small>
       </button>
+      <button id="groove" type="button">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V7l15-3v17"/><circle cx="8" cy="24" r="4"/><circle cx="23" cy="21" r="4"/><path d="M12 12l15-3"/></svg>
+        <span>リズムスマッシュ</span>
+        <small>球の音で、曲を打ち鳴らす</small>
+      </button>
       <button id="drills" type="button">
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="7"/><circle cx="16" cy="16" r="1.5"/></svg>
         <span>打ち方の練習</span>
@@ -384,6 +389,15 @@
         <p></p>
         <small></small>
       </div>
+    </section>
+    <div id="tempos" hidden role="radiogroup" aria-label="リズムスマッシュの難しさ"></div>
+    <section id="groove-board" hidden data-state="wait" aria-label="リズムスマッシュ">
+      <div id="groove-line" aria-hidden="true"><i></i></div>
+      <output id="groove-score">0</output>
+      <p id="groove-how">球が輪に重なる瞬間に振る。左右どちらへ振ってもいい</p>
+      <div id="judge" hidden><strong></strong><small></small></div>
+      <div id="chain" hidden><b></b><span>COMBO</span></div>
+      <div id="shout" aria-hidden="true" hidden></div>
     </section>
     <div id="entrance" hidden>
       <small></small>

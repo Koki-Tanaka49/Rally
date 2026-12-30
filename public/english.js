@@ -55,6 +55,8 @@ export const english = {
   'スマホ2台で力を合わせる': 'Two phones. Work as a team',
   '打ち方の練習': 'Practice',
   '同じ球を何度も打ち、コツをつかむ': 'The same ball, again and again',
+  'リズムスマッシュ': 'Rhythm Smash',
+  '球の音で、曲を打ち鳴らす': 'Play the song with the ball',
   '選ぶ': 'Select',
   '決定': 'OK',
   'トップへ': 'Home',
@@ -290,6 +292,20 @@ export const english = {
   '試合時間': 'Match time',
   '到達した強さ': 'Level reached',
   '続いた時間': 'Time',
+
+  // リズムスマッシュ
+  'リズムスマッシュの難しさ': 'Rhythm Smash difficulty',
+  'かんたん': 'Easy',
+  'ふつう': 'Normal',
+  'むずかしい': 'Hard',
+  '球が輪に重なる瞬間に振る。左右どちらへ振ってもいい': 'Swing when the ball meets the ring. Either way works',
+  'スコア': 'Score',
+  '自己ベスト更新！': 'New best!',
+  '難しさ': 'Difficulty',
+  '達成率': 'Accuracy',
+  '最大コンボ': 'Max combo',
+  '曲を読み込めませんでした': 'Could not load the song',
+  '通信を確かめて、もう一度選んでください。': 'Check your connection and choose the mode again.',
 
   // スマホの画面
   'ラケットを変更': 'Change racket',

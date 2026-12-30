@@ -27,7 +27,7 @@ prepareContacts()
 
 function contactSound(first, count = 3) {
   let next = 0
-  return (rate = 1, volume = 1) => {
+  return (rate = 1, volume = 1, when = sound.currentTime) => {
     // 接触した瞬間だけ発音し、再生許可や読み込みを待った音は後から流さない。
     if (!contacts || sound.state !== 'running') return
     const source = sound.createBufferSource()
@@ -36,7 +36,7 @@ function contactSound(first, count = 3) {
     const gain = sound.createGain()
     gain.gain.value = volume
     source.connect(gain).connect(sound.destination)
-    source.start(sound.currentTime, (first + next) * clipLength, clipLength)
+    source.start(when, (first + next) * clipLength, clipLength)
     next = (next + 1) % count
     return source
   }
@@ -45,10 +45,10 @@ const strongHit = contactSound(6, 1)
 export const rubberHit = contactSound(0)
 export const tableHit = contactSound(3)
 
-/** 打球音を鳴らす。スマホで打った球には、どちらの機器から鳴らすときも、音程の下がる低音を重ねる。 */
-export function hitBall(power, smash, gear, swung = false) {
+/** 打球音を鳴らす。スマホで打った球には、どちらの機器から鳴らすときも、音程の下がる低音を重ねる。when を渡すと、その時刻ちょうどに鳴らす。 */
+export function hitBall(power, smash, gear, swung = false, when = 0) {
   if (!contacts || sound.state !== 'running') return
-  const now = sound.currentTime
+  const now = Math.max(when, sound.currentTime)
   if (swung) {
     // 打音のピークを避けて低音を立ち上げる。
     const tone = sound.createOscillator()
@@ -73,17 +73,17 @@ export function hitBall(power, smash, gear, swung = false) {
     return chirp(now, 690, 682, 0.52, 0.36 * level)
   }
   if (gear === 'slipper') {
-    airSound(1250, 240, 0.004, 1.25 * level, 0.12)
+    airSound(1250, 240, 0.004, 1.25 * level, 0.12, now)
     chirp(now + 0.045, 285, 92, 0.09, 0.32 * level)
     return chirp(now, 380, 78, 0.15, 0.45 * level)
   }
   if (gear === 'hand') {
-    airSound(3600, 920, 0.002, 1.5 * level, 0.075)
+    airSound(3600, 920, 0.002, 1.5 * level, 0.075, now)
     return chirp(now, 770, 260, 0.09, 0.32 * level)
   }
   if (!smash) {
     const strike = power >= strongHitPower ? strongHit : rubberHit
-    return strike(0.97 + power * 0.09, 0.64 + power * 0.36)
+    return strike(0.97 + power * 0.09, 0.64 + power * 0.36, now)
   }
   const source = sound.createBufferSource()
   source.buffer = contacts
@@ -98,9 +98,8 @@ for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1
 
 export const missSound = contactSound(7, 1)
 
-function airSound(from, to, attack, peak, duration) {
+function airSound(from, to, attack, peak, duration, now = sound.currentTime) {
   if (sound.state !== 'running') return
-  const now = sound.currentTime
   const source = sound.createBufferSource()
   source.buffer = air
   const filter = sound.createBiquadFilter()

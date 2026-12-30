@@ -207,7 +207,8 @@ body {
   #menu button { transition: transform .16s ease-out; animation: slide-in .34s cubic-bezier(.2, .8, .3, 1) backwards }
   #menu button:nth-of-type(2n) { animation-delay: .05s }
   #menu button#challenge { animation-delay: .1s }
-  #menu button#drills { animation-delay: .15s }
+  #menu button#groove { animation-delay: .15s }
+  #menu button#drills { animation-delay: .2s }
   #menu button:focus { transform: translateX(12px) }
   #menu button:focus:active { transform: translateX(16px) scale(.99) }
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
@@ -476,7 +477,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 .hand label:hover { color: white }
 .hand label:has(:checked) { background: var(--team, var(--blue)); color: white }
-#difficulty input, #lessons input, .hand input {
+#difficulty input, #lessons input, #tempos input, .hand input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1272,7 +1273,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   }
   @keyframes point-out { to { opacity: 0 } }
 }
-#challenge-level, #difficulty, #lessons {
+#challenge-level, #difficulty, #lessons, #tempos {
   position: absolute;
   bottom: var(--edge);
   left: var(--edge);
@@ -1294,7 +1295,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font-size: clamp(16px, 2.4vmin, 24px);
 }
 #difficulty span { margin: 0 12px; color: white; font: 800 20px/1 var(--display) }
-#difficulty label, #lessons label {
+#difficulty label, #lessons label, #tempos label {
   position: relative;
   display: grid;
   place-items: center;
@@ -1303,8 +1304,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   padding: 0 8px;
   border-radius: 4px;
 }
-#difficulty label:hover, #lessons label:hover { background: #1e3254; color: white }
-#difficulty label:has(:checked), #lessons label:has(:checked) { color: white; background: var(--blue) }
+#difficulty label:hover, #lessons label:hover, #tempos label:hover { background: #1e3254; color: white }
+#difficulty label:has(:checked), #lessons label:has(:checked), #tempos label:has(:checked) { color: white; background: var(--blue) }
 #server-tag {
   --center: 50vw;
   /* 各視点の中央を基準に、画角が広がる細い画面では横幅に合わせる。 */
@@ -1392,7 +1393,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 
 /* ---- 打ち方の練習 ---- */
-#lessons label { padding: 0 14px; white-space: nowrap }
+#lessons label, #tempos label { padding: 0 14px; white-space: nowrap }
 .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #practice { display: none }
 #practice {
   position: absolute;
@@ -2160,4 +2161,125 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .controls { height: auto; min-height: 100dvh }
   .phone #calibrate { width: 150px }
   .brand { display: none }
+}
+
+/* ---- リズムスマッシュ ---- */
+/* 点数は桁が多いので、幅に収まる大きさにする。ランクは見出しの右上に出す。 */
+#result[data-beat] #outcome { font-size: min(calc(var(--sheet) / var(--length)), 32vh, 440px) }
+#result[data-beat] #record { flex-wrap: wrap }
+#result[data-beat] #final-score {
+  z-index: 1;
+  top: 0;
+  right: .2em;
+  width: auto;
+  height: auto;
+  padding: .06em .7em .1em .8em;
+  clip-path: polygon(.45em 0, 100% 0, calc(100% - .45em) 100%, 0 100%);
+  background: linear-gradient(180deg, #fff3b0, #ffc21f 55%);
+  color: #3a1a00;
+  font: 800 clamp(20px, 4.4vmin, 62px)/1 var(--display);
+  white-space: pre;
+}
+#groove-board {
+  --pulse: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  text-align: center;
+}
+.solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #groove-board,
+.court:has(#result:not([hidden])) :is(#groove-board, #tempos) { display: none }
+#groove-line { position: absolute; inset: 0 0 auto; height: 6px; background: #0716305c }
+#groove-line i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(var(--at, 0)); background: linear-gradient(90deg, #29c8ff, #ff3d9a) }
+#groove-score {
+  position: absolute;
+  top: calc(var(--edge) + 4px);
+  right: var(--edge);
+  min-width: 5.4em;
+  padding: .12em .5em .06em;
+  border-radius: 6px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  font: 800 clamp(24px, 4.6vmin, 54px)/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#groove-how {
+  position: absolute;
+  top: var(--edge);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge) - 260px);
+  margin: 0;
+  padding: .6em 1.1em;
+  border-radius: 6px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  font: 800 clamp(14px, 2.1vmin, 22px)/1.35 var(--ui);
+  transform: translateX(-50%);
+  transition: opacity .6s 5s;
+}
+[data-state="play"] #groove-how { opacity: 0 }
+#judge { position: absolute; top: 12%; left: 0; right: 0 }
+#judge strong {
+  --tone: #dfe8f8;
+  display: block;
+  color: var(--tone);
+  font: 800 clamp(38px, 10vmin, 116px)/1 var(--display);
+  letter-spacing: .02em;
+  text-shadow: 0 .05em 0 #000a, 0 0 .4em color-mix(in srgb, var(--tone) 60%, transparent);
+}
+#judge[data-grade="perfect"] strong { --tone: #ffc545 }
+#judge[data-grade="great"] strong { --tone: #6fdcff }
+#judge[data-grade="good"] strong { --tone: #8df0a8 }
+#judge[data-grade="miss"] strong { --tone: #93a5c4; font-size: clamp(28px, 6.5vmin, 76px) }
+#judge small { font: 800 clamp(14px, 2.4vmin, 26px)/1.4 var(--ui); text-shadow: 0 1px 5px #000 }
+#chain {
+  position: absolute;
+  top: 30%;
+  right: 8vw;
+  transform: scale(calc(1 + .06 * var(--pulse))) rotate(-4deg);
+  text-shadow: 0 .05em 0 #000a, 0 0 .3em #0009;
+}
+#chain b { display: block; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums }
+#chain span { font: 800 clamp(16px, 3.4vmin, 40px)/1 var(--display); letter-spacing: .16em; color: var(--ice) }
+[data-fever] #chain b {
+  background: linear-gradient(180deg, #fff3b0, #ffc21f 45%, #ff3d9a);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 .03em 0 #000a) drop-shadow(0 0 .12em #ff3d9a);
+}
+[data-fever] #chain span { color: #ffc21f }
+[data-fever] #groove-board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 14vmin #ff3d9a66;
+  opacity: calc(.45 + .55 * var(--pulse));
+}
+#shout {
+  position: absolute;
+  top: 34%;
+  left: 4vw;
+  font: 800 clamp(44px, 13vmin, 160px)/1 var(--display);
+  color: #ffc21f;
+  text-shadow: 0 .04em 0 #7a1240, 0 0 .3em #ff3d9a;
+  animation: shout 1s both;
+}
+@keyframes shout { 0%, 99% { opacity: 1 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: no-preference) {
+  #judge { animation: judge-out .7s both }
+  #judge strong { animation: judge-in .16s cubic-bezier(.2, 1.4, .4, 1) }
+  @keyframes judge-in { from { scale: 1.5 } }
+  @keyframes judge-out { 0%, 70% { opacity: 1 } 100% { opacity: 0; transform: translateY(-1vh) } }
+  @keyframes shout {
+    0% { opacity: 0; transform: scale(2.2) rotate(-6deg) }
+    14%, 70% { opacity: 1; transform: scale(1) rotate(-6deg) }
+    100% { opacity: 0; transform: scale(1.25) rotate(-6deg) }
+  }
+}
+@media (width < 940px) {
+  #groove-how { top: var(--after-back); max-width: calc(100vw - 2 * var(--edge)) }
 }

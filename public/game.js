@@ -15,6 +15,11 @@ import { settled } from './poses.js'
 import { locker } from './locker.js'
 import { outfit } from './looks.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
+import { player } from './beat.js'
+import { lights } from './lights.js'
+import {
+  beatMs, chart, chordAt, drops, drumline, feedFrom, feverAt, gradeOf, incomingAt, landingOf, levels as tempos, loud, referee, returnAt, song, spotOf,
+} from './rhythm.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
 import { trail } from './trail.js'
@@ -683,6 +688,7 @@ function frameCourt(side, dt, age, serving, turn, beat = 0) {
   shadow.material.opacity = 0.88 / (1 + 0.85 * height)
   shadow.scale.x = shadow.scale.z = size * (0.14 + height * 0.038)
   chaos.frame(camera, ball, z => depthSize(side, z), firstPerson ? Math.max(1, camera.position.distanceTo(sighted)) : undefined)
+  if (groove) dressGroove()
   home.body.focus(camera, ball, side === 1, firstPerson && side === 1 ? 1 - home.aside : 0)
   if (mode === 'duel') players[1].body.focus(camera, ball, side === -1, firstPerson && side === -1 ? 1 - players[1].aside : 0)
   renderCourt(camera)
@@ -756,21 +762,27 @@ difficulty.onclick = e => {
   if (e.detail && e.target.matches('input')) e.target.blur()
 }
 const audio = $('audio')
+let tune // リズムスマッシュの曲。モードを選んだときに用意する。
 const volume = $('#volume')
 const level = $('#music-level output')
 function setVolume() {
   audio.volume = volume.valueAsNumber / 100
   level.value = volume.value + '%'
   volume.style.setProperty('--level', volume.value + '%')
+  if (tune) tune.volume = volume.valueAsNumber / 100
 }
 volume.value = recall('volume') ?? volume.value
 setVolume()
 volume.oninput = setVolume
 // ブラウザによる中断と、設定で止めた場合を区別する。
 let musicOn = recall('music') === 'on'
+// リズムスマッシュの曲が鳴る間は、BGMを止めておく。
+let hushed = false
 function selectMusic(track) {
+  hushed = !track
+  if (hushed) return audio.pause()
   const src = './' + track + '.mp3'
-  if (audio.getAttribute('src') === src) return
+  if (audio.getAttribute('src') === src) return restoreMusic()
   audio.src = src
   if (musicOn && !document.hidden) playMusic()
 }
@@ -785,9 +797,11 @@ async function playMusic() {
 }
 let hitsFrom = recall('hits') === 'screen' ? 'screen' : 'phone'
 settings.querySelector(`[name="hits"][value="${hitsFrom}"]`).checked = true
+// リズムスマッシュで遊んでいる間だけ true。
+let groove = false
 function showMusic() {
   settings.querySelector(`[name="music"][value="${musicOn ? 'on' : 'off'}"]`).checked = true
-  volume.disabled = !musicOn
+  volume.disabled = !musicOn && !groove
 }
 showMusic()
 // 遠隔対戦では、それぞれのPCの設定で自分の画面だけが変わる。
@@ -830,12 +844,12 @@ settings.onchange = ({ target }) => {
   showMusic()
   if (musicOn) {
     enableSound()
-    playMusic()
+    restoreMusic()
   } else audio.pause()
 }
 
 function restoreMusic() {
-  if (musicOn && !document.hidden && audio.paused && !audio.error) playMusic()
+  if (musicOn && !hushed && !document.hidden && audio.paused && !audio.error) playMusic()
 }
 function restoreAudio(event) {
   if (document.hidden) return
@@ -967,7 +981,7 @@ function soloOver() {
 }
 // 練習は soloChallenge と同じく1人用の一種。CPUが同じ球を出し続け、点数は数えない。
 let practice = false
-const homeServes = () => !practice && playerServes(score, losses)
+const homeServes = () => !practice && !groove && playerServes(score, losses)
 const practicePanel = $('#practice'), lessonPicker = $('#lessons'), verdictBoard = $('#verdict')
 for (const [value, { name }] of Object.entries(lessons)) {
   const option = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span')
@@ -1279,9 +1293,11 @@ function begin(now = performance.now()) {
   resetTally()
   footage.watch(mode === 'duel' ? players.map(rig => rig.side) : [home.side, cpuSide])
   combo = 0
-  byKey = false
+  // キーボードで遊んでいた曲は、やり直すとすぐに始める。
+  byKey = groove && session?.device === 'key'
   nextBall()
   if (practice) showLesson()
+  stopGroove()
   if (mode === 'duel') duel.restart()
   else {
     score = losses = 0
@@ -1333,6 +1349,7 @@ function throwBall(now) {
   home.hitAt = -Infinity
 }
 function requestToss() {
+  if (groove) return grooveByKey()
   if (practice) return startByKey()
   if (phase !== 'idle' || !homeServes() || performance.now() < goAt) return
   if (!home.stance) selectMusic('rally')
@@ -1390,6 +1407,7 @@ function cpuSmashCue(seconds) {
     seconds >= cpuPath.impact - smashLeadMs / 1000 && ball.position.z <= scoopFar()
 }
 function swing(shot) {
+  if (groove) return grooveSwing(shot)
   if (shot.nearOnly && (phase !== 'in' || earlyReturn)) return
   const rotation = shot.rotation ?? home.wrist.clone()
   const now = performance.now()
@@ -1873,7 +1891,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     if (e.target === $('#open-guide')) return
     e.preventDefault()
-    if (!e.repeat && phase !== 'idle')
+    if (!e.repeat && (groove || phase !== 'idle'))
       swing({
         power: phase === 'in' && !e.altKey && smashWindow(cpuPath, (performance.now() - since) / 1000) ? 1 : 0.6,
         brush: e.altKey ? 1 : 0,
@@ -1994,6 +2012,7 @@ hands.forEach((hand, slot) => {
 function musicTrack() {
   // 決着の1球を見せる間は試合の曲を続け、勝者が映る瞬間に切り替える。
   if (show && finalists.visible) return 'result'
+  if (groove && result.hidden && (home.stance || grooving())) return
   const ready = mode === 'solo' ? home.stance || !document.body.classList.contains('solo-pairing') : mode === 'duel' && bothReady()
   return ready || !result.hidden ? 'rally' : 'menu'
 }
@@ -2031,8 +2050,10 @@ function sideName(slot) {
   if (mode === 'duel') return [slot ? '2P' : '1P']
   return [slot ? 'CPU' : '自分']
 }
-function choose(next, challenge = false, drills = false) {
+function choose(next, challenge = false, drills = false, beats = false) {
   practice = drills
+  groove = beats
+  openGroove()
   duel.challenge = next === 'duel' && challenge
   soloChallenge = next === 'solo' && challenge
   $('#losses').hidden = challenge
@@ -2061,8 +2082,8 @@ function choose(next, challenge = false, drills = false) {
   $('#menu').hidden = next !== 'menu'
   stages.hidden = true
   $('#navigation').hidden = next === 'menu'
-  points.hidden = next === 'menu' || practice
-  difficulty.hidden = next !== 'solo' || challenge || practice
+  points.hidden = next === 'menu' || practice || groove
+  difficulty.hidden = next !== 'solo' || challenge || practice || groove
   practicePanel.hidden = lessonPicker.hidden = !practice
   levelBadge.hidden = !soloChallenge
   say($('#hits-label'), ...sideName(0))
@@ -2090,7 +2111,7 @@ function choose(next, challenge = false, drills = false) {
   renderer.setScissorTest(split && !room)
   shiftHeld = false
   resize()
-  entrancePending = next !== 'menu' && !practice
+  entrancePending = next !== 'menu' && !practice && !groove
   closeEntrance()
   if (next !== 'menu') {
     prepareFinale()
@@ -2245,7 +2266,7 @@ function showOpponents(challenge) {
   $('#solo').hidden = $('#versus').hidden = false
   say($('#challenge-title'), 'ラリーチャレンジ')
   $('#challenge-title').hidden = !challenge
-  $('#challenge').hidden = $('#drills').hidden = challenge
+  $('#challenge').hidden = $('#drills').hidden = $('#groove').hidden = challenge
   say($('#solo span'), challenge ? 'CPU' : 'CPU戦')
   say($('#versus span'), challenge ? '対人' : '対人戦')
   const title = challenge ? 'ラリーチャレンジ' : 'CPU戦'
@@ -2260,7 +2281,7 @@ function showOpponents(challenge) {
 function showVersus(single = false) {
   showMenu()
   showScene('versus')
-  $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = $('#drills').hidden = true
+  $('#solo').hidden = $('#versus').hidden = $('#challenge').hidden = $('#drills').hidden = $('#groove').hidden = true
   say($('#challenge-title'), single ? '1回勝負' : '対人戦')
   $('#challenge-title').hidden = $('#navigation').hidden = false
   $('#single').hidden = $('#cup').hidden = single
@@ -2367,6 +2388,7 @@ function showChallenge() {
 }
 $('#challenge').onclick = showChallenge
 $('#drills').onclick = () => showStages({ title: '打ち方の練習', start: () => choose('solo', false, true), back: menu })
+$('#groove').onclick = () => showStages({ title: 'リズムスマッシュ', start: () => choose('solo', false, false, true), back: menu })
 $('#home').onclick = $('#quit').onclick = leave
 $('#back').onclick = async () => {
   if (!stages.hidden) return stagePick.back()
@@ -2415,7 +2437,10 @@ function localInput(msg) {
     if (room) msg.look = pack(styles[0])
     msg.left = match ? match.pair[msg.slot].left : leftSelected(hand)
     // 構え直しや再接続のたびにスマホ側の判定も合わせる。
-    if (!hand.disabled) sendFeedback({ slot: msg.slot, left: msg.left, gear: msg.gear })
+    if (!hand.disabled) {
+      sendFeedback({ slot: msg.slot, left: msg.left, gear: msg.gear })
+      sendFeedback({ slot: msg.slot, tempo: groove })
+    }
   }
   if (msg.ready !== undefined) hand.disabled = gearPickers[msg.slot].disabled = msg.ready
   const previous = localPose
@@ -2558,13 +2583,14 @@ function rehearseFinale() {
   showStage(false)
 }
 function startFinale(a, b) {
-  const vs = mode === 'duel', rally = duel.challenge || soloChallenge
+  const vs = mode === 'duel', rally = duel.challenge || soloChallenge || groove
   const winner = rally || a > b ? 0 : 1
   const cup = !!match && !!rounds.at(-1)[0].winner
   const kind = rally ? 'rally' : cup ? 'cup' : !vs && winner ? 'lose' : 'win'
-  const streak = vs ? duel.streak : soloStreak
+  const done = groove ? grooveTally() : undefined
+  const streak = done ? done.score : vs ? duel.streak : soloStreak
   show = {
-    winner, kind, streak, seed: rally ? streak : a + b, pair: rally && vs, outdoors: !!outdoors, glad: !rally || streak >= 5,
+    winner, kind, streak, seed: done ? done.best : rally ? streak : a + b, pair: rally && vs, outdoors: !!outdoors, glad: done ? done.rank !== 'C' : !rally || streak >= 5,
     gear: [gearOf(home), vs ? gearOf(players[1]) : ''],
     outfits: [home.outfit, vs ? players[1].outfit : undefined],
     motions: [motionFor(styleOf(0), 'win', a + b), vs ? motionFor(styleOf(1), 'win', a + b) : undefined],
@@ -2584,8 +2610,10 @@ function startFinale(a, b) {
 
   result.dataset.act = 'board'
   result.dataset.kind = kind
+  result.toggleAttribute('data-beat', !!done)
   result.dataset.side = cup ? 'gold' : winner ? 'red' : 'blue'
-  if (vs || rally) say($('#kicker'), rally ? '連続ラリー' : cup ? '優勝' : 'WINNER')
+  if (done) say($('#kicker'), done.record ? '自己ベスト更新！' : 'スコア')
+  else if (vs || rally) say($('#kicker'), rally ? '連続ラリー' : cup ? '優勝' : 'WINNER')
   else say($('#kicker'), winner ? 'CPU {0} の勝ち' : 'CPU {0} に勝利', levelName(cpuLevel ?? selectedLevel()))
   const title = rally ? String(streak) : match ? match.winner.name : vs ? `${winner + 1}P WIN` : winner ? 'YOU LOSE' : 'YOU WIN'
   outcome.replaceChildren(...Array.from(title, (letter, i) => {
@@ -2597,7 +2625,8 @@ function startFinale(a, b) {
   // 和文は1文字を1、欧文と数字は半分ほどの幅として、段に収まる大きさを決める。
   const length = Array.from(title).reduce((sum, letter) => sum + (letter > '\u00ff' ? 1.02 : letter === ' ' ? 0.24 : letter === 'W' ? 0.66 : 0.47), 0)
   outcome.style.setProperty('--length', Math.max(1.6, length + 0.5))
-  if (rally) say($('#final-score'), '')
+  if (done) $('#final-score').textContent = done.full ? 'FULL COMBO  ' + done.rank : 'RANK  ' + done.rank
+  else if (rally) say($('#final-score'), '')
   else say($('#final-score'), '{0}対{1}', a, b)
   headline.style.transform = ''
 
@@ -2628,7 +2657,7 @@ function startFinale(a, b) {
     return row
   }))
   const time = clock(performance.now() - (tally.from ?? performance.now()))
-  const facts = !rally ? [['最長ラリー', tally.longest, '回'], ['試合時間', time]]
+  const facts = done ? done.facts : !rally ? [['最長ラリー', tally.longest, '回'], ['試合時間', time]]
     : [...(vs ? [] : [['到達した強さ', ['CPU {0}', levelName(challengeLevel(streak))]]]), ['続いた時間', time]]
   $('#record').replaceChildren(...facts.map(([title, value, unit]) => {
     const pair = document.createElement('div')
@@ -2916,6 +2945,292 @@ addEventListener('keydown', event => {
   }
 })
 
+// ---- リズムスマッシュ ----
+// 曲の位置だけで球の場所が決まる。ラリーの物理は使わず、選手の動きと会場はふだんの試合と同じものを使う。
+let session, stageLights
+const tempoPicker = $('#tempos'), grooveBoard = $('#groove-board')
+const judgeWord = $('#judge'), chain = $('#chain'), shout = $('#shout')
+const savedTempo = recall('tempo') in tempos ? recall('tempo') : 'normal'
+for (const [value, { name }] of Object.entries(tempos)) {
+  const option = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span')
+  Object.assign(input, { type: 'radio', name: 'tempo', value, autocomplete: 'off', checked: value === savedTempo })
+  say(text, name)
+  option.append(input, text)
+  tempoPicker.append(option)
+}
+const tempoName = () => tempoPicker.querySelector(':checked').value
+tempoPicker.onchange = () => {
+  remember('tempo', tempoName())
+  begin()
+}
+tempoPicker.onclick = lessonPicker.onclick
+const grooving = () => !!session && !session.over
+function openGroove() {
+  tempoPicker.hidden = grooveBoard.hidden = !groove
+  showMusic()
+  stageLights?.show(false, performance.now())
+  for (const { slot, rig } of players.map((rig, slot) => ({ slot, rig })))
+    if (rig.stance && !room) sendFeedback({ slot, tempo: groove })
+  if (!groove) return
+  tune ??= player()
+  tune.volume = volume.valueAsNumber / 100
+  tune.load().catch(error => {
+    console.error('曲を読み込めません', error)
+    if (!groove) return
+    menu()
+    ask({ title: '曲を読み込めませんでした', text: '通信を確かめて、もう一度選んでください。' })
+  })
+  stageLights ??= lights({ court, ball, shadow, calm: reducedMotion.matches })
+  stageLights.show(true)
+  updateBallMarkers(false, false)
+}
+function stopGroove() {
+  if (session?.referee.next) remember('sync.' + session.device, Math.round(session.referee.offset))
+  tune?.stop()
+  session = undefined
+  grooveBoard.dataset.state = 'wait'
+  delete document.body.dataset.fever
+  for (const part of [judgeWord, chain, shout]) part.hidden = true
+}
+function startGroove(device) {
+  const notes = chart(tempoName()), sounds = drumline(notes)
+  session = {
+    notes, sounds, device, referee: referee(notes, Number(recall('sync.' + device)) || 0),
+    done: [], bounces: sounds.filter(({ kind }) => kind === 'table'), bounced: 0, fed: -1, punch: 0,
+  }
+  document.body.classList.remove('solo-pairing')
+  tally.from = performance.now()
+  phase = 'in'
+  receiverX = 0
+  selectMusic()
+  tune.start(sounds)
+  grooveBoard.dataset.state = 'play'
+  $('#groove-score').textContent = '0'
+}
+// 画面を離れたり、スマホが切れたりしたら曲を止め、戻ったら1小節手前から続ける。
+function holdGroove(now = performance.now()) {
+  if (!grooving() || !tune.playing) return
+  session.heldAt = tune.position(now) / beatMs
+  tune.stop()
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) holdGroove() })
+function grooveByKey() {
+  if (home.stance || session || !result.hidden) return
+  byKey = true
+}
+function grooveSwing(shot) {
+  if (!grooving() || !tune.playing) return
+  const now = performance.now(), { referee, notes } = session
+  shot.rotation ??= home.wrist.clone()
+  const before = referee.held, at = tune.position(now), hit = referee.swing(at, shot)
+  if (hit) return grooveHit(hit, now)
+  const { held } = referee
+  if (held === before) {
+    // 音符のない所で振っても減点しない。ラケットだけを動かす。
+    if (!shot.nearOnly && now - home.hitAt > 250 && !held) missSwing(home, shot, now, false)
+    return
+  }
+  // 早い振りは、音だけ先に予約して拍ちょうどに鳴らす。
+  if (!before) {
+    session.heldFrom = now
+    soundHit(notes[referee.next], shot, gradeOf(held.error))
+  }
+}
+function soundHit(note, shot, grade) {
+  const at = tune.when(note.at), chord = chordAt(note.at)
+  session.sounded = note.index
+  hitBall(note.smash ? 1 : Math.max(0.55, shot.power), note.smash, selectedGear(0), true, at)
+  tune.stab(grade === 'perfect' ? [note.tone, note.tone - 12, chord[2] + 12] : grade === 'great' ? [note.tone, note.tone - 12] : [note.tone - 12],
+    at, grade === 'perfect' ? 0.42 : 0.3)
+  // 打てた球は、相手の台でも拍に乗って弾む。
+  const land = tune.when(note.land)
+  tableHit(1.03, 0.95, land)
+  tune.bell(12 + chord[3], land, 0.1)
+}
+function grooveHit({ note, grade, error, shot, combo, index, again }, now) {
+  const { referee, done } = session
+  if (!again) {
+    if (grade === 'miss') done[index] = { missed: true }
+    else {
+      if (session.sounded !== index) soundHit(note, shot, grade)
+      const beat = Math.max(note.at, tune.position(now) / beatMs), at = incomingAt(note, beat)
+      done[index] = { contact: { ...at, beat: Math.min(beat, note.land - 0.15) }, landing: landingOf(shot) }
+      predictedPoint.copy(at)
+      home.struckX = at.x
+      contactPose(home, now, shot, shot.rotation, predictedPoint)
+      stageLights.hit(at, note, grade, now)
+      session.punch = note.smash ? 1 : grade === 'perfect' ? 0.4 : 0.2
+      if (shot.slot !== undefined) sendFeedback({ slot: shot.slot, power: shot.power, smash: note.smash, gear: selectedGear(0), mute: true })
+      if (note.smash) {
+        if (drops.includes(note.at)) celebrate(now)
+        if (!reducedMotion.matches) throwConfetti(true)
+      }
+    }
+    const fever = combo >= feverAt
+    if (fever !== 'fever' in document.body.dataset) {
+      if (fever) {
+        document.body.dataset.fever = ''
+        cheerAt = now
+        announce('FEVER!')
+      } else delete document.body.dataset.fever
+    }
+    tune.mood(Math.min(1, combo / feverAt), grade === 'miss')
+    stageLights.wear(combo >= 2 * feverAt ? 'dragon' : fever ? 'rainbow' : combo >= feverAt / 2 ? 'neon' : 'gale')
+  }
+  judgeWord.hidden = true
+  void judgeWord.offsetWidth // 同じ言葉が続いても、毎回出し直す。
+  judgeWord.dataset.grade = grade
+  judgeWord.children[0].textContent = grade.toUpperCase()
+  say(judgeWord.children[1], grade === 'miss' || grade === 'perfect' ? '' : error < 0 ? '早い' : '遅い')
+  judgeWord.hidden = false
+  chain.hidden = combo < 2
+  if (!again) {
+    chain.children[0].textContent = combo
+    if (!reducedMotion.matches) chain.children[0].animate([{ scale: 1.45 }, { scale: 1 }], { duration: 180, easing: 'cubic-bezier(.2, .8, .3, 1)' })
+  }
+  $('#groove-score').textContent = referee.score.toLocaleString('en-US')
+}
+function announce(word) {
+  shout.hidden = true
+  void shout.offsetWidth
+  shout.textContent = word
+  shout.hidden = false
+}
+shout.onanimationend = () => { shout.hidden = true }
+function grooveTally() {
+  const level = tempoName(), { best, score, rate, full, rank, perfect, great, good, miss } = session.referee.tally
+  const before = Number(recall('beat.' + level)) || 0, record = score > before
+  if (record) remember('beat.' + level, score)
+  return {
+    score, best, rank, full, record,
+    facts: [['難しさ', [tempos[level].name]], ['達成率', Math.floor(rate * 100) + '%'], ['最大コンボ', best],
+      ['PERFECT', perfect], ['GREAT', great], ['GOOD', good], ['MISS', miss]],
+  }
+}
+const airborne = [], aims = [], sinceFeed = new T.Vector3()
+let grooveBeat = 0
+/** 見えている球をすべて並べる。打った球は相手の台へ、見送った球は後ろへ抜ける。 */
+function gatherBalls(beat) {
+  airborne.length = aims.length = 0
+  const { notes, done, referee } = session
+  for (const note of notes) {
+    if (note.from > beat + 2) break
+    if (note.at < beat - 6) continue
+    const { contact, landing, missed } = done[note.index] ?? {}
+    const at = contact ? returnAt(note, contact, landing, beat, notes[note.index + 1])
+      : beat >= note.from && beat < note.at + (missed ? 1.6 : 1) ? incomingAt(note, beat) : undefined
+    if (at) airborne.push({ index: note.index, at, smash: note.smash, coming: !contact })
+    if (note.index >= referee.next && note.at - beat < 2 && aims.length < 3) aims.push({ note, remain: note.at - beat, spot: spotOf(note) })
+  }
+}
+function drawGroove(now, dt) {
+  if (session?.heldAt !== undefined) {
+    if (!document.hidden && (session.device === 'key' || home.stance)) {
+      tune.start(session.sounds, Math.max(0, Math.floor(session.heldAt / 4) * 4 - 4), 0.5)
+      session.bounced = session.bounces.findIndex(({ beat }) => beat >= session.heldAt)
+      session.fed = -1
+      session.heldAt = undefined
+      selectMusic()
+    }
+  } else if (session && session.device === 'phone' && !home.stance) holdGroove(now)
+  if (!session && tune.ready && sound.state === 'running' && result.hidden && (home.stance ? now >= goAt : byKey)) startGroove(home.stance ? 'phone' : 'key')
+  if (tune.playing) grooveBeat = tune.position(now) / beatMs
+  else if (!session) grooveBeat = 0
+  const beat = grooveBeat
+  airborne.length = aims.length = 0
+  let next, held
+  if (session) {
+    tune.feed()
+    if (tune.playing) for (const outcome of session.referee.advance(beat * beatMs)) grooveHit(outcome, now)
+    gatherBalls(beat)
+    held = session.referee.held
+    next = session.notes[session.referee.next]
+    runBounces(beat, now)
+    if (beat >= song.beats - 3 && !session.over) {
+      session.over = true
+      startFinale(0, 0)
+      result.hidden = false
+    }
+    $('#groove-line').style.setProperty('--at', Math.max(0, Math.min(1, beat / song.parts.end)))
+  }
+  if (drawFinale(now)) return chaos.clear()
+  feedPose(beat, now, dt)
+  const recent = now - home.hitAt < 330 && session?.done[session.referee.next - 1]?.contact
+  const pull = held ? T.MathUtils.smoothstep(now, session.heldFrom - 20, session.heldFrom + (next.at - beat) * beatMs) : 0
+  drawHuman(home, now, dt, {
+    incomingPoint: held ? predictedPoint.copy(spotOf(next)) : undefined, incomingRotation: held?.shot.rotation, pendingShot: held?.shot, pull,
+    // 球と的が体に隠れないよう、ラケットを持つ手の側に球を置いて立つ。
+    returning: !!recent, service: false, targetX: (recent && now - home.hitAt < 160 ? home.struckX : next ? next.x : 0.3) - (next?.roll ? 1.45 : 0.95) * home.side.scale.x, tracking: true,
+    highBall: next?.smash ? prepareHighBall(spotOf(next).y, (next.at - beat) * beatMs / 1000) : 0,
+  })
+  drawCrowd(now, (now - cheerAt) / 1000, 'fever' in document.body.dataset, undefined, firstPerson)
+  const focus = airborne.find(({ coming }) => coming)?.at ?? { x: next?.x ?? 0, y: 1.5, z: handZ }
+  ball.position.set(focus.x, focus.y, focus.z)
+  cue.visible = impact.visible = ripple.visible = shadow.visible = false
+  ball.visible = true
+  sampleTrail(now, false)
+  spill.intensity = 0.036
+  pan = T.MathUtils.damp(pan, 0.35 * focus.x, 3, dt)
+  closeUp = T.MathUtils.damp(closeUp, 0, 4, dt)
+  if (session) session.punch = T.MathUtils.damp(session.punch, 0, 11, dt)
+  frameCourt(1, dt, undefined, false, { chasing: true, over: false })
+}
+/** frameCourt がカメラを決めた後に呼ぶ。拍とヒットで画を弾ませ、球と光を描く。 */
+function dressGroove() {
+  const dt = Math.min(0.05, (previousFrame - (dressGroove.last ?? previousFrame)) / 1000), beat = grooveBeat
+  dressGroove.last = previousFrame
+  // もとの球は光源と視線の基準としてだけ使い、見せる球は別に描く。
+  ball.scale.setScalar(1e-4)
+  const pulse = session ? (1 - (beat % 1 + 1) % 1) ** 2 : 0
+  const fever = Math.min(1, (session?.referee.combo ?? 0) / feverAt)
+  if (!reducedMotion.matches && session) {
+    camera.zoom *= 1 + 0.035 * session.punch + (loud(beat) ? 0.012 : 0.004) * pulse
+    camera.updateProjectionMatrix()
+  }
+  grooveBoard.style.setProperty('--pulse', reducedMotion.matches ? 0 : pulse.toFixed(3))
+  stageLights.draw(previousFrame, dt, { flying: airborne, aims, pulse, fever, beat }, z => depthSize(1, z))
+}
+function runBounces(beat, now) {
+  const { bounces, notes } = session
+  while (bounces[session.bounced]?.beat <= beat) {
+    const { index, beat: at } = bounces[session.bounced++]
+    if (beat - at > 0.4) continue
+    // 曲の頭の4拍は、台の中央で球をつく。
+    if (index === undefined) stageLights.bounce({ x: 0, y: 0, z: 1.2 }, notes[0], now, 0.8)
+    else stageLights.bounce(incomingAt(notes[index], at), notes[index], now, notes[index].roll ? 1.2 : 0.8)
+  }
+  for (const [index, each] of session.done.entries()) {
+    if (!each?.contact || each.landed || beat < notes[index].land) continue
+    each.landed = true
+    stageLights.bounce({ x: each.landing, y: 0, z: notes[index].smash ? -2 : -1.55 }, notes[index], now, notes[index].smash ? 2 : 1)
+  }
+}
+/** 相手は、次に出す球の場所へ動き、出す拍で振る。 */
+function feedPose(beat, now, dt) {
+  const notes = session?.notes ?? []
+  const upcoming = notes.findIndex(({ from }) => from > beat), last = (upcoming < 0 ? notes.length : upcoming) - 1
+  if (session && last !== session.fed) {
+    session.fed = last
+    if (last >= 0) since = now - (beat - notes[last].from) * beatMs
+    cpuPoint.copy(last >= 0 ? feedFrom(notes[last]) : sinceFeed.set(0, 1.55, -2.42))
+    startFront = cpuFront
+  }
+  if (!session) {
+    since = -Infinity
+    cpuPoint.set(0.4, 1.4, -2.6)
+  }
+  const goal = notes[upcoming]
+  if (goal && last >= 0) {
+    // 振り抜いてから、次の場所へ寄る。
+    const from = feedFrom(notes[last]), to = feedFrom(goal)
+    const u = T.MathUtils.smoothstep(beat, notes[last].from + 0.35, goal.from - 0.1)
+    cpuPoint.x = T.MathUtils.lerp(from.x, to.x, u)
+    cpuFront = T.MathUtils.lerp(startFront, Number(to.x < 0), u)
+  }
+  path = cpuPath = receive = undefined
+  poseCpu(now, dt, now - since, false, undefined)
+}
+
 function frame(now) {
   const dt = Math.max(0, now - previousFrame) / 1000
   previousFrame = now
@@ -2929,6 +3244,7 @@ function frame(now) {
     flushPose()
     return drawDuel(now, dt)
   }
+  if (groove) return drawGroove(now, dt)
   const elapsed = Math.max(0, now - since)
   if (phase === 'point') {
     if (now - pointAt >= (practice && hit ? 900 : 1100) && !soloOver()) {
@@ -2985,6 +3301,14 @@ function frame(now) {
   const preview = !soloChallenge && phase === 'in' && !earlyReturn && smashPreview(cpuPath, (now - since) / 1000)
   const chance = phase === 'in' && !earlyReturn && cpuSmashCue((now - since) / 1000)
   trackBall(now, dt, phase, tossAge, smash, chance)
+  poseCpu(now, dt, elapsed, mine, tossAge)
+  if (!soloChallenge && !practice) footage.record(now, ball.position)
+  cue.visible = (mine && tossAge >= toss.start && !windup) ||
+    (phase === 'in' && !earlyReturn && (!trial || trial.guided) && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
+  frameCourt(1, dt, tossAge, mine, { chasing: phase === 'in', over: phase === 'point' }, beatZoom(now))
+}
+/** 相手の選手を、球を追って打つ姿勢にする。 */
+function poseCpu(now, dt, elapsed, mine, tossAge) {
   // 奥から見たフォアは画面左から右へ。柄を軸に返し、選んだラバーを手前に向ける。
   const side = 2 * cpuFront - 1
   const follow = phase === 'in' ? Math.min(1, (now - since) / (cpuStrokeDuration * 1000)) : 1
@@ -3019,10 +3343,6 @@ function frame(now) {
     cpuStanceX = matchFootX(cpuStanceX, goal, chasing ? chaseTime(now, dt) : dt, Math.abs(tumble), Math.abs(tumble) - dt * 1000 / rollMs, 0.02, 0.44)
   } else cpuStanceX = cpuPoint.x
   cpuBody.update(now, dt, ball, cpuToss, 1 - cpuFront, finish, expertMatch() ? cpuStanceX : undefined, 0, 0, -tumble, 0, 0, stretchPose(receive?.stretch, relativeMs), undefined, cpuFatigue)
-  if (!soloChallenge && !practice) footage.record(now, ball.position)
-  cue.visible = (mine && tossAge >= toss.start && !windup) ||
-    (phase === 'in' && !earlyReturn && (!trial || trial.guided) && (chance || !preview && returnCue(now, since, bounceTime(), cpuPath?.receiveAt ?? driveDuration, cpuPath, soloChallenge)))
-  frameCourt(1, dt, tossAge, mine, { chasing: phase === 'in', over: phase === 'point' }, beatZoom(now))
 }
 const rollMs = 720
 const cpuMove = settle(), cpuTurn = settleTurn()

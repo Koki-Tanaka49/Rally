@@ -71,8 +71,12 @@ document.addEventListener('visibilitychange', () => {
   stop('向きを合わせ直す')
 })
 let leftHanded
-function onFeedback({ power, smash, left, gear, lang, mute }) {
+function onFeedback({ power, smash, left, gear, lang, mute, tempo }) {
   if (lang) return setLanguage(lang)
+  if (tempo !== undefined) {
+    if (detect) detect.tempo = tempo
+    return
+  }
   if (left !== undefined) {
     if (!detect || !stance) return
     const first = leftHanded === undefined
