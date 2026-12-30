@@ -1890,7 +1890,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault()
     requestToss()
   }
-  const face = groove && { KeyF: 'front', KeyJ: 'front', KeyD: 'back', KeyK: 'back' }[e.code]
+  const face = groove && { KeyF: 'back', KeyJ: 'back', KeyD: 'front', KeyK: 'front' }[e.code]
   if (e.code === 'Space' || (face && !e.metaKey && !e.ctrlKey && !e.altKey)) {
     if (e.target === $('#open-guide')) return
     e.preventDefault()
@@ -3094,7 +3094,7 @@ function grooveHit({ note, grade, error, shot, combo, wrong, index, again }, now
   void judgeWord.offsetWidth // 同じ言葉が続いても、毎回出し直す。
   judgeWord.dataset.grade = grade
   judgeWord.children[0].textContent = grade.toUpperCase()
-  say(judgeWord.children[1], wrong ? (note.face === 'back' ? '裏で打つ球' : '表で打つ球') : grade === 'miss' || grade === 'perfect' ? '' : error < 0 ? '早い' : '遅い')
+  say(judgeWord.children[1], wrong ? '面が逆' : grade === 'miss' || grade === 'perfect' ? '' : error < 0 ? '早い' : '遅い')
   judgeWord.hidden = false
   chain.hidden = combo < 2
   if (!again) {
@@ -3233,7 +3233,12 @@ function grooveSway(beat) {
 }
 // 縦のバー。奥から手前へ来る球と同じ向きに、上から下へ流す。いちばん下の輪が打つ瞬間。
 const lane = $('#lane'), laneBeats = 4
-const laneNotes = Array.from({ length: 24 }, () => lane.appendChild(document.createElement('b')))
+// 丸の代わりにラケットを流す。色は、打つときに画面のラケットが見せている面とそろえる。
+const laneNotes = Array.from({ length: 24 }, () => {
+  const mark = lane.appendChild(document.createElement('b'))
+  mark.innerHTML = '<svg><use href="#bat-icon"/></svg>'
+  return mark
+})
 const laneBars = Array.from({ length: 2 }, () => lane.insertBefore(document.createElement('i'), lane.firstChild))
 function drawLane(beat) {
   laneBars.forEach((bar, i) => {
@@ -3251,7 +3256,6 @@ function drawLane(beat) {
       mark.dataset.note = i
       mark.dataset.face = face
       mark.toggleAttribute('data-smash', smash)
-      say(mark, face === 'back' ? '裏' : '表')
       mark.hidden = false
     }
     mark.toggleAttribute('data-missed', !!missed)

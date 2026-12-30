@@ -2215,7 +2215,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   position: absolute;
   bottom: var(--edge);
   left: calc(var(--edge) + 5vw);
-  width: calc(var(--size) * 1.5);
+  width: calc(var(--size) * 1.7);
   height: calc(var(--run) + var(--size) * 1.35);
   overflow: hidden;
   border-radius: 10px;
@@ -2240,22 +2240,22 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   box-shadow: 0 0 0 5px #f5f8ff33, inset 0 0 0 calc(var(--size) * .13) #07163080;
   z-index: 0;
 }
-#lane u[data-face="front"] { --tone: var(--red) }
-#lane u[data-face="back"] { --tone: var(--blue) }
+#lane u[data-face="back"] { --tone: var(--red) }
+#lane u[data-face="front"] { --tone: var(--blue) }
 #lane u[data-face="gold"] { --tone: #ffc21f }
 #lane i { height: 2px; width: 100%; margin: 0; left: 0; border-radius: 0; background: #ffffff4d; bottom: calc(var(--size) * .68); transform: translateY(calc(var(--at) * var(--run) * -1)) }
-#lane b, #groove-how b {
-  display: grid;
-  place-items: center;
-  border: calc(var(--size) * .075) solid #f5f8ff;
-  background: var(--red);
-  color: white;
-  font: 800 calc(var(--size) * .46)/1 var(--ui);
-}
-#lane b { transform: translateY(calc(var(--at) * var(--run) * -1)); box-shadow: 0 3px 10px #0009; will-change: transform }
+#bat { position: absolute }
+#lane b { transform: translate(-5%, calc(var(--at) * var(--run) * -1)); will-change: transform }
 #lane b[hidden], #lane i[hidden] { display: none }
-#lane b[data-face="back"], #groove-how b[data-face="back"] { background: #12161f; border-color: var(--blue); color: var(--blue) }
-#lane b[data-smash] { background: radial-gradient(circle, #fff3b0, #ffc21f 60%, #ff8a00); border-color: white; color: #5a2400; width: calc(var(--size) * 1.32); height: calc(var(--size) * 1.32); margin-left: calc(var(--size) * -.66); bottom: calc(var(--size) * .02) }
+#lane svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px #000a) }
+#groove-board svg { --rim: #f5f8ff; --rubber: #ff3a2e; --wood: #e9b872; --shine: #ffffff8c }
+#groove-board :is([data-face="front"] svg, svg[data-face="front"]) { --rim: var(--blue); --rubber: #10141c; --shine: #ffffff4d }
+#groove-board [data-smash] svg { --rim: #ffc21f; filter: drop-shadow(0 0 7px #ffc21f) drop-shadow(0 0 16px #ff8a00) }
+#bat-icon .rim { fill: var(--rim) }
+#bat-icon .wood { fill: var(--wood) }
+#bat-icon .rubber { fill: var(--rubber) }
+#bat-icon .shine { fill: none; stroke: var(--shine); stroke-width: 6; stroke-linecap: round }
+#lane b[data-smash] { width: calc(var(--size) * 1.32); height: calc(var(--size) * 1.32); margin-left: calc(var(--size) * -.66); bottom: calc(var(--size) * .02) }
 #lane b[data-missed] { opacity: .3; filter: grayscale(1) }
 #groove-how {
   --size: 34px;
@@ -2276,9 +2276,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   transition: opacity .6s 5s;
 }
 #groove-how .faces { display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .5em }
-#groove-how .faces b { width: var(--size); height: var(--size); border-radius: 50%; box-sizing: border-box }
-#groove-how .faces b:not(:first-child) { margin-left: 1em }
-#groove-how .faces i { font-style: normal }
+#groove-how .faces svg { width: var(--size); height: var(--size); margin-right: .5em; overflow: visible }
+#groove-how .faces kbd + svg { margin-left: 1em }
 #groove-how kbd { padding: .1em .5em; border-radius: 4px; background: #ffffff1f; font: inherit }
 [data-state="play"] #groove-how { opacity: 0 }
 #judge { position: absolute; top: 12%; left: 0; right: 0 }
