@@ -4,7 +4,7 @@
 
 メニュー・準備用の `public/menu.mp3` はこのゲーム用に合成したオリジナル曲です。
 
-試合用の `public/rally.mp3` は「BURST — Playful Mix」（176 BPM、34小節で繰り返し）です。元の音源に、調から外れた低音とラッパ風の音の音程、フレーズだけのイントロ、曲が頭に戻るつなぎ目の修正を加えています。
+試合用の `public/rally.mp3` は「BURST — Playful Mix」（176 BPM、134拍で繰り返し）です。元の音源に、調から外れた低音とラッパ風の音の音程、フレーズだけのイントロ、曲が頭に戻るつなぎ目の修正を加えています。
 
 通常打球は Freesound の el_boss による[ラバー付きラケットの録音](https://freesound.org/people/el_boss/sounds/628635/)（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）です。0.249、1.186、2.268秒付近の3打を加工した既存の音を `public/contacts.wav` の先頭0.6秒にそのまま収録しています。
 
