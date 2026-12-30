@@ -158,7 +158,7 @@ export function detector(onToss) {
   function verticalPeak(peak, value) {
     return peak * value >= 0 && Math.abs(value) > Math.abs(peak) ? value : peak
   }
-  function sample(a, time, includingGravity, left = false) {
+  function read(a, time, includingGravity, left = false) {
     const linear = hasAxes(a)
     if (!linear && !hasAxes(includingGravity)) return 'unsupported'
     if (!reference) return
@@ -462,5 +462,54 @@ export function detector(onToss) {
       peak = speed
     }
   }
-  return { orient, sample }
+  // リズムスマッシュ用。ふだんの判定は、振った後に手が静まるまで次を待つ。速い往復ではその静けさがないので、
+  // 手の速さそのものを追い、向きが切り替わるたびに1振りと数える。戻す手も数えるが、拍から外れた振りは画面側が無視する。
+  let tempo = false, tempoAt, armed = true, surge = 0, topPower = 0, topSpeed = 0, countedSpeed = 0, swungAt = -Infinity
+  const drift = new Vector3(), velocity = new Vector3(), lastWay = new Vector3()
+  function resetTempo() {
+    drift.set(0, 0, 0)
+    velocity.set(0, 0, 0)
+    tempoAt = undefined
+    armed = true
+    surge = topPower = topSpeed = 0
+    swungAt = -Infinity
+  }
+  function track(time) {
+    const dt = Math.min(0.05, Math.max(0, time - (tempoAt ?? time)) / 1000)
+    tempoAt = time
+    // センサーのわずかな偏りも、足し続けると大きな速さに化ける。長い平均を引き、古い分は忘れていく。
+    drift.lerp(acceleration, 1 - Math.exp(-dt / 3))
+    velocity.addScaledVector(acceleration, dt).addScaledVector(drift, -dt).multiplyScalar(Math.exp(-dt / 0.7))
+    const speed = velocity.length()
+    if (!armed) {
+      topSpeed = Math.max(topSpeed, speed)
+      // 忘れた分の反動で小さく早く数えることがある。そのあと本当の振りで速さが伸びたら、もう一度数える。
+      if (speed > 0.5 * topSpeed && speed < 1.35 * countedSpeed && velocity.dot(lastWay) > 0) return
+      armed = true
+      surge = topPower = 0
+    }
+    // 打点は手がいちばん速い瞬間に近い。加速が山を越えたところで数え、遅れも早すぎもしないようにする。
+    const along = speed ? acceleration.dot(velocity) / speed : 0
+    surge = Math.max(surge, along)
+    topPower = Math.max(topPower, acceleration.length())
+    if (speed < 0.42 || surge < 2 || along > 0.5 * surge || time - swungAt < 150) return
+    armed = false
+    topSpeed = countedSpeed = speed
+    lastWay.copy(velocity)
+    swungAt = time
+    return shotData(face, Math.sign(velocity.x) || 1, Math.min(fullPower, topPower), Math.max(0, -acceleration.z), relative, 0, 0)
+  }
+  function sample(a, time, includingGravity, left) {
+    const result = read(a, time, includingGravity, left)
+    if (!tempo || !calibrated || !reference || result === 'unsupported' || result?.ready) return result
+    return track(time)
+  }
+  return {
+    orient, sample,
+    /** 拍に合わせて速く振り続けるモードかどうか。 */
+    set tempo(on) {
+      tempo = on
+      resetTempo()
+    },
+  }
 }

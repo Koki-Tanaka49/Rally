@@ -18,9 +18,10 @@ const validGear = gear => gear === undefined || ['slipper', 'pan', 'hand'].inclu
 const validLook = look => look === undefined || (typeof look === 'string' && /^[a-z]{1,12}(,[a-z]{1,12}){4}$/.test(look))
 
 export function screenFeedback(data) {
-  const { slot, power, smash, left, gear, lang, mute } = parse(data) ?? {}
+  const { slot, power, smash, left, gear, lang, mute, tempo } = parse(data) ?? {}
   if (slot !== 0 && slot !== 1) return
   if (lang !== undefined) return lang === 'ja' || lang === 'en' ? { slot, lang } : undefined
+  if (tempo !== undefined) return typeof tempo === 'boolean' ? { slot, tempo } : undefined
   if (!validGear(gear)) return
   if (left !== undefined) {
     if (typeof left === 'boolean' && power === undefined && smash === undefined) return { slot, left, ...(gear && { gear }) }

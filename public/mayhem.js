@@ -214,6 +214,12 @@ export function mayhem({ court, film, sounds, calm }) {
       beat = value
       if (hue !== undefined) riot.hue.copy(hues[hue % hues.length])
     },
+    /** ギミックなしで、低音に合わせた色と流れだけを画面に重ねる。step の後に呼ぶ。 */
+    rush(value, hue) {
+      riot.beat = calm ? 0 : value
+      riot.hue.copy(hues[hue % hues.length])
+      film.unruly = riot.beat > 0.02
+    },
     get rolling() { return turn },
     /** 球を隠す、止めて見せるといった表示だけの変更。判定の球は動かさない。 */
     step(time, dt, flying, ball) {

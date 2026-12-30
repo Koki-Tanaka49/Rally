@@ -129,6 +129,26 @@
         <span>ラリーチャレンジ</span>
         <small>何回つなげるかに挑む</small>
       </button>
+      <button id="groove" type="button">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V7l15-3v17"/><circle cx="8" cy="24" r="4"/><circle cx="23" cy="21" r="4"/><path d="M12 12l15-3"/></svg>
+        <span>リズムスマッシュ</span>
+        <small>球の音で、曲を打ち鳴らす</small>
+      </button>
+      <button hidden id="gentle" class="tempo" type="button" value="easy">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V7"/><circle cx="8" cy="24" r="4"/></svg>
+        <span>かんたん</span>
+        <small>ゆったり打って、曲に乗る</small>
+      </button>
+      <button hidden id="steady" class="tempo" type="button" value="normal">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V7l15-3v17"/><circle cx="8" cy="24" r="4"/><circle cx="23" cy="21" r="4"/></svg>
+        <span>ふつう</span>
+        <small>ラケットを返しながら打ち続ける</small>
+      </button>
+      <button hidden id="fierce" class="tempo" type="button" value="hard">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V7l15-3v17M12 12l15-3"/><circle cx="8" cy="24" r="4"/><circle cx="23" cy="21" r="4"/></svg>
+        <span>むずかしい</span>
+        <small>休みなしの連打と、すばやい持ち替え</small>
+      </button>
       <button id="drills" type="button">
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="7"/><circle cx="16" cy="16" r="1.5"/></svg>
         <span>打ち方の練習</span>
@@ -384,6 +404,27 @@
         <p></p>
         <small></small>
       </div>
+    </section>
+    <section id="groove-board" hidden data-state="wait" aria-label="リズムスマッシュ">
+      <div id="groove-line" aria-hidden="true"><i></i></div>
+      <div id="groove-tally"><output id="groove-score">0</output><small id="groove-level"></small></div>
+      <svg id="bat" aria-hidden="true" width="0" height="0">
+        <symbol id="bat-icon" viewBox="-50 -50 100 100" overflow="visible">
+          <g transform="rotate(-42)">
+            <path class="rim" d="M-13 34h26v44a8 8 0 0 1-8 8H-5a8 8 0 0 1-8-8Z"/>
+            <circle class="rim" r="47"/>
+            <path class="wood" d="M-8 34H8v42a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4Z"/>
+            <circle class="wood" r="41"/>
+            <path class="rubber" d="M-31 26A40.5 40.5 0 1 1 31 26Q0 15-31 26Z"/>
+            <path class="shine" d="M-29-10A31 31 0 0 1-6-30"/>
+          </g>
+        </symbol>
+      </svg>
+      <div id="lane" aria-hidden="true"><u></u></div>
+      <p id="groove-how"><span>アイコンと同じ色の面で、下の輪に重なる瞬間に打つ</span><span class="faces"><svg data-face="front" role="img" aria-label="赤い面"><use href="#bat-icon"/></svg><kbd>F</kbd><kbd>J</kbd><svg data-face="back" role="img" aria-label="黒い面"><use href="#bat-icon"/></svg><kbd>D</kbd><kbd>K</kbd></span></p>
+      <div id="judge" hidden><strong></strong><small></small></div>
+      <div id="chain" hidden><b></b><u aria-hidden="true"></u><span>COMBO<em></em></span><i aria-hidden="true"></i></div>
+      <div id="shout" aria-hidden="true" hidden></div>
     </section>
     <div id="entrance" hidden>
       <small></small>

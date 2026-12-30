@@ -22,7 +22,7 @@ function scriptLines(file) {
 }
 const used = [
   ...['public/index.html', 'public/phone.html'].flatMap(htmlLines),
-  ...['public/game.js', 'public/catalog.js', 'public/locker.js', 'public/practice.js', 'public/gimmicks.js', 'public/notices.js', 'public/slots.js', 'public/phone.js', 'public/welcome.js', 'public/connection.js', 'web/connection.js'].flatMap(scriptLines),
+  ...['public/game.js', 'public/catalog.js', 'public/locker.js', 'public/practice.js', 'public/rhythm.js', 'public/gimmicks.js', 'public/notices.js', 'public/slots.js', 'public/phone.js', 'public/welcome.js', 'public/connection.js', 'web/connection.js'].flatMap(scriptLines),
 ].filter(line => japanese.test(line) && line !== '日本語' && !internal.includes(line))
 
 test('画面に出る日本語には、すべて英訳がある', () => {
@@ -47,4 +47,6 @@ test('PCからスマホへは、決まった言語と消音の指定だけを通
   assert.deepEqual(pass({ ...hit, mute: true }), { ...hit, mute: true })
   assert.deepEqual(pass(hit), hit)
   assert.equal(pass({ ...hit, mute: 'yes' }), undefined)
+  assert.deepEqual(pass({ slot: 0, tempo: true, power: 1 }), { slot: 0, tempo: true })
+  assert.equal(pass({ slot: 0, tempo: 1 }), undefined)
 })

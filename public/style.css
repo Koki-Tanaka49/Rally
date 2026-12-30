@@ -207,7 +207,8 @@ body {
   #menu button { transition: transform .16s ease-out; animation: slide-in .34s cubic-bezier(.2, .8, .3, 1) backwards }
   #menu button:nth-of-type(2n) { animation-delay: .05s }
   #menu button#challenge { animation-delay: .1s }
-  #menu button#drills { animation-delay: .15s }
+  #menu button#groove { animation-delay: .15s }
+  #menu button#drills { animation-delay: .2s }
   #menu button:focus { transform: translateX(12px) }
   #menu button:focus:active { transform: translateX(16px) scale(.99) }
   @keyframes slide-in { from { opacity: 0; transform: translateX(-34px) } }
@@ -2160,4 +2161,218 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   .controls { height: auto; min-height: 100dvh }
   .phone #calibrate { width: 150px }
   .brand { display: none }
+}
+
+/* ---- リズムスマッシュ ---- */
+/* 点数は桁が多いので、幅に収まる大きさにする。ランクは見出しの右上に出す。 */
+#result[data-beat] #outcome { font-size: min(calc(var(--sheet) / var(--length)), 32vh, 440px) }
+#result[data-beat] #record { flex-wrap: wrap }
+#result[data-beat] #final-score {
+  z-index: 1;
+  top: 0;
+  right: .2em;
+  width: auto;
+  height: auto;
+  padding: .06em .7em .1em .8em;
+  clip-path: polygon(.45em 0, 100% 0, calc(100% - .45em) 100%, 0 100%);
+  background: linear-gradient(180deg, #fff3b0, #ffc21f 55%);
+  color: #3a1a00;
+  font: 800 clamp(20px, 4.4vmin, 62px)/1 var(--display);
+  white-space: pre;
+}
+#groove-board {
+  --pulse: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  text-align: center;
+}
+.solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #groove-board,
+.court:has(#result:not([hidden])) #groove-board { display: none }
+#groove-line { position: absolute; inset: 0 0 auto; height: 6px; background: #0716305c }
+#groove-line i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(var(--at, 0)); background: linear-gradient(90deg, #29c8ff, #ff3d9a) }
+#groove-tally {
+  position: absolute;
+  top: calc(var(--edge) + 4px);
+  right: var(--edge);
+  min-width: 9.5em;
+  padding: .4em .9em .5em;
+  border-radius: 6px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  font: 800 clamp(12px, 1.9vmin, 22px)/1.2 var(--ui);
+  text-align: right;
+}
+#groove-score { display: block; font: 800 clamp(24px, 4.6vmin, 54px)/1.1 var(--display); font-variant-numeric: tabular-nums }
+#groove-level { color: var(--mute); font-size: inherit }
+/* 縦のバー。奥の相手から手前の自分へ、球と同じ向きに丸が降りてくる。 */
+#lane {
+  --size: clamp(46px, 9.4vmin, 104px);
+  --run: calc(100dvh - 2 * var(--edge) - 76px - var(--size) * 1.35);
+  --red: #ff4438;
+  --blue: #29c8ff;
+  position: absolute;
+  bottom: var(--edge);
+  left: calc(var(--edge) + 5vw);
+  width: calc(var(--size) * 1.7);
+  height: calc(var(--run) + var(--size) * 1.35);
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #07163000, #071630d9 22%, #071630e6);
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+  mask: linear-gradient(180deg, transparent, #000 12%);
+}
+[data-fever] #lane { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hot) calc(45% + 55% * var(--pulse)), transparent) }
+#lane > * {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--size) * .18);
+  width: var(--size);
+  height: var(--size);
+  margin-left: calc(var(--size) / -2);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+#lane u {
+  --tone: #ffffff;
+  border: 4px solid #f5f8ff;
+  box-shadow: 0 0 0 5px #f5f8ff33, inset 0 0 0 calc(var(--size) * .13) #07163080;
+  z-index: 0;
+}
+#lane u[data-face="front"] { --tone: var(--red) }
+#lane u[data-face="back"] { --tone: var(--blue) }
+#lane u[data-face="gold"] { --tone: #ffc21f }
+#lane i { height: 2px; width: 100%; margin: 0; left: 0; border-radius: 0; background: #ffffff4d; bottom: calc(var(--size) * .68); transform: translateY(calc(var(--at) * var(--run) * -1)) }
+#bat { position: absolute }
+#lane b { transform: translate(-5%, calc(var(--at) * var(--run) * -1)); will-change: transform }
+#lane b[hidden], #lane i[hidden] { display: none }
+#lane svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px #000a) }
+#groove-board svg { --rim: #f5f8ff; --rubber: #ff3a2e; --wood: #e9b872; --shine: #ffffff8c }
+#groove-board :is([data-face="back"] svg, svg[data-face="back"]) { --rim: var(--blue); --rubber: #10141c; --shine: #ffffff4d }
+#groove-board [data-smash] svg { --rim: #ffc21f; filter: drop-shadow(0 0 7px #ffc21f) drop-shadow(0 0 16px #ff8a00) }
+#bat-icon .rim { fill: var(--rim) }
+#bat-icon .wood { fill: var(--wood) }
+#bat-icon .rubber { fill: var(--rubber) }
+#bat-icon .shine { fill: none; stroke: var(--shine); stroke-width: 6; stroke-linecap: round }
+#lane b[data-smash] { width: calc(var(--size) * 1.32); height: calc(var(--size) * 1.32); margin-left: calc(var(--size) * -.66); bottom: calc(var(--size) * .02) }
+#lane b[data-missed] { opacity: .3; filter: grayscale(1) }
+#groove-how {
+  --size: 34px;
+  --red: #ff4438;
+  --blue: #29c8ff;
+  position: absolute;
+  bottom: calc(var(--edge) + 6px);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge) - 260px);
+  margin: 0;
+  padding: .7em 1.2em;
+  border-radius: 6px;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  font: 800 clamp(14px, 2.1vmin, 22px)/1.35 var(--ui);
+  transform: translateX(-50%);
+  transition: opacity .6s 5s;
+}
+#groove-how .faces { display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .5em }
+#groove-how .faces svg { width: var(--size); height: var(--size); margin-right: .5em; overflow: visible }
+#groove-how .faces kbd + svg { margin-left: 1em }
+#groove-how kbd { padding: .1em .5em; border-radius: 4px; background: #ffffff1f; font: inherit }
+[data-state="play"] #groove-how { opacity: 0 }
+#judge { position: absolute; top: 12%; left: 0; right: 0 }
+#judge strong {
+  --tone: #dfe8f8;
+  display: block;
+  color: var(--tone);
+  font: 800 clamp(38px, 10vmin, 116px)/1 var(--display);
+  letter-spacing: .02em;
+  text-shadow: 0 .05em 0 #000a, 0 0 .4em color-mix(in srgb, var(--tone) 60%, transparent);
+}
+#judge[data-grade="perfect"] strong { --tone: #ffc545 }
+#judge[data-grade="great"] strong { --tone: #6fdcff }
+#judge[data-grade="good"] strong { --tone: #8df0a8 }
+#judge[data-grade="miss"] strong { --tone: #93a5c4; font-size: clamp(28px, 6.5vmin, 76px) }
+#judge small { font: 800 clamp(14px, 2.4vmin, 26px)/1.4 var(--ui); text-shadow: 0 1px 5px #000 }
+#chain {
+  position: absolute;
+  top: 30%;
+  right: 8vw;
+  transform: scale(calc(var(--grow) + .06 * var(--pulse))) rotate(-4deg);
+  transform-origin: 100% 40%;
+  text-shadow: 0 .05em 0 #000a, 0 0 .3em #0009;
+}
+#chain b { display: block; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums }
+#chain span { font: 800 clamp(16px, 3.4vmin, 40px)/1 var(--display); letter-spacing: .16em; color: var(--ice) }
+#chain em { margin-left: .5em; font-style: normal; color: white }
+#chain u { z-index: -1; position: absolute; inset: 0 0 auto; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums; text-decoration: none; color: var(--hot); opacity: 0 }
+/* 次の段階までのゲージ。20個のますが1コンボごとに埋まる。 */
+#chain i {
+  --fill: 0;
+  display: block;
+  height: clamp(8px, 1.5vmin, 16px);
+  min-width: 24vmin;
+  margin-top: .5em;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--hot), white) 0 0 / calc(var(--fill) * 100%) 100% no-repeat #071630b3;
+  mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+}
+/* コンボの段階が上がるほど、数字が大きく熱い色になり、画面の縁の光が内側へ広がる。 */
+#groove-board { --hot: #6fdcff; --hotter: #ffffff; --grow: 1; --reach: 0vmin }
+#groove-board[data-stage="1"] { --hot: #ff3d9a; --hotter: #ffc21f; --grow: 1.04; --reach: 10vmin }
+#groove-board[data-stage="2"] { --hot: #ffb300; --hotter: #fff6b8; --grow: 1.06; --reach: 13vmin }
+#groove-board[data-stage="3"] { --hot: #ff3a12; --hotter: #ffd23d; --grow: 1.09; --reach: 16vmin }
+#groove-board[data-stage="4"] { --hot: #a13dff; --hotter: #7df3ff; --grow: 1.12; --reach: 19vmin }
+#groove-board[data-stage="5"] { --hot: #ff2f7d; --hotter: #ffe14a; --grow: 1.15; --reach: 23vmin }
+[data-fever] #chain b {
+  background: linear-gradient(180deg, white, var(--hotter) 38%, var(--hot) 82%);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 .03em 0 #000a) drop-shadow(0 0 .12em var(--hot));
+}
+[data-fever] #chain span { color: var(--hotter) }
+[data-fever] #groove-board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 var(--reach) color-mix(in srgb, var(--hot) 55%, transparent);
+  opacity: calc(.4 + .6 * var(--pulse));
+}
+[data-fever] #groove-board[data-stage="5"]::before, [data-fever] [data-stage="5"] #chain { filter: hue-rotate(var(--turn, 0deg)) }
+#shout {
+  position: absolute;
+  top: 62%;
+  right: 4vw;
+  font: 800 clamp(38px, 9.5vmin, 116px)/1 var(--display);
+  white-space: nowrap;
+  color: var(--hotter);
+  text-shadow: 0 .04em 0 #1a0830, 0 0 .3em var(--hot);
+  animation: shout 1s both;
+}
+#shout[data-size="grand"] {
+  top: 58%;
+  right: 3vw;
+  font-size: clamp(48px, 14vmin, 172px);
+  background: linear-gradient(180deg, white, #ffe27a 40%, #ff9a00 70%, #ff3d9a);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 .04em 0 #7a1240) drop-shadow(0 0 .2em #ffc21f);
+  animation-duration: 1.8s;
+}
+@keyframes shout { 0%, 99% { opacity: 1 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: no-preference) {
+  #judge { animation: judge-out .7s both }
+  #judge strong { animation: judge-in .16s cubic-bezier(.2, 1.4, .4, 1) }
+  @keyframes judge-in { from { scale: 1.5 } }
+  @keyframes judge-out { 0%, 70% { opacity: 1 } 100% { opacity: 0; transform: translateY(-1vh) } }
+  @keyframes shout {
+    0% { opacity: 0; transform: scale(2.2) rotate(-6deg) }
+    14%, 70% { opacity: 1; transform: scale(1) rotate(-6deg) }
+    100% { opacity: 0; transform: scale(1.25) rotate(-6deg) }
+  }
+}
+@media (width < 940px) {
+  #lane { left: var(--edge) }
 }
