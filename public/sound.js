@@ -98,7 +98,7 @@ for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1
 
 export const missSound = contactSound(7, 1)
 
-function airSound(from, to, attack, peak, duration, now = sound.currentTime) {
+export function airSound(from, to, attack, peak, duration, now = sound.currentTime) {
   if (sound.state !== 'running') return
   const source = sound.createBufferSource()
   source.buffer = air

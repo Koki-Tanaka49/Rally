@@ -41,7 +41,7 @@ export function lights({ court, ball, shadow, calm }) {
   const targetSize = 0.3
 
   // 打った所と弾んだ所に広がる輪。
-  const waves = Array.from({ length: 14 }, () => {
+  const waves = Array.from({ length: 26 }, () => {
     const mesh = new T.Mesh(thin, new T.MeshBasicMaterial({ ...glowing, side: T.DoubleSide }))
     mesh.visible = false
     mesh.userData = { born: -Infinity }
@@ -80,7 +80,9 @@ export function lights({ court, ball, shadow, calm }) {
   unreflected(columns)
 
   const matrix = new T.Matrix4(), place = new T.Vector3(), upright = new T.Quaternion(), size = new T.Vector3(), tint = new T.Color()
-  let heat = 0, flash = 0, style
+  let heat = 0, flash = 0, style, stage = 0, rise = 0
+  // コンボの段階ごとの光の色。最後の段階は、拍に合わせて虹色に回る。
+  const stageTints = [0x29c8ff, 0xff3d9a, 0xffc21f, 0xff5a1f, 0xa44dff, 0xffffff].map(hex => new T.Color(hex)), aimTint = new T.Color(), glow = stageTints[0].clone()
   return {
     show(on, now) {
       group.visible = on
@@ -94,6 +96,7 @@ export function lights({ court, ball, shadow, calm }) {
       for (const mesh of waves) mesh.visible = false
       heat = flash = 0
     },
+    set stage(value) { stage = value },
     /** 続いた数に応じて、球の尾を替える。 */
     wear(next) {
       if (style === next) return
@@ -109,8 +112,11 @@ export function lights({ court, ball, shadow, calm }) {
       wave(at, best ? gold : colorOf(note), { flat: false, size: note.smash ? 1.7 : best ? 0.95 : 0.6, life: note.smash ? 460 : 300 }, now)
       if (best || note.smash) wave(at, white, { flat: false, size: note.smash ? 1.1 : 0.6, life: 220 }, now)
       if (note.smash) wave({ x: 0, y: 0, z: 1.2 }, gold, { size: 3.4, life: 620, strength: 0.8 }, now)
+      // 段階が上がるほど、打点と床に広がる輪を重ねる。
+      for (let i = 1; i < stage; i++) wave(at, i % 2 ? glow : white, { flat: false, size: 0.8 + 0.42 * i, life: 260 + 60 * i, strength: 0.7 }, now + 45 * i)
+      if (stage >= 2 && !note.smash) wave({ x: at.x, y: 0, z: 1.6 }, glow, { size: 0.9 + 0.55 * stage, life: 420 + 40 * stage, strength: 0.8 }, now)
       const own = balls.find(({ index }) => index === note.index)
-      own?.tail.burst(at, note.smash ? 2.4 : best ? 1.5 : 0.8)
+      own?.tail.burst(at, (note.smash ? 2.4 : best ? 1.5 : 0.8) * (1 + 0.22 * stage))
       flash = note.smash ? 1 : Math.max(flash, best ? 0.7 : 0.45)
     },
     /** 100コンボの節目。コート全体へ金と白の輪を何重にも広げる。 */
@@ -173,14 +179,18 @@ export function lights({ court, ball, shadow, calm }) {
         mesh.material.opacity = (1 - age) ** 1.5 * strength
       }
       const beatGlow = calm ? 0.35 : pulse
-      // 続いているほど、青から桃色、金へと熱くなる。
-      tint.copy(blue).lerp(pink, clamp(heat * 2, 0, 1)).lerp(gold, clamp(heat * 2 - 1, 0, 1) * 0.7)
+      // 段階の色へなめらかに移る。
+      rise = T.MathUtils.damp(rise, stage, 4, dt)
+      if (stage === 5) aimTint.setHSL((beat / 8 % 1 + 1) % 1, 1, 0.55)
+      else aimTint.copy(stageTints[stage])
+      glow.lerp(aimTint, 1 - Math.exp(-6 * dt))
+      tint.copy(glow)
       edge.color.copy(tint).multiplyScalar((0.25 + 0.75 * heat) * (0.35 + 0.65 * beatGlow) * 2 + (calm ? 0 : 1.2 * flash))
       for (let i = 0; i < pillars * 2; i++) {
         const right = i >= pillars, k = i % pillars
         // 手前から奥へ、拍ごとに波が走る。
         const run = calm ? 0.5 : 0.5 + 0.5 * Math.cos((beat % 4 / 4 - k / pillars) * 2 * Math.PI)
-        const tall = (0.25 + 1.7 * heat) * (0.35 + 0.65 * run * beatGlow + 0.5 * flash) + 0.12
+        const tall = (0.25 + 0.95 * heat + 0.36 * rise) * (0.35 + 0.65 * run * beatGlow + 0.5 * flash) + 0.12
         place.set((right ? 1 : -1) * (2.75 + 0.1 * k), 0, lerp(1.6, -5.2, k / (pillars - 1)))
         columns.setMatrixAt(i, matrix.compose(place, upright, size.set(1, tall, 1)))
       }

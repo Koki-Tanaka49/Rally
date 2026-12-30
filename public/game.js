@@ -18,7 +18,7 @@ import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { player } from './beat.js'
 import { lights } from './lights.js'
 import {
-  beatMs, chart, chordAt, drops, drumline, feedFrom, feverAt, gradeFor, incomingAt, landingOf, levels as tempos, loud, partAt, referee, returnAt, song, spotOf,
+  beatMs, chart, chordAt, drops, drumline, feedFrom, feverAt, gradeFor, incomingAt, ladderAt, landingOf, levels as tempos, loud, multiplierOf, partAt, referee, returnAt, song, spotOf, stageNames, stageOf,
 } from './rhythm.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
 import { finale, slamAt, tableAt, doneAt } from './finale.js'
@@ -2997,6 +2997,7 @@ function stopGroove() {
   tune?.stop()
   session = undefined
   grooveBoard.dataset.state = 'wait'
+  if (tune) setStage(0)
   delete document.body.dataset.fever
   for (const part of [judgeWord, chain, shout]) part.hidden = true
   drawLane(0)
@@ -3054,6 +3055,8 @@ function soundHit(note, shot, grade) {
     at, grade === 'perfect' ? 0.42 : 0.3)
   // 表は低く太く、裏は高く乾いた音で打ち分ける。
   if (shot.face === 'back') tune.rim(at, grade === 'perfect' ? 1 : 0.7)
+  const combo = session.referee.combo + (session.referee.next === note.index ? 1 : 0)
+  tune.ladder(ladderAt(combo), stageOf(combo), at)
   // 打てた球は、相手の台でも拍に乗って弾む。
   const land = tune.when(note.land)
   tableHit(1.03, 0.95, land)
@@ -3062,16 +3065,21 @@ function soundHit(note, shot, grade) {
 function grooveHit({ note, grade, error, shot, combo, wrong, index, again }, now) {
   const { referee, done } = session
   if (!again) {
-    if (grade === 'miss') done[index] = { missed: true }
-    else {
+    if (grade === 'miss') {
+      done[index] = { missed: true }
+      setStage(0)
+    } else {
       if (session.sounded !== index) soundHit(note, shot, grade)
       const beat = Math.max(note.at, tune.position(now) / beatMs), at = incomingAt(note, beat)
       done[index] = { contact: { ...at, beat: Math.min(beat, note.land - 0.1) }, landing: landingOf(shot) }
       predictedPoint.copy(at)
       home.struckX = at.x
       contactPose(home, now, shot, shot.rotation, predictedPoint)
+      const stage = setStage(combo)
       stageLights.hit(at, note, grade, now)
-      session.punch = note.smash ? 1 : grade === 'perfect' ? 0.4 : 0.2
+      session.punch = (note.smash ? 1 : grade === 'perfect' ? 0.4 : 0.2) * (1 + 0.24 * stage)
+      if (stage >= 3) cheerAt = now
+      if (stage >= 4 && grade === 'perfect' && !reducedMotion.matches) throwConfetti(true)
       if (shot.slot !== undefined) sendFeedback({ slot: shot.slot, power: shot.power, smash: note.smash, gear: selectedGear(0), mute: true })
       if (note.smash) {
         if (note.drop) celebrate(now)
@@ -3079,16 +3087,7 @@ function grooveHit({ note, grade, error, shot, combo, wrong, index, again }, now
       laneHit(note, grade)
       if (combo % 20 === 0) milestone(combo, now)
     }
-    const fever = combo >= feverAt
-    if (fever !== 'fever' in document.body.dataset) {
-      if (fever) {
-        document.body.dataset.fever = ''
-        cheerAt = now
-        announce('FEVER!')
-      } else delete document.body.dataset.fever
-    }
     tune.mood(Math.min(1, combo / feverAt), grade === 'miss')
-    stageLights.wear(combo >= 2 * feverAt ? 'dragon' : fever ? 'rainbow' : combo >= feverAt / 2 ? 'neon' : 'gale')
   }
   judgeWord.hidden = true
   void judgeWord.offsetWidth // 同じ言葉が続いても、毎回出し直す。
@@ -3098,15 +3097,33 @@ function grooveHit({ note, grade, error, shot, combo, wrong, index, again }, now
   judgeWord.hidden = false
   chain.hidden = combo < 2
   if (!again) {
-    chain.children[0].textContent = combo
-    if (!reducedMotion.matches) chain.children[0].animate([{ scale: 1.45 }, { scale: 1 }], { duration: 180, easing: 'cubic-bezier(.2, .8, .3, 1)' })
+    const [number, ghost, , gauge] = chain.children, stage = stageOf(combo)
+    number.textContent = ghost.textContent = combo
+    chain.querySelector('em').textContent = '×' + multiplierOf(combo).toFixed(1)
+    // 次の段階までの残り。20コンボ目でいっぱいになる。
+    gauge.style.setProperty('--fill', combo ? (combo - 1) % feverAt / feverAt + 1 / feverAt : 0)
+    if (!reducedMotion.matches) {
+      number.animate([{ scale: 1.45 + 0.04 * stage }, { scale: 1 }], { duration: 180 + 20 * stage, easing: 'cubic-bezier(.2, .8, .3, 1)' })
+      if (stage >= 2) ghost.animate([{ scale: 1, opacity: 0.7 }, { scale: 1.5 + 0.12 * stage, opacity: 0 }], { duration: 330, easing: 'ease-out' })
+    }
   }
   $('#groove-score').textContent = referee.score.toLocaleString('en-US')
 }
+const stageTrails = ['gale', 'rainbow', 'bolt', 'lava', 'stardust', 'dragon']
+/** コンボの段階を、球、光、手拍子、画面の縁へ伝える。 */
+function setStage(combo) {
+  const stage = stageOf(combo)
+  stageLights.stage = tune.crowd = stage
+  stageLights.wear(!stage && combo >= feverAt / 2 ? 'neon' : stageTrails[stage])
+  grooveBoard.dataset.stage = stage
+  document.body.toggleAttribute('data-fever', stage > 0)
+  return stage
+}
 /** 20コンボごとに勝利の紙吹雪を飛ばす。100コンボごとは、金色を混ぜて何度も重ねる。 */
 function milestone(combo, now) {
-  const grand = combo % 100 === 0
-  if (combo !== feverAt || grand) announce(combo + ' COMBO!', grand)
+  const grand = combo % 100 === 0, stage = stageOf(combo)
+  announce(combo > 100 ? combo + ' COMBO!' : stageNames[stage], grand)
+  tune.fanfare(chordAt(Math.max(0, grooveBeat)), stage, tune.when(Math.ceil(grooveBeat * 4) / 4 + 0.25))
   cheerAt = now
   if (grand) {
     celebrate(now)
@@ -3226,9 +3243,10 @@ function grooveSway(beat) {
   const strong = loud(beat) && beat < parts.end - 4
   if (!building && !strong) return chaos.rush(0, 0) ?? 0
   const every = building ? 1 : 2, turn = Math.floor(beat / every), progress = beat / every - turn
-  const size = building ? 0.12 + 0.05 * (8 - until) : beat % 16 < 4 ? 0.8 : 0.42
+  const size = building ? 0.12 + 0.05 * (8 - until) : (beat % 16 < 4 ? 0.7 : 0.34) + 0.05 * stageOf(session.referee.combo)
   const pulse = 1 - T.MathUtils.smoothstep(progress, 0, 0.92), shake = Math.cos(progress * Math.PI * 6) * (1 - progress) ** 3
-  chaos.rush(size > 0.5 ? 0.55 * pulse : 0, turn)
+  // 色と流れを重ねるのは、いちばん強い小節と、ためだけ。続けると球が見えにくい。
+  chaos.rush(size > 0.5 && (building || beat % 16 < 4) ? 0.5 * pulse : 0, turn)
   return (turn % 2 ? 1 : -1) * size * (0.68 * pulse + 0.32 * shake)
 }
 // 縦のバー。奥から手前へ来る球と同じ向きに、上から下へ流す。いちばん下の輪が打つ瞬間。
@@ -3284,6 +3302,7 @@ function dressGroove() {
     camera.updateProjectionMatrix()
   }
   grooveBoard.style.setProperty('--pulse', reducedMotion.matches ? 0 : pulse.toFixed(3))
+  if (grooveBoard.dataset.stage === '5') grooveBoard.style.setProperty('--turn', (beat * 45 % 360).toFixed(0) + 'deg')
   stageLights.draw(previousFrame, dt, { flying: airborne, aims, pulse, fever, beat }, z => depthSize(1, z))
 }
 function runBounces(beat, now) {

@@ -2223,7 +2223,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   box-shadow: inset 0 0 0 1px #ffffff1f;
   mask: linear-gradient(180deg, transparent, #000 12%);
 }
-[data-fever] #lane { box-shadow: inset 0 0 0 2px color-mix(in srgb, #ffc21f calc(45% + 55% * var(--pulse)), transparent) }
+[data-fever] #lane { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hot) calc(45% + 55% * var(--pulse)), transparent) }
 #lane > * {
   position: absolute;
   left: 50%;
@@ -2298,33 +2298,56 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   position: absolute;
   top: 30%;
   right: 8vw;
-  transform: scale(calc(1 + .06 * var(--pulse))) rotate(-4deg);
+  transform: scale(calc(var(--grow) + .06 * var(--pulse))) rotate(-4deg);
+  transform-origin: 100% 40%;
   text-shadow: 0 .05em 0 #000a, 0 0 .3em #0009;
 }
 #chain b { display: block; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums }
 #chain span { font: 800 clamp(16px, 3.4vmin, 40px)/1 var(--display); letter-spacing: .16em; color: var(--ice) }
+#chain em { margin-left: .5em; font-style: normal; color: white }
+#chain u { z-index: -1; position: absolute; inset: 0 0 auto; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums; text-decoration: none; color: var(--hot); opacity: 0 }
+/* 次の段階までのゲージ。20個のますが1コンボごとに埋まる。 */
+#chain i {
+  --fill: 0;
+  display: block;
+  height: clamp(8px, 1.5vmin, 16px);
+  min-width: 24vmin;
+  margin-top: .5em;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--hot), white) 0 0 / calc(var(--fill) * 100%) 100% no-repeat #071630b3;
+  mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+}
+/* コンボの段階が上がるほど、数字が大きく熱い色になり、画面の縁の光が内側へ広がる。 */
+#groove-board { --hot: #6fdcff; --hotter: #ffffff; --grow: 1; --reach: 0vmin }
+#groove-board[data-stage="1"] { --hot: #ff3d9a; --hotter: #ffc21f; --grow: 1.04; --reach: 10vmin }
+#groove-board[data-stage="2"] { --hot: #ffb300; --hotter: #fff6b8; --grow: 1.06; --reach: 13vmin }
+#groove-board[data-stage="3"] { --hot: #ff3a12; --hotter: #ffd23d; --grow: 1.09; --reach: 16vmin }
+#groove-board[data-stage="4"] { --hot: #a13dff; --hotter: #7df3ff; --grow: 1.12; --reach: 19vmin }
+#groove-board[data-stage="5"] { --hot: #ff2f7d; --hotter: #ffe14a; --grow: 1.15; --reach: 23vmin }
 [data-fever] #chain b {
-  background: linear-gradient(180deg, #fff3b0, #ffc21f 45%, #ff3d9a);
+  background: linear-gradient(180deg, white, var(--hotter) 38%, var(--hot) 82%);
   background-clip: text;
   color: transparent;
   text-shadow: none;
-  filter: drop-shadow(0 .03em 0 #000a) drop-shadow(0 0 .12em #ff3d9a);
+  filter: drop-shadow(0 .03em 0 #000a) drop-shadow(0 0 .12em var(--hot));
 }
-[data-fever] #chain span { color: #ffc21f }
+[data-fever] #chain span { color: var(--hotter) }
 [data-fever] #groove-board::before {
   content: '';
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 14vmin #ff3d9a66;
-  opacity: calc(.45 + .55 * var(--pulse));
+  box-shadow: inset 0 0 var(--reach) color-mix(in srgb, var(--hot) 55%, transparent);
+  opacity: calc(.4 + .6 * var(--pulse));
 }
+[data-fever] #groove-board[data-stage="5"]::before, [data-fever] [data-stage="5"] #chain { filter: hue-rotate(var(--turn, 0deg)) }
 #shout {
   position: absolute;
   top: 62%;
   right: 4vw;
   font: 800 clamp(38px, 9.5vmin, 116px)/1 var(--display);
-  color: #ffc21f;
-  text-shadow: 0 .04em 0 #7a1240, 0 0 .3em #ff3d9a;
+  white-space: nowrap;
+  color: var(--hotter);
+  text-shadow: 0 .04em 0 #1a0830, 0 0 .3em var(--hot);
   animation: shout 1s both;
 }
 #shout[data-size="grand"] {

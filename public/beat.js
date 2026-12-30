@@ -1,4 +1,4 @@
-import { sound, loadSound, rubberHit, tableHit } from './sound.js'
+import { sound, airSound, loadSound, rubberHit, tableHit } from './sound.js'
 import { beatMs } from './rhythm.js'
 
 // リズムスマッシュの曲と、曲に重ねる球の音。
@@ -56,7 +56,7 @@ export function player() {
   layer.connect(hush)
   hush.connect(music).connect(sound.destination)
   let tracks, sources = [], origin, drift, level = 0.5
-  let queue = [], queued = 0
+  let queue = [], queued = 0, crowd = 0, clapped = 0
 
   function stop() {
     for (const source of sources) source.stop()
@@ -78,6 +78,7 @@ export function player() {
       stop()
       origin = sound.currentTime + lead - beat * beatMs / 1000
       drift = undefined
+      clapped = Math.ceil(beat)
       queue = sounds
       queued = sounds.findIndex(each => each.beat >= beat - 1e-6)
       if (queued < 0) queued = sounds.length
@@ -105,6 +106,12 @@ export function player() {
     /** これから鳴る球の音を予約する。画面が止まって過ぎてしまった音は、後から鳴らさない。 */
     feed() {
       if (origin === undefined || sound.state !== 'running') return
+      // 段階が上がると、観客の手拍子が裏の拍に、さらに上では毎拍に入る。
+      for (; when(clapped) < sound.currentTime + lookahead; clapped++) {
+        const at = when(clapped)
+        if (crowd < 2 || (crowd < 4 && clapped % 2 === 0) || at < sound.currentTime) continue
+        for (const [late, strength] of [[0, 1], [0.011, 0.7], [0.024, 0.8]]) airSound(1900, 1200, 0.002, (0.2 + 0.07 * crowd) * strength, 0.07, at + late)
+      }
       while (queued < queue.length && when(queue[queued].beat) < sound.currentTime + lookahead) {
         const { beat, kind, volume, tone } = queue[queued++], at = when(beat)
         if (at < sound.currentTime - 0.03) continue
@@ -131,6 +138,30 @@ export function player() {
       music.gain.cancelScheduledValues(start)
       music.gain.setTargetAtTime(level * 0.72, start, 0.004)
       music.gain.setTargetAtTime(level, start + 0.05, 0.05)
+    },
+    /** 観客の盛り上がり。コンボの段階(0〜5)を渡す。 */
+    set crowd(value) { crowd = value },
+    /** 続けて打つたびに上る音。段階が上がるほど、上の音、こだま、低い響きが加わる。 */
+    ladder(note, stage, at) {
+      const start = Math.max(sound.currentTime, at), step = beatMs / 4000
+      const ring = (pitch, volume, late = 0) => {
+        voice('triangle', pitch, start + late, 0.2, volume, sound.destination)
+        voice('sine', pitch + 12, start + late, 0.12, volume * 0.6, sound.destination)
+      }
+      ring(note + 12, 0.13 + 0.014 * stage)
+      if (stage >= 1) ring(note + 24, 0.035 + 0.01 * stage)
+      for (let i = 1; i <= Math.min(3, stage - 1); i++) ring(note + 12 + (i % 2 ? 12 : 0), 0.075 * 0.62 ** i, i * step)
+      if (stage >= 4) voice('sine', 33, start, 0.24, 0.3, sound.destination)
+    },
+    /** 段階が上がった合図。和音を16分音符で駆け上がる。 */
+    fanfare(chord, stage, at) {
+      const count = 4 + 2 * stage
+      for (let i = 0; i < count; i++) {
+        const note = chord[1 + i % 3] + 12 * (1 + Math.floor(i / 3) % 3)
+        voice('sawtooth', note, at + i * beatMs / 4000, 0.16, 0.07, sound.destination, 7000)
+        voice('triangle', note + 12, at + i * beatMs / 4000, 0.2, 0.08, sound.destination)
+      }
+      airSound(700, 7000, 0.3, 0.35, 0.42, at)
     },
     /** 裏で打ったときに重ねる、表より高く乾いた音。 */
     rim(at, volume) {

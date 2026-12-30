@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { beatMs, chart, drops, drumline, feedFrom, gradeOf, incomingAt, levels, rank, referee, returnAt, song, spotOf } from './public/rhythm.js'
+import { beatMs, chart, drops, drumline, feedFrom, gradeOf, incomingAt, ladderAt, levels, multiplierOf, rank, referee, returnAt, song, spotOf, stageNames, stageOf } from './public/rhythm.js'
 import { radius } from './public/physics.js'
 
 const near = (a, b, within, message) => assert.ok(Math.abs(a - b) <= within, `${message}: ${a} と ${b}`)
@@ -157,4 +157,14 @@ test('点と評価は、うまいほど上がる', () => {
   const of = (perfect, great, good, miss) => rank({ perfect, great, good, miss }, 10).rank
   assert.deepEqual([of(10, 0, 0, 0), of(9, 0, 0, 1), of(6, 2, 2, 0), of(5, 1, 1, 3), of(1, 1, 1, 7)], ['SS', 'S', 'A', 'B', 'C'])
   assert.equal(song.beats % 4, 0)
+})
+test('コンボが続くほど段階と倍率が上がり、音は段階ごとに下から上り直す', () => {
+  assert.deepEqual([0, 19, 20, 59, 60, 99, 100, 170].map(stageOf), [0, 0, 1, 2, 3, 4, 5, 5])
+  assert.equal(stageNames.length, 6)
+  assert.deepEqual([0, 50, 100, 170].map(multiplierOf), [1, 2, 3, 3])
+  for (let combo = 2; combo <= 170; combo++) {
+    const step = ladderAt(combo) - ladderAt(combo - 1)
+    assert.ok(combo % 20 === 1 ? step < 0 : step >= 0, String(combo))
+  }
+  assert.ok(ladderAt(20) > ladderAt(19))
 })

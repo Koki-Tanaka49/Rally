@@ -118,6 +118,13 @@ export const grades = {
 }
 export const reachMs = grades.good.within
 export const feverAt = 20
+/** コンボの段階。20コンボごとに1つ上がり、音、球、光、揺れ、点の倍率が増す。100コンボで最後の段階になる。 */
+export const stageNames = ['', 'FEVER!', 'SUPER FEVER!', 'HYPER FEVER!', 'ULTRA FEVER!', 'LEGEND!!']
+export const stageOf = combo => Math.min(stageNames.length - 1, Math.floor(combo / feverAt))
+/** 点の倍率。1コンボごとに少しずつ上がり、100コンボで3倍になる。 */
+export const multiplierOf = combo => 1 + Math.min(combo, 100) / 50
+/** 続けて打つたびに上がっていく音。段階が上がる20コンボ目でいちばん高くなり、次の段階でまた下から上る。 */
+export const ladderAt = combo => climb[Math.floor(((combo - 1) % feverAt) / 2)] + (combo % feverAt ? 0 : 2)
 export const gradeOf = error => Object.keys(grades).find(name => Math.abs(error) <= grades[name].within)
 /** 示された面と逆の面で打ったか。 */
 export const wrongFace = (note, shot) => !!note.face && !!shot?.face && shot.face !== note.face
@@ -136,7 +143,7 @@ export function referee(notes, learned = 0) {
   const counts = { perfect: 0, great: 0, good: 0, miss: 0 }
   const recent = []
   let next = 0, combo = 0, best = 0, score = 0, held, offset = learned, early
-  const worth = (note, grade) => Math.round(grades[grade].points * (note.smash ? 2 : 1) * (1 + Math.min(combo, 50) / 50))
+  const worth = (note, grade) => Math.round(grades[grade].points * (note.smash ? 2 : 1) * multiplierOf(combo))
   function settle(error, shot) {
     const note = notes[next++], grade = gradeFor(note, error, shot)
     counts[grade]++
