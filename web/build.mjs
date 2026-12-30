@@ -14,7 +14,7 @@ for (const file of [
   'guide.js', 'guide-grip.webp', 'guide-toss.webp', 'guide-fore.webp', 'guide-back.webp',
   'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
   'catalog.js', 'looks.js', 'emotes.js', 'poses.js', 'streamer.js', 'settle.js', 'skeleton.js', 'eyes.js', 'locker.js', 'trail.js',
-  'stage.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'practice.js', 'replay.js', 'duel.js', 'gimmicks.js', 'mayhem.js', 'tournament.js', 'equipment.js', 'physics.js',
+  'stage.js', 'notices.js', 'carriers.js', 'flyby.js', 'picture.js', 'models.js', 'models.bin', 'athlete.js', 'finale.js', 'practice.js', 'replay.js', 'duel.js', 'gimmicks.js', 'mayhem.js', 'tournament.js', 'equipment.js', 'physics.js',
   'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',
   'ui.woff2', 'display.woff2', 'share.jpg', 'title.webp', 'versus.webp', 'rally.webp', 'rubber.webp', 'grip.webp', 'venue-grid.webp', 'venue-arena.webp',
   'nature.js', 'venue-forest.webp', 'venue-sea.webp', 'venue-sky.webp', 'venue-space.webp', 'venue-tokyo.webp',

@@ -1,5 +1,7 @@
 import * as T from './three.module.js'
+import { t } from './i18n.js'
 import { paintName } from './name.js'
+import { letter, paidTag, poster } from './notices.js'
 
 // art/layout.json と同じ会場の寸法。背景の画像はこの位置から撮影している。
 const stand = { front: 12.6, side: 11.5, corner: 5, back: 12 }
@@ -45,19 +47,16 @@ function bowl() {
   return geometry
 }
 
+// 電光掲示板の絵。左半分にゲームの名前、右半分に告知を出す。
 function ledBoard() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 2048
-  canvas.height = 128
-  const c = canvas.getContext('2d')
-  const base = c.createLinearGradient(0, 0, 0, 128)
-  base.addColorStop(0, '#04143f')
-  base.addColorStop(1, '#0a3b9c')
-  c.fillStyle = base
-  c.fillRect(0, 0, 2048, 128)
-  for (let i = 0; i < 2; i++) {
+  return poster(2048, 128, 0, (c, notice) => {
+    const base = c.createLinearGradient(0, 0, 0, 128)
+    base.addColorStop(0, '#04143f')
+    base.addColorStop(1, '#0a3b9c')
+    c.fillStyle = base
+    c.fillRect(0, 0, 1024, 128)
     c.save()
-    c.translate(i * 1024 + 512, 0)
+    c.translate(512, 0)
     c.transform(1, 0, -0.35, 1, 22, 0)
     c.fillStyle = '#0f57d8'
     for (let j = 0; j < 9; j++) c.fillRect(-500 + j * 21, 0, 4 + j, 128)
@@ -74,12 +73,16 @@ function ledBoard() {
     c.arc(width / 2 + 10, 88, 11, 0, 7)
     c.fill()
     c.restore()
-  }
-  const map = new T.CanvasTexture(canvas)
-  map.colorSpace = T.SRGBColorSpace
-  map.wrapS = T.RepeatWrapping
-  map.anisotropy = 8
-  return map
+    c.fillStyle = notice.ground
+    c.fillRect(1024, 0, 1024, 128)
+    c.fillStyle = notice.mark
+    c.fillRect(1024, 0, 1024, 5)
+    c.fillRect(1024, 123, 1024, 5)
+    c.textAlign = 'center'
+    letter(c, t(notice.title), 1390, 68, 76, 500, '#f2f5fa')
+    letter(c, t(notice.line), 1820, 68, 44, 330, notice.mark)
+    paidTag(c, notice, 1078, 64, 34)
+  })
 }
 
 export function stage(parent, surface) {
@@ -143,7 +146,8 @@ export function stage(parent, surface) {
   parent.add(floor)
 
   // LEDフェンス。土台の箱と、少し前に出した表示面。
-  const map = ledBoard()
+  const board = ledBoard()
+  board.map.wrapS = T.RepeatWrapping
   const panels = []
   function fence(length, x, z, turn) {
     const group = new T.Group()
@@ -153,7 +157,7 @@ export function stage(parent, surface) {
     const body = new T.Mesh(new T.BoxGeometry(length, court.height, 0.1), new T.MeshStandardMaterial({ color: 0x07080b, roughness: 0.5 }))
     body.position.set(0, court.height / 2, -0.055)
     const screen = new T.Mesh(new T.PlaneGeometry(length, court.height * 0.8), new T.ShaderMaterial({
-      uniforms: { map: { value: map }, shift: { value: 0 }, tiles: { value: new T.Vector2(Math.round(length / 9), length) } },
+      uniforms: { map: { value: board.map }, shift: { value: 0 }, tiles: { value: new T.Vector2(Math.round(length / 9), length) } },
       vertexShader: 'varying vec2 at; varying vec3 view; void main() { at = uv; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }',
       fragmentShader: `
         varying vec2 at; varying vec3 view; uniform sampler2D map; uniform float shift; uniform vec2 tiles;
@@ -179,8 +183,15 @@ export function stage(parent, surface) {
   for (const side of [-1, 1]) fence(court.near - court.far, side * court.x, (court.near + court.far) / 2, -side * Math.PI / 2)
 
   const quiet = matchMedia('(prefers-reduced-motion: reduce)')
-  /** soft では天井の灯りを抑え、見上げたときに球が光へ溶け込まないようにする。 */
-  return (now, elapsed, loud, dim = 1, soft = false) => {
+  let rested = true
+  /**
+   * soft では天井の灯りを抑え、見上げたときに球が光へ溶け込まないようにする。
+   * rest は、点が入ってから次の球が出るまでの間。掲示板の告知はその始まりに替える。
+   */
+  return (now, elapsed, loud, dim = 1, soft = false, rest = true) => {
+    if (rest && !rested) board.next()
+    rested = rest
+    board.refresh()
     uniforms.dim.value = dim
     uniforms.glare.value = soft ? 0.75 : 100
     floor.material.uniforms.gain.value.setScalar(dim)
