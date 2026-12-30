@@ -1,10 +1,11 @@
 import * as T from './three.module.js'
 import { flyby } from './flyby.js'
-import { letter, paidTag, panel, poster } from './notices.js'
+import { artwork, letter, panel, poster } from './notices.js'
 import { unreflected } from './picture.js'
 import { t } from './i18n.js'
+import { slots } from './slots.js'
 
-// 屋外のステージで告知を運ぶ物。空は旗を引く飛行機と飛行船、海はヨットと競技のブイ、宇宙はUFOと補給船、森は木の案内板。
+// 屋外のステージで広告を運ぶ物。空は旗を引く飛行機と飛行船、海はヨットと競技のブイ、宇宙はUFOと補給船、森は木の案内板。
 const water = -1.45
 const V = (x, y, z) => new T.Vector3(x, y, z)
 const paintOf = (color, more) => new T.MeshStandardMaterial({ color, roughness: 0.5, side: T.DoubleSide, ...more })
@@ -203,19 +204,18 @@ function airplane(time) {
   return fuse(group, propeller)
 }
 
-/** 綱の先に告知の旗を引く飛行機。 */
+/** 綱の先に広告の旗を引く飛行機。 */
 function tow(time) {
   const group = new T.Group(), line = paintOf(0x2b2b2b), long = 14, high = 2.6
-  const board = poster(1680, 312, 0, (c, notice, w, h) => {
+  const board = poster('sky-plane', 1680, 312, (c, notice, w, h) => {
     c.fillStyle = notice.ground
     c.fillRect(0, 0, w, h)
     c.fillStyle = notice.mark
     c.fillRect(0, h * 0.04, w, h * 0.03)
     c.fillRect(0, h * 0.93, w, h * 0.03)
-    c.textAlign = 'center'
+    if (artwork(c, notice, 0, h * 0.07, w, h * 0.86)) return
     letter(c, t(notice.title), w * 0.33, h * 0.53, h * 0.5, w * 0.56, '#f6f3ea')
     letter(c, t(notice.line), w * 0.8, h * 0.53, h * 0.34, w * 0.34, notice.mark)
-    paidTag(c, notice, w * 0.93, h * 0.23, h * 0.18)
   })
   const flag = cloth(long, high, board.map, 0.3, 0.1)
   flag.rotation.y = -Math.PI / 2
@@ -231,7 +231,7 @@ function tow(time) {
 /** 飛行船。機首は -x、長さは22。 */
 function airship() {
   const group = new T.Group(), radius = 3, half = 11
-  const board = poster(1024, 512, 3, (c, notice, w, h) => {
+  const board = poster('sky-airship', 1024, 512, (c, notice, w, h) => {
     c.fillStyle = '#dfe2e6'
     c.fillRect(0, 0, w, h)
     c.fillStyle = notice.ground
@@ -243,9 +243,7 @@ function airship() {
       c.translate(w * x, h / 2)
       c.rotate(turn * Math.PI / 2)
       c.scale(1, w / h * half / (Math.PI * radius))
-      c.textAlign = 'center'
-      letter(c, t(notice.title), 0, 0, 66, 330, notice.ground)
-      paidTag(c, notice, 0, 48, 20)
+      if (!artwork(c, notice, -180, -50, 360, 100)) letter(c, t(notice.title), 0, 0, 66, 330, notice.ground)
       c.restore()
     }
     c.fillStyle = '#28323c22'
@@ -295,7 +293,8 @@ function sky(group, dim) {
   weather(ship.group, { air, thick: 0.1, dim })
   const route = flyby(), at = V(0, 0, 0), ahead = V(0, 0, 0)
   function fly(now, dt, rest) {
-    if (route.step(now, dt, rest)) plane.board.next()
+    plane.board.refresh(!route.shown)
+    route.step(now, dt, rest)
     const { x, lift, climb } = route
     plane.group.visible = route.shown
     plane.group.position.copy(at.set(x, 0.45 + 0.012 * x + 0.09 * Math.sin(now * 0.9) + lift, -25 - 0.06 * x))
@@ -304,7 +303,7 @@ function sky(group, dim) {
     plane.group.rotateZ(-0.1 + 0.03 * Math.sin(now * 1.1))
   }
   return {
-    boards: [plane.board, ship.board],
+    boards: [ship.board],
     step(now, dt, rest) {
       time.value = plane.wind.value = now
       fly(now, dt, rest)
@@ -321,9 +320,9 @@ function sky(group, dim) {
 // ---- 海 ----
 
 /** 船首は -z、長さは約8。 */
-function yacht(accent, number, index, time) {
-  const group = new T.Group(), hue = '#' + new T.Color(accent).getHexString()
-  const white = paintOf(0xf4f3ef, { roughness: 0.2 }), trim = paintOf(accent, { roughness: 0.3 }), wood = paintOf(0x9a6b3f, { roughness: 0.6 })
+function yacht(name, number, time) {
+  const group = new T.Group(), hue = slots[name].ground
+  const white = paintOf(0xf4f3ef, { roughness: 0.2 }), trim = paintOf(hue, { roughness: 0.3 }), wood = paintOf(0x9a6b3f, { roughness: 0.6 })
   const alloy = paintOf(0xc9ced4, { metalness: 0.8, roughness: 0.3 })
   add(group, loft([[-4.2, 0.03, 0.3, 0.42], [-3.4, 0.42, 0.48, 0.34], [-2, 0.92, 0.6, 0.26], [0, 1.22, 0.66, 0.2], [2, 1.12, 0.6, 0.22], [3.6, 0.86, 0.48, 0.3], [3.7, 0.02, 0.02, 0.3]], 0.8), white)
   add(group, loft([[-4.21, 0.05, 0.05, 0.62], [-3.4, 0.455, 0.06, 0.62], [-2, 0.95, 0.06, 0.62], [0, 1.24, 0.06, 0.62], [2, 1.14, 0.06, 0.62], [3.6, 0.88, 0.06, 0.62]], 0.6), trim)
@@ -337,7 +336,7 @@ function yacht(accent, number, index, time) {
     add(group, new T.SphereGeometry(0.15, 12, 10), skin, [x, 1.72, z])
     add(group, new T.SphereGeometry(0.16, 12, 6, 0, 2 * Math.PI, 0, 1.5), cap, [x, 1.75, z])
   }
-  const board = poster(512, 1024, index, (c, notice, w, h) => {
+  const board = poster(name, 512, 1024, (c, notice, w, h) => {
     c.fillStyle = '#ebe8df'
     c.fillRect(0, 0, w, h)
     c.strokeStyle = '#46505a2e'
@@ -350,13 +349,11 @@ function yacht(accent, number, index, time) {
     }
     c.fillStyle = hue
     c.fillRect(0, h * 0.68, w, h * 0.25)
-    c.textAlign = 'center'
     letter(c, number, w * 0.27, h * 0.59, w * 0.166, w * 0.34, hue)
     c.translate(w / 2, h * 0.805)
     // 帆の縦横の比に合わせて、縦へつぶす。
     c.scale(1, 0.66)
-    letter(c, t(notice.title), 0, 0, w * 0.2, w * 0.66, '#fbf8f0')
-    paidTag(c, notice, 0, -h * 0.135, w * 0.1)
+    if (!artwork(c, notice, -185, -194, 370, 388)) letter(c, t(notice.title), 0, 0, w * 0.2, w * 0.66, notice.mark)
   })
   // 三角の帆。a が前の下、b が上、c が後ろの下。表と裏の両方に文字を入れる。
   function sail(rig, a, b, c, belly, map) {
@@ -421,15 +418,14 @@ function yacht(accent, number, index, time) {
 
 function buoy(time) {
   const group = new T.Group()
-  const board = poster(1024, 384, 2, (c, notice, w, h) => {
+  const board = poster('sea-buoy', 1024, 384, (c, notice, w, h) => {
     c.fillStyle = '#d9b000'
     c.fillRect(0, 0, w, h)
     c.fillStyle = notice.ground
     c.fillRect(0, h * 0.27, w, h * 0.46)
-    c.textAlign = 'center'
     for (let i = 0; i < 3; i++) {
+      if (artwork(c, notice, w * (i + 0.5) / 3 - 160, h * 0.28, 320, h * 0.44)) continue
       letter(c, t(notice.title), w * (i + 0.5) / 3, h * 0.5, h * 0.2, w * 0.26, '#f6f3ea')
-      paidTag(c, notice, w * (i + 0.5) / 3, h * 0.335, h * 0.085)
     }
   })
   const float = add(group, lathe([[0.001, 0], [1.35, 0], [1.6, 0.18], [1.62, 0.5], [1.58, 1.4], [1.62, 2.3], [1.58, 3.1], [1.35, 3.4], [0.001, 3.45]], 48), paintOf(0xffffff, { map: board.map, roughness: 0.32 }))
@@ -456,7 +452,7 @@ function buoy(time) {
 
 function sea(group, dim) {
   const time = { value: 0 }
-  const red = yacht(0x9c1c27, 'JPN 7', 1, time), blue = yacht(0x14508f, 'JPN 21', 3, time), mark = buoy(time)
+  const red = yacht('sea-left', 'JPN 7', time), blue = yacht('sea-right', 'JPN 21', time), mark = buoy(time)
   group.add(red.group, blue.group, mark.group)
   weather(group, { air: new T.Color(0.62, 0.7, 0.74), thick: 0.05, floor: water + 0.05, dim })
   return {
@@ -511,11 +507,11 @@ function saucer() {
   }
 }
 
-/** 光で照らしながら、告知の旗を2本の綱で下げたUFO。 */
+/** 光で照らしながら、広告の旗を2本の綱で下げたUFO。 */
 function ufo(time) {
   const group = new T.Group(), craft = saucer(), hang = new T.Group(), ropes = new T.Group()
   const wide = 6.4, high = 3.4, drop = 2
-  const board = poster(1024, 544, 0, (c, notice, w, h) => panel(c, notice, 0, 0, w, h))
+  const board = poster('space-ufo', 1024, 544, panel)
   const flag = cloth(wide, high, board.map, 0.15, 0.5)
   flag.position.set(-wide / 2, -drop - high / 2, 0)
   const metal = paintOf(0xc9ced4, { metalness: 1, roughness: 0.3 })
@@ -558,14 +554,13 @@ function freighter() {
   add(group, tube(1.5, 1.5, 0.8, 48), gold, [3.4, 0, 0], across)
   add(group, tube(0.75, 0.35, 0.9, 32, true), dark, [4.2, 0, 0], across)
   for (const x of [-2.75, -0.9, 0.95, 2.8]) add(group, new T.TorusGeometry(1.61, 0.025, 6, 48), dark, [x, 0, 0], [0, Math.PI / 2, 0])
-  const board = poster(1024, 384, 1, (c, notice, w, h) => {
+  const board = poster('space-cargo', 1024, 384, (c, notice, w, h) => {
     c.fillStyle = '#d6d8da'
     c.fillRect(0, 0, w, h)
     c.fillStyle = notice.ground
     c.fillRect(0, h * 0.84, w, h * 0.08)
-    c.textAlign = 'center'
+    if (artwork(c, notice, 50, h * 0.06, 900, 270)) return
     letter(c, t(notice.title), w * 0.46, h * 0.44, h * 0.42, w * 0.8, '#1b2536')
-    paidTag(c, notice, w * 0.12, h * 0.14, h * 0.15)
   })
   // 船体に沿って曲げた塗装を、左右の両側に貼る。
   const label = paintOf(0xffffff, { map: board.map, roughness: 0.45 })
@@ -604,18 +599,11 @@ function space(group, dim) {
   const time = { value: 0 }, visitor = ufo(time), cargo = freighter()
   group.add(visitor.group, cargo.group)
   weather(group, { dim })
-  let changed = 0, rested = true
   return {
     boards: [visitor.board, cargo.board],
-    step(now, dt, rest) {
+    step(now) {
       time.value = now
       visitor.step(now)
-      // 旗は、点が入ってから次の球が出るまでの間に掛け替える。
-      if (rest && !rested && now - changed > 12) {
-        visitor.board.next()
-        changed = now
-      }
-      rested = rest
       // 地球の丸みに沿って右から左へ渡る。中央では高く、ラリー中の画面から外れる。
       const along = 13.5 - (now * 0.42) % 54, x = along < -27 ? along + 54 : along
       cargo.group.position.set(x, 2.6 - 3.3 * Math.min(1, (x / 12) ** 2), -24)
@@ -627,9 +615,9 @@ function space(group, dim) {
 // ---- 森 ----
 
 /** 登山道にあるような、木の案内板。 */
-function signpost(index, wide, high) {
+function signpost(name, wide, high) {
   const group = new T.Group(), bark = paintOf(0x5a4028, { roughness: 0.95 })
-  const board = poster(768, Math.round(768 * high / wide), index, (c, notice, w, h) => {
+  const board = poster(name, 768, Math.round(768 * high / wide), (c, notice, w, h) => {
     c.fillStyle = '#6d4c2e'
     c.fillRect(0, 0, w, h)
     const planks = 3
@@ -646,10 +634,9 @@ function signpost(index, wide, high) {
       c.arc(w * x, (i + 0.16) * h / planks, 5, 0, 7)
       c.fill()
     }
-    c.textAlign = 'center'
+    if (artwork(c, notice, (w - 660) / 2, (h - 320) / 2, 660, 320)) return
     letter(c, t(notice.title), w / 2, h * 0.4, h * 0.27, w * 0.86, '#f0e3c4')
     letter(c, t(notice.line), w / 2, h * 0.73, h * 0.16, w * 0.8, '#e2cfa4')
-    paidTag(c, notice, w * 0.88, h * 0.12, h * 0.12)
   })
   add(group, box(wide, high, 0.07), bark, [0, 1.1, -0.04])
   add(group, new T.PlaneGeometry(wide, high), paintOf(0xffffff, { map: board.map, roughness: 0.9, side: T.FrontSide }), [0, 1.1, 0])
@@ -659,7 +646,7 @@ function signpost(index, wide, high) {
 }
 
 function forest(group, dim) {
-  const left = signpost(0, 1.75, 0.82), right = signpost(4, 1.5, 0.72)
+  const left = signpost('forest-left', 1.75, 0.82), right = signpost('forest-right', 1.5, 0.72)
   left.group.position.set(-4.5, 0, -6.2)
   left.group.rotation.y = 0.3
   right.group.position.set(4.7, 0, -6.6)
@@ -670,7 +657,7 @@ function forest(group, dim) {
 }
 
 const builders = { sky, sea, space, forest }
-/** 告知を運ぶ物がないステージでは undefined。 */
+/** 広告を運ぶ物がないステージでは undefined。 */
 export function carriers(name, dim) {
   if (!builders[name]) return
   const group = new T.Group(), { boards, step } = builders[name](group, dim)
@@ -684,7 +671,7 @@ export function carriers(name, dim) {
     step(seconds, rest) {
       const dt = Math.min(0.1, Math.max(0, seconds - (last ?? seconds)))
       last = seconds
-      for (const board of boards) board.refresh()
+      for (const board of boards) board.refresh(rest)
       step(seconds, dt, rest)
     },
   }

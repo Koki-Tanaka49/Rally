@@ -89,7 +89,7 @@ function city({ shape, who }, uniforms) {
       void main() { gl_FragColor = vec4(seen(spot - eye) * lit * dim, 1.); }`, { side: T.DoubleSide }), 2)
 }
 
-// 3面の絵の並びは art/signs.py の sheet と同じ。x、y、幅、高さ（画素）と、枚数。order の -1 では告知を出す。
+// 3面の絵の並びは art/signs.py の sheet と同じ。x、y、幅、高さ（画素）と、枚数。order の -1 では広告を出す。
 const sheets = [
   { at: [[0, 0], [1024, 0], [0, 602], [1024, 602]], size: [1024, 602], power: 1.5, order: [-1, 0, 2, -1, 1, 3] },
   { at: [[0, 1204], [682, 1204], [1364, 1204]], size: [682, 438], power: 1.35, order: [0, -1, 1, 2] },
@@ -100,11 +100,11 @@ function vision(quads, picture, { time, dim }) {
   let last
   quads.forEach((quad, i) => {
     const { at, size, power, order, turned } = sheets[i]
-    // 縦長の面には、告知も縦長に描く。
+    // 縦長の面には、広告も縦長に描く。
     const [w, h] = turned ? [406, 628] : size
-    const board = poster(w, h, 2 * i, (c, notice) => panel(c, notice, 0, 0, w, h))
+    const board = poster(['tokyo-left', 'tokyo-right', 'tokyo-center'][i], w, h, panel)
     const chosen = j => order[j % order.length]
-    // 幅が0なら告知の画像を使う。
+    // 幅が0なら広告の画像を使う。
     const spot = j => {
       if (chosen(j) < 0) return new T.Vector4()
       const [x, y] = at[chosen(j)]
@@ -134,16 +134,13 @@ function vision(quads, picture, { time, dim }) {
           c *= mix(1., 1.7 * smoothstep(.55, .2, length(fract(dots) - .5)), 1. - smoothstep(.2, .5, max(w.x, w.y)));
           gl_FragColor = vec4(c * power * dim, 1.);
         }`, { side: T.DoubleSide }), 3)
-    let s = i * 0.37, shown = 0
+    let s = i * 0.37
     mesh.userData.step = (dt, rest) => {
       // 絵が替わり始めるのは、点が入ってから次の球が出るまでの間だけ。ラリー中は今の絵で待つ。
       const turning = Math.floor(s) + 0.88
       s = rest || s > turning ? s + dt / hold : Math.min(s + dt / hold, turning)
       const n = Math.floor(s), part = s - n
-      // 映っていない間に、次に出す告知へ描き替える。
-      if (n !== shown && chosen(shown) < 0) board.next()
-      shown = n
-      board.refresh()
+      board.refresh(rest)
       uniforms.now.value.copy(spot(n))
       uniforms.next.value.copy(spot(n + 1))
       uniforms.turn.value = Math.max(0, (part - 0.88) / 0.12)

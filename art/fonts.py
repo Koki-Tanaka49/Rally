@@ -16,7 +16,7 @@ from fontTools.ttLib import TTFont
 root = Path(__file__).parent.parent
 seed, barlow = map(Path, sys.argv[1:3])
 text = ''
-for name in ('public/index.html', 'public/phone.html', 'public/game.js', 'public/catalog.js', 'public/locker.js', 'public/practice.js', 'public/gimmicks.js', 'public/notices.js', 'public/guide.js', 'public/phone.js', 'public/welcome.js', 'public/english.js', 'web/connection.js'):
+for name in ('public/index.html', 'public/phone.html', 'public/game.js', 'public/catalog.js', 'public/locker.js', 'public/practice.js', 'public/gimmicks.js', 'public/notices.js', 'public/slots.js', 'public/guide.js', 'public/phone.js', 'public/welcome.js', 'public/english.js', 'web/connection.js'):
     source = (root / name).read_text()
     text += re.sub(r'^\s*//[^\n]*|<!--.*?-->', '', source, flags=re.M | re.S)
 chars = {ord(c) for c in text if ord(c) > 0x7e}

@@ -1,7 +1,7 @@
 import * as T from './three.module.js'
 import { t } from './i18n.js'
 import { paintName } from './name.js'
-import { letter, paidTag, poster } from './notices.js'
+import { artwork, letter, poster } from './notices.js'
 
 // art/layout.json と同じ会場の寸法。背景の画像はこの位置から撮影している。
 const stand = { front: 12.6, side: 11.5, corner: 5, back: 12 }
@@ -47,9 +47,9 @@ function bowl() {
   return geometry
 }
 
-// 電光掲示板の絵。左半分にゲームの名前、右半分に告知を出す。
+// 電光掲示板の絵。左半分にゲームの名前、右半分に広告を出す。
 function ledBoard() {
-  return poster(2048, 128, 0, (c, notice) => {
+  return poster('arena', 2048, 128, (c, notice) => {
     const base = c.createLinearGradient(0, 0, 0, 128)
     base.addColorStop(0, '#04143f')
     base.addColorStop(1, '#0a3b9c')
@@ -78,10 +78,9 @@ function ledBoard() {
     c.fillStyle = notice.mark
     c.fillRect(1024, 0, 1024, 5)
     c.fillRect(1024, 123, 1024, 5)
-    c.textAlign = 'center'
+    if (artwork(c, notice, 1024, 0, 1024, 128)) return
     letter(c, t(notice.title), 1390, 68, 76, 500, '#f2f5fa')
     letter(c, t(notice.line), 1820, 68, 44, 330, notice.mark)
-    paidTag(c, notice, 1078, 64, 34)
   })
 }
 
@@ -183,15 +182,12 @@ export function stage(parent, surface) {
   for (const side of [-1, 1]) fence(court.near - court.far, side * court.x, (court.near + court.far) / 2, -side * Math.PI / 2)
 
   const quiet = matchMedia('(prefers-reduced-motion: reduce)')
-  let rested = true
   /**
    * soft では天井の灯りを抑え、見上げたときに球が光へ溶け込まないようにする。
-   * rest は、点が入ってから次の球が出るまでの間。掲示板の告知はその始まりに替える。
+   * rest は、点が入ってから次の球が出るまでの間。掲示板の絵はその間だけ替える。
    */
   return (now, elapsed, loud, dim = 1, soft = false, rest = true) => {
-    if (rest && !rested) board.next()
-    rested = rest
-    board.refresh()
+    board.refresh(rest)
     uniforms.dim.value = dim
     uniforms.glare.value = soft ? 0.75 : 100
     floor.material.uniforms.gain.value.setScalar(dim)

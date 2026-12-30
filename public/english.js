@@ -415,12 +415,8 @@ export const english = {
   '見せる場面': 'When to show it',
   '{0}のアバター': '{0}\'s avatar',
 
-  // 会場の看板と乗り物の告知
-  '何回続く？': 'How long can you go?',
-  '友だちと対戦': 'Play a friend',
-  '招待URLを送ろう': 'Send an invite link',
-  '好きな選手で打とう': 'Pick your player',
-  '2〜8人で勝ち抜き戦': 'Knockout for 2–8',
-  '1球ずつ確かめる': 'Check every shot',
+  // 会場の広告面
+  '広告募集中！': 'Ad space available',
+  'あなたの広告をここに': 'Your ad here',
   '広告': 'Ad',
 }

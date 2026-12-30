@@ -765,7 +765,7 @@ export function nature(name, { film, renderer, ready }) {
     get light() { return light },
     /** 木漏れ日を映す投光器。使う間は太陽の代わりになる。 */
     get lamp() { return dapple?.lamp.map && dapple.lamp },
-    /** rest は、点が入ってから次の球が出るまでの間。告知の絵と飛行機は、その間だけ動く。 */
+    /** rest は、点が入ってから次の球が出るまでの間。広告の絵と飛行機は、その間だけ動く。 */
     draw(now, dim = 1, rest = true) {
       uniforms.time.value = quiet.matches ? 12 : now / 1000 % 36000
       uniforms.dim.value = dim
