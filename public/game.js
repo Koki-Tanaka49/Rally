@@ -1890,7 +1890,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault()
     requestToss()
   }
-  const face = groove && { KeyF: 'back', KeyJ: 'back', KeyD: 'front', KeyK: 'front' }[e.code]
+  const face = groove && { KeyF: 'front', KeyJ: 'front', KeyD: 'back', KeyK: 'back' }[e.code]
   if (e.code === 'Space' || (face && !e.metaKey && !e.ctrlKey && !e.altKey)) {
     if (e.target === $('#open-guide')) return
     e.preventDefault()
@@ -3251,7 +3251,7 @@ function grooveSway(beat) {
 }
 // 縦のバー。奥から手前へ来る球と同じ向きに、上から下へ流す。いちばん下の輪が打つ瞬間。
 const lane = $('#lane'), laneBeats = 4
-// 丸の代わりにラケットを流す。色は、打つときに画面のラケットが見せている面とそろえる。
+// 丸の代わりにラケットを流す。色は、球に当てる面の色。表なら赤、裏なら黒。
 const laneNotes = Array.from({ length: 24 }, () => {
   const mark = lane.appendChild(document.createElement('b'))
   mark.innerHTML = '<svg><use href="#bat-icon"/></svg>'

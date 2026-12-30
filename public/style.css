@@ -2240,8 +2240,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   box-shadow: 0 0 0 5px #f5f8ff33, inset 0 0 0 calc(var(--size) * .13) #07163080;
   z-index: 0;
 }
-#lane u[data-face="back"] { --tone: var(--red) }
-#lane u[data-face="front"] { --tone: var(--blue) }
+#lane u[data-face="front"] { --tone: var(--red) }
+#lane u[data-face="back"] { --tone: var(--blue) }
 #lane u[data-face="gold"] { --tone: #ffc21f }
 #lane i { height: 2px; width: 100%; margin: 0; left: 0; border-radius: 0; background: #ffffff4d; bottom: calc(var(--size) * .68); transform: translateY(calc(var(--at) * var(--run) * -1)) }
 #bat { position: absolute }
@@ -2249,7 +2249,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #lane b[hidden], #lane i[hidden] { display: none }
 #lane svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px #000a) }
 #groove-board svg { --rim: #f5f8ff; --rubber: #ff3a2e; --wood: #e9b872; --shine: #ffffff8c }
-#groove-board :is([data-face="front"] svg, svg[data-face="front"]) { --rim: var(--blue); --rubber: #10141c; --shine: #ffffff4d }
+#groove-board :is([data-face="back"] svg, svg[data-face="back"]) { --rim: var(--blue); --rubber: #10141c; --shine: #ffffff4d }
 #groove-board [data-smash] svg { --rim: #ffc21f; filter: drop-shadow(0 0 7px #ffc21f) drop-shadow(0 0 16px #ff8a00) }
 #bat-icon .rim { fill: var(--rim) }
 #bat-icon .wood { fill: var(--wood) }

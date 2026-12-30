@@ -6,9 +6,9 @@ import { unreflected } from './picture.js'
 // リズムスマッシュの見た目。飛び交う球、打つ瞬間を示す輪、弾んだ跡、拍で光る台の縁と両脇の光の柱。
 const { clamp, lerp } = T.MathUtils
 const glowing = { transparent: true, depthWrite: false, toneMapped: false, blending: T.AdditiveBlending }
-// 打つときに画面で見えるラケットの色に合わせる。相手に裏を向ければ赤、表を向ければ黒が見える。黒は青い縁で示す。
+// 球に当てる面の色に合わせる。表は赤、裏は黒で、黒は青い縁で示す。
 const red = new T.Color(0xff4438), blue = new T.Color(0x29c8ff), pink = new T.Color(0xff3d9a), gold = new T.Color(0xffc21f), white = new T.Color(0xffffff)
-export const colorOf = note => note.smash ? gold : note.face === 'back' ? red : blue
+export const colorOf = note => note.smash ? gold : note.face === 'back' ? blue : red
 const pillars = 9
 
 /** calm は端末の「視差効果を減らす」。光の点滅と飛び散る粒を止める。 */

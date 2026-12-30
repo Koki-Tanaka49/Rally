@@ -300,7 +300,7 @@ export const english = {
   'ゆったり打って、曲に乗る': 'Easy swings, easy groove',
   'ラケットを返しながら打ち続ける': 'Keep hitting, switch sides',
   '休みなしの連打と、すばやい持ち替え': 'Nonstop hits and quick switches',
-  '画面のラケットを同じ色にして、下の輪に重なる瞬間に振る': 'Match your racket color. Swing when it meets the ring',
+  'アイコンと同じ色の面で、下の輪に重なる瞬間に打つ': 'Hit with the side shown when it meets the ring',
   '赤い面': 'Red side',
   '黒い面': 'Black side',
   '面が逆': 'Wrong side',
