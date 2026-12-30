@@ -154,29 +154,31 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
     const apart = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y) / span
     return 1 - 0.72 * (1 - T.MathUtils.smoothstep(apart, 0.85, 1.25)) * T.MathUtils.smoothstep(far - near, 0.1, 0.5)
   }
-  /** own は、この選手の目から見ているとき1。胴と頭は影だけ残し、腕とラケットを見せる。目が体から離れるほど0に近づき、全身が現れる。 */
+  /** own は、この選手の目から見ているとき1。体は影だけ残し、ラケットとそれを握る手だけを見せる。目が体から離れるほど0に近づき、全身が現れる。 */
   function focus(camera, ball, foreground, own = 0) {
     if (foreground) target.copy(ball.getWorldPosition(ballAt)).project(camera)
-    // 決め動作では体が目の前を横切るので、腕もラケットも見せない。
+    // 決め動作では体が目の前を横切るので、手もラケットも見せない。
     const away = own && busy
     const whole = 1 - T.MathUtils.smoothstep(own, 0.62, 0.93)
     if (racket) {
       racket.children[0].visible = !away || whole > 0
-      fadePaddle(racket, own ? away ? whole : T.MathUtils.lerp(clearance(camera), 1, whole) : undefined)
     }
+    const clear = racket && own && !away ? T.MathUtils.lerp(clearance(camera), 1, whole) : whole
+    if (racket) fadePaddle(racket, own ? clear : undefined)
     glowing.visible = doze.visible = whole > 0.5
     for (const mesh of panels) {
       let opacity = 1
       if (foreground && !(racket && !racket.visible && mesh.userData.striking)) {
         (mesh.userData.bone ?? mesh).getWorldPosition(center).project(camera)
         const distance = Math.hypot((center.x - target.x) * camera.aspect, center.y - target.y)
-        // 目の前の腕は大きく映るので、早めに透かし始める。
-        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.13 - 0.045 * whole, 0.36 - 0.13 * whole)
+        opacity = 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 0.085, 0.23)
       }
-      if (own && (away || !mesh.userData.arm)) opacity *= whole
+      if (own) {
+        // 握る手はラケットと同じだけ透かす。胴のない所に浮いて見える腕と空いた手は、サーブでも映さない。
+        const shown = !away && mesh.userData.hand && mesh.userData.striking ? clear : 0
+        opacity = T.MathUtils.lerp(shown, opacity, whole)
+      }
       mesh.material.opacity = opacity
-      // 胴のない所に肩だけが浮かないよう、つながった腕は肘から先だけにする。
-      if (mesh.material.userData.bare) mesh.material.userData.bare.value = away ? 0 : 1 - whole
       // 奥行きの下描きが要るのは透けている間だけ。
       mesh.material.depthWrite = opacity === 1
       // ほとんど見えない体が、その奥のラケットを切り抜かないようにする。
@@ -188,7 +190,7 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
   function part(parent, name, x = 0, y = 0, z = 0, paint) {
     const mount = new T.Group()
     mount.position.set(x, y, z)
-    mount.userData.arm = /^(forearm|elbow|palm|finger|thumb)/.test(name)
+    mount.userData.hand = /^(palm|finger|thumb)/.test(name)
     parent.add(mount)
     slots.push({ mount, name, paint })
     return mount
@@ -275,7 +277,6 @@ export function athlete(scene, near, racket, gripHeight, blue = near) {
       if (!geometry) continue
       const mesh = skinned(name, geometry, near ? dye() : fabric, body, limbs, form, right)
       const mount = new T.Group()
-      mount.userData.arm = name === 'arm'
       mount.userData.striking = name === 'arm' && right
       suits.add(mount)
       cover(mount, mesh, name === 'trunk' ? body : limbs[name][right ? 0 : 1].lower)
