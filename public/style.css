@@ -477,7 +477,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 .hand label:hover { color: white }
 .hand label:has(:checked) { background: var(--team, var(--blue)); color: white }
-#difficulty input, #lessons input, #tempos input, .hand input {
+#difficulty input, #lessons input, .hand input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1273,7 +1273,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   }
   @keyframes point-out { to { opacity: 0 } }
 }
-#challenge-level, #difficulty, #lessons, #tempos {
+#challenge-level, #difficulty, #lessons {
   position: absolute;
   bottom: var(--edge);
   left: var(--edge);
@@ -1295,7 +1295,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   font-size: clamp(16px, 2.4vmin, 24px);
 }
 #difficulty span { margin: 0 12px; color: white; font: 800 20px/1 var(--display) }
-#difficulty label, #lessons label, #tempos label {
+#difficulty label, #lessons label {
   position: relative;
   display: grid;
   place-items: center;
@@ -1304,8 +1304,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   padding: 0 8px;
   border-radius: 4px;
 }
-#difficulty label:hover, #lessons label:hover, #tempos label:hover { background: #1e3254; color: white }
-#difficulty label:has(:checked), #lessons label:has(:checked), #tempos label:has(:checked) { color: white; background: var(--blue) }
+#difficulty label:hover, #lessons label:hover { background: #1e3254; color: white }
+#difficulty label:has(:checked), #lessons label:has(:checked) { color: white; background: var(--blue) }
 #server-tag {
   --center: 50vw;
   /* 各視点の中央を基準に、画角が広がる細い画面では横幅に合わせる。 */
@@ -1393,7 +1393,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 
 /* ---- 打ち方の練習 ---- */
-#lessons label, #tempos label { padding: 0 14px; white-space: nowrap }
+#lessons label { padding: 0 14px; white-space: nowrap }
 .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #practice { display: none }
 #practice {
   position: absolute;
@@ -2189,30 +2189,85 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   text-align: center;
 }
 .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #groove-board,
-.court:has(#result:not([hidden])) :is(#groove-board, #tempos) { display: none }
+.court:has(#result:not([hidden])) #groove-board { display: none }
 #groove-line { position: absolute; inset: 0 0 auto; height: 6px; background: #0716305c }
 #groove-line i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(var(--at, 0)); background: linear-gradient(90deg, #29c8ff, #ff3d9a) }
-#groove-score {
+#groove-tally {
   position: absolute;
   top: calc(var(--edge) + 4px);
   right: var(--edge);
-  min-width: 5.4em;
-  padding: .12em .5em .06em;
+  min-width: 9.5em;
+  padding: .4em .9em .5em;
   border-radius: 6px;
   background: var(--plate);
   box-shadow: inset 0 0 0 1px var(--edge-line);
-  font: 800 clamp(24px, 4.6vmin, 54px)/1.1 var(--display);
-  font-variant-numeric: tabular-nums;
+  font: 800 clamp(12px, 1.9vmin, 22px)/1.2 var(--ui);
   text-align: right;
 }
-#groove-how {
+#groove-score { display: block; font: 800 clamp(24px, 4.6vmin, 54px)/1.1 var(--display); font-variant-numeric: tabular-nums }
+#groove-level { color: var(--mute); font-size: inherit }
+/* 縦のバー。奥の相手から手前の自分へ、球と同じ向きに丸が降りてくる。 */
+#lane {
+  --size: clamp(46px, 9.4vmin, 104px);
+  --run: calc(100dvh - 2 * var(--edge) - 76px - var(--size) * 1.35);
+  --red: #ff4438;
+  --blue: #29c8ff;
   position: absolute;
-  top: var(--edge);
+  bottom: var(--edge);
+  left: calc(var(--edge) + 5vw);
+  width: calc(var(--size) * 1.5);
+  height: calc(var(--run) + var(--size) * 1.35);
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #07163000, #071630d9 22%, #071630e6);
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+  mask: linear-gradient(180deg, transparent, #000 12%);
+}
+[data-fever] #lane { box-shadow: inset 0 0 0 2px color-mix(in srgb, #ffc21f calc(45% + 55% * var(--pulse)), transparent) }
+#lane > * {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--size) * .18);
+  width: var(--size);
+  height: var(--size);
+  margin-left: calc(var(--size) / -2);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+#lane u {
+  --tone: #ffffff;
+  border: 4px solid #f5f8ff;
+  box-shadow: 0 0 0 5px #f5f8ff33, inset 0 0 0 calc(var(--size) * .13) #07163080;
+  z-index: 0;
+}
+#lane u[data-face="front"] { --tone: var(--red) }
+#lane u[data-face="back"] { --tone: var(--blue) }
+#lane u[data-face="gold"] { --tone: #ffc21f }
+#lane i { height: 2px; width: 100%; margin: 0; left: 0; border-radius: 0; background: #ffffff4d; bottom: calc(var(--size) * .68); transform: translateY(calc(var(--at) * var(--run) * -1)) }
+#lane b, #groove-how b {
+  display: grid;
+  place-items: center;
+  border: calc(var(--size) * .075) solid #f5f8ff;
+  background: var(--red);
+  color: white;
+  font: 800 calc(var(--size) * .46)/1 var(--ui);
+}
+#lane b { transform: translateY(calc(var(--at) * var(--run) * -1)); box-shadow: 0 3px 10px #0009; will-change: transform }
+#lane b[hidden], #lane i[hidden] { display: none }
+#lane b[data-face="back"], #groove-how b[data-face="back"] { background: #12161f; border-color: var(--blue); color: var(--blue) }
+#lane b[data-smash] { background: radial-gradient(circle, #fff3b0, #ffc21f 60%, #ff8a00); border-color: white; color: #5a2400; width: calc(var(--size) * 1.32); height: calc(var(--size) * 1.32); margin-left: calc(var(--size) * -.66); bottom: calc(var(--size) * .02) }
+#lane b[data-missed] { opacity: .3; filter: grayscale(1) }
+#groove-how {
+  --size: 34px;
+  --red: #ff4438;
+  --blue: #29c8ff;
+  position: absolute;
+  bottom: calc(var(--edge) + 6px);
   left: 50%;
   width: max-content;
   max-width: calc(100vw - 2 * var(--edge) - 260px);
   margin: 0;
-  padding: .6em 1.1em;
+  padding: .7em 1.2em;
   border-radius: 6px;
   background: var(--plate);
   box-shadow: inset 0 0 0 1px var(--edge-line);
@@ -2220,6 +2275,11 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   transform: translateX(-50%);
   transition: opacity .6s 5s;
 }
+#groove-how .faces { display: flex; align-items: center; justify-content: center; gap: .5em; margin-top: .5em }
+#groove-how .faces b { width: var(--size); height: var(--size); border-radius: 50%; box-sizing: border-box }
+#groove-how .faces b:not(:first-child) { margin-left: 1em }
+#groove-how .faces i { font-style: normal }
+#groove-how kbd { padding: .1em .5em; border-radius: 4px; background: #ffffff1f; font: inherit }
 [data-state="play"] #groove-how { opacity: 0 }
 #judge { position: absolute; top: 12%; left: 0; right: 0 }
 #judge strong {
@@ -2261,12 +2321,23 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 #shout {
   position: absolute;
-  top: 34%;
-  left: 4vw;
-  font: 800 clamp(44px, 13vmin, 160px)/1 var(--display);
+  top: 62%;
+  right: 4vw;
+  font: 800 clamp(38px, 9.5vmin, 116px)/1 var(--display);
   color: #ffc21f;
   text-shadow: 0 .04em 0 #7a1240, 0 0 .3em #ff3d9a;
   animation: shout 1s both;
+}
+#shout[data-size="grand"] {
+  top: 58%;
+  right: 3vw;
+  font-size: clamp(48px, 14vmin, 172px);
+  background: linear-gradient(180deg, white, #ffe27a 40%, #ff9a00 70%, #ff3d9a);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 .04em 0 #7a1240) drop-shadow(0 0 .2em #ffc21f);
+  animation-duration: 1.8s;
 }
 @keyframes shout { 0%, 99% { opacity: 1 } 100% { opacity: 0 } }
 @media (prefers-reduced-motion: no-preference) {
@@ -2281,5 +2352,5 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   }
 }
 @media (width < 940px) {
-  #groove-how { top: var(--after-back); max-width: calc(100vw - 2 * var(--edge)) }
+  #lane { left: var(--edge) }
 }

@@ -1462,7 +1462,8 @@ test('手元用の小さな横振りは連続した加減速だけを拾い、�
 })
 
 test('リズムの判定では、休みなく往復する速い振りを1つも落とさない', () => {
-  for (const period of [0.4, 0.6, 0.8]) for (const alternate of [true, false]) {
+  for (const period of [0.2, 0.3, 0.4, 0.6, 0.8]) for (const alternate of [true, false]) {
+    if (!alternate && period < 0.4) continue // 半拍の連打は、左右に振り続けて打つ。
     const d = detector(), rate = 60, count = 16
     d.tempo = true
     d.orient(upright(350))

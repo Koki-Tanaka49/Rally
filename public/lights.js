@@ -6,8 +6,9 @@ import { unreflected } from './picture.js'
 // リズムスマッシュの見た目。飛び交う球、打つ瞬間を示す輪、弾んだ跡、拍で光る台の縁と両脇の光の柱。
 const { clamp, lerp } = T.MathUtils
 const glowing = { transparent: true, depthWrite: false, toneMapped: false, blending: T.AdditiveBlending }
-const sideColors = [new T.Color(0x29c8ff), new T.Color(0xff3d9a)], gold = new T.Color(0xffc21f), white = new T.Color(0xffffff)
-export const colorOf = note => note.smash ? gold : sideColors[note.x > 0 ? 0 : 1]
+// ラケットの面の色に合わせ、表は赤、裏は青で示す。
+const red = new T.Color(0xff4438), blue = new T.Color(0x29c8ff), pink = new T.Color(0xff3d9a), gold = new T.Color(0xffc21f), white = new T.Color(0xffffff)
+export const colorOf = note => note.smash ? gold : note.face === 'back' ? blue : red
 const pillars = 9
 
 /** calm は端末の「視差効果を減らす」。光の点滅と飛び散る粒を止める。 */
@@ -16,7 +17,7 @@ export function lights({ court, ball, shadow, calm }) {
   group.visible = false
   court.add(group)
 
-  const balls = Array.from({ length: 5 }, () => {
+  const balls = Array.from({ length: 6 }, () => {
     const mesh = new T.Mesh(ball.geometry, ball.material)
     mesh.castShadow = true
     mesh.visible = false
@@ -112,6 +113,11 @@ export function lights({ court, ball, shadow, calm }) {
       own?.tail.burst(at, note.smash ? 2.4 : best ? 1.5 : 0.8)
       flash = note.smash ? 1 : Math.max(flash, best ? 0.7 : 0.45)
     },
+    /** 100コンボの節目。コート全体へ金と白の輪を何重にも広げる。 */
+    salute(now) {
+      for (let i = 0; i < 5; i++) wave({ x: 0, y: 0, z: 0.4 }, [gold, white, pink][i % 3], { size: 5.5, life: 900, strength: 1 }, now + i * 130)
+      flash = 1
+    },
     /**
      * flying は見えている球の { index, at, smash }、aims は次に打つ音符の { note, remain(拍) }。
      * pulse は拍の頭で1、次の拍までに0になる値、fever は盛り上がりの0〜1。
@@ -168,7 +174,7 @@ export function lights({ court, ball, shadow, calm }) {
       }
       const beatGlow = calm ? 0.35 : pulse
       // 続いているほど、青から桃色、金へと熱くなる。
-      tint.copy(sideColors[0]).lerp(sideColors[1], clamp(heat * 2, 0, 1)).lerp(gold, clamp(heat * 2 - 1, 0, 1) * 0.7)
+      tint.copy(blue).lerp(pink, clamp(heat * 2, 0, 1)).lerp(gold, clamp(heat * 2 - 1, 0, 1) * 0.7)
       edge.color.copy(tint).multiplyScalar((0.25 + 0.75 * heat) * (0.35 + 0.65 * beatGlow) * 2 + (calm ? 0 : 1.2 * flash))
       for (let i = 0; i < pillars * 2; i++) {
         const right = i >= pillars, k = i % pillars

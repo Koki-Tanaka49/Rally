@@ -111,7 +111,7 @@ export function player() {
         const start = Math.max(sound.currentTime, at - onset)
         if (kind === 'rubber') rubberHit(0.98, volume, start)
         else {
-          tableHit(1, volume, start)
+          if (kind === 'table') tableHit(1, volume, start)
           this.bell(tone, at, 0.13 * volume)
         }
       }
@@ -131,6 +131,12 @@ export function player() {
       music.gain.cancelScheduledValues(start)
       music.gain.setTargetAtTime(level * 0.72, start, 0.004)
       music.gain.setTargetAtTime(level, start + 0.05, 0.05)
+    },
+    /** 裏で打ったときに重ねる、表より高く乾いた音。 */
+    rim(at, volume) {
+      const start = Math.max(sound.currentTime, at)
+      voice('square', 91, start, 0.045, 0.16 * volume, sound.destination, 5200)
+      voice('triangle', 86, start, 0.09, 0.4 * volume, sound.destination)
     },
     /** 続いているほど上の層を重ね、見送ると曲がこもる。打てばすぐに開く。 */
     mood(heat, missed) {

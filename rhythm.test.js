@@ -8,61 +8,87 @@ const charts = Object.keys(levels).map(level => [level, chart(level)])
 
 test('打つ拍、弾む拍、相手が打つ拍は、すべて16分音符の上にある', () => {
   for (const [level, notes] of charts) for (const note of notes)
-    for (const beat of [note.at, note.from, note.land, ...note.bounces]) assert.equal(beat * 4 % 1, 0, `${level} ${beat}`)
+    for (const beat of [note.at, note.from, note.land, note.bounce]) assert.equal(beat * 4 % 1, 0, `${level} ${beat}`)
 })
 test('球は相手が打ち、台で弾み、手元に届く順に進む', () => {
   for (const [level, notes] of charts) for (const note of notes) {
-    const order = [note.from, ...note.bounces, note.at, note.land]
+    const order = [note.from, note.bounce, note.at, note.land]
     assert.deepEqual(order, [...order].sort((a, b) => a - b), level)
     assert.ok(note.from >= 4, '数える4拍には球を出さない')
   }
 })
-test('振る間隔は1拍より詰まらず、難しいほど打つ数が増える', () => {
-  for (const [level, notes] of charts)
-    for (let i = 1; i < notes.length; i++) assert.ok(notes[i].at - notes[i - 1].at >= 1, `${level} ${notes[i].at}`)
+test('振る間隔は半拍より詰まらず、難しいほど打つ数が増え、ふつう以上は100コンボに届く', () => {
+  for (const [level, notes] of charts) for (let i = 1; i < notes.length; i++) {
+    const gap = notes[i].at - notes[i - 1].at
+    assert.ok(gap >= (level === 'easy' ? 1 : 0.5), `${level} ${notes[i].at}`)
+  }
   const [easy, normal, hard] = charts.map(([, notes]) => notes.length)
   assert.ok(easy < normal && normal < hard)
+  assert.ok(normal > 100)
 })
-test('ためでは弾む間隔が広がらず、最後に一瞬静かになり、その先で必ず打つ', () => {
+test('落とす前は連打で盛り上げ、2拍空けてから高い球を表でスマッシュする', () => {
   for (const [level, notes] of charts) for (const drop of drops) {
-    const note = notes.find(({ at }) => at === drop)
-    assert.ok(note?.roll && note.smash, level)
-    const gaps = note.bounces.slice(1).map((beat, i) => beat - note.bounces[i])
-    assert.ok(gaps.every((gap, i) => !i || gap <= gaps[i - 1]), gaps.join())
-    assert.ok(note.at - note.bounces.at(-1) > gaps.at(-1))
-    assert.ok(!notes.some(({ at }) => at > note.bounces[0] && at < note.at), 'ためている間は打たせない')
+    const i = notes.findIndex(({ at }) => at === drop), note = notes[i]
+    assert.ok(note.drop && note.smash, level)
+    assert.equal(note.face, 'front')
+    assert.equal(note.at - notes[i - 1].at, 2)
+    const roll = notes.slice(0, i).filter(({ at, roll }) => roll && at >= drop - 8)
+    assert.ok(roll.length >= 2 && roll.every(({ tone }, k) => !k || tone > roll[k - 1].tone))
+  }
+})
+test('表と裏を混ぜ、持ち替える間があるときだけ面を替える', () => {
+  for (const [level, notes] of charts) {
+    const back = notes.filter(({ face }) => face === 'back').length
+    assert.ok(back > notes.length * 0.3 && back < notes.length * 0.7, `${level} ${back}/${notes.length}`)
+    for (let i = 1; i < notes.length; i++) if (notes[i].face !== notes[i - 1].face)
+      assert.ok(notes[i].at - notes[i - 1].at >= levels[level].turn, `${level} ${notes[i].at}`)
+    const mirrored = chart(level, true)
+    assert.ok(notes.every(({ x, face }, i) => x * (face === 'front' ? 1 : -1) > 0 && mirrored[i].x === -x))
+  }
+})
+test('1拍以上空く所では1つの球が行き来し、同じ球を2度打ち返さない', () => {
+  for (const [level, notes] of charts) {
+    const onward = notes.map(note => note.onward).filter(next => next !== undefined)
+    assert.equal(new Set(onward).size, onward.length)
+    for (const [i, note] of notes.entries()) {
+      if (note.onward !== undefined) assert.ok(note.land < notes[note.onward].from, `${level} ${note.at}`)
+      const next = notes[i + 1]
+      if (next && next.at - note.at >= 1 && (notes[i - 1]?.at ?? -1) <= note.at - 1) assert.equal(note.onward, next.index, `${level} ${note.at}`)
+    }
   }
 })
 test('球は飛び飛びにならず、弾む拍でちょうど台に触れ、打つ拍で的に重なる', () => {
   for (const [level, notes] of charts) for (const note of notes) {
     assert.deepEqual(Object.values(incomingAt(note, note.from)).map(v => +v.toFixed(6)), Object.values(feedFrom(note)).map(v => +v.toFixed(6)))
-    for (const beat of note.bounces) near(incomingAt(note, beat).y, 1.02 + radius, 1e-9, level)
+    near(incomingAt(note, note.bounce).y, 1.02 + radius, 1e-9, level)
     const at = incomingAt(note, note.at), spot = spotOf(note)
     for (const axis of 'xyz') near(at[axis], spot[axis], 1e-9, level)
-    let last = incomingAt(note, note.from)
+    let last = incomingAt(note, note.from), low = 0
     for (let beat = note.from; beat < note.at + 1; beat += 0.01) {
       const now = incomingAt(note, beat)
-      assert.ok(Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z) < 0.12, `${level} ${note.at} ${beat}`)
+      assert.ok(Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z) < 0.2, `${level} ${note.at} ${beat}`)
       assert.ok(beat > note.at || now.y >= 1.02 + radius - 1e-9, '台にめり込まない')
       if (last.z < 0 && now.z >= 0) assert.ok(now.y > 1.397 + radius, `ネットを越える ${level} ${note.at}: ${now.y}`)
+      if (beat < note.at && now.y < 1.02 + radius + 0.02) low ||= beat
+      else if (beat < note.at && low) assert.ok(beat - low < 0.2 || now.y > 1.02 + radius, '弾むのは1度だけ')
       last = now
     }
   }
 })
 test('返した球は、打った場所から始まり、相手の台に拍で着く。遅れて打っても同じ拍に着く', () => {
-  for (const [level, notes] of charts) for (const [i, note] of notes.entries()) for (const late of [0, 0.3]) {
-    const contact = { ...incomingAt(note, note.at + late), beat: note.at + late }
-    const start = returnAt(note, contact, 0.5, contact.beat, notes[i + 1]), land = returnAt(note, contact, 0.5, note.land, notes[i + 1])
+  for (const [level, notes] of charts) for (const note of notes) for (const late of [0, 0.15]) {
+    const contact = { ...incomingAt(note, note.at + late), beat: note.at + late }, onward = notes[note.onward]
+    const start = returnAt(note, contact, 0.5, contact.beat, onward), land = returnAt(note, contact, 0.5, note.land, onward)
     for (const axis of 'xyz') near(start[axis], contact[axis], 1e-9, level)
     near(land.y, 1.02 + radius, 1e-9, level)
     assert.ok(land.z < 0)
   }
 })
-test('予約する音は時刻の順に並び、来る球のすべての弾みに音がある', () => {
+test('予約する音は時刻の順に並び、来る球はどれも1回だけ弾んで鳴る', () => {
   for (const [, notes] of charts) {
     const sounds = drumline(notes)
     assert.ok(sounds.every((sound, i) => !i || sound.beat >= sounds[i - 1].beat))
-    assert.equal(sounds.filter(({ kind }) => kind === 'table').length, 4 + notes.reduce((sum, { bounces }) => sum + bounces.length, 0))
+    assert.equal(sounds.filter(({ kind }) => kind === 'table').length, notes.length)
     assert.ok(sounds.every(({ kind, tone }) => kind === 'rubber' || Number.isFinite(tone)))
   }
 })
@@ -112,6 +138,17 @@ test('いつも同じだけ遅れる人のズレを覚え、PERFECTに近づけ�
     near(judge.offset, habit, 25, 'ズレ')
     assert.equal(judge.tally.miss, 0)
   }
+})
+test('逆の面で打つと、拍ちょうどでもGOODになる。すぐ後に正しい面で振れば直る', () => {
+  const judge = referee([{ at: 4, index: 0, face: 'front' }, { at: 6, index: 1, face: 'back' }, { at: 8, index: 2, face: 'back' }])
+  const first = judge.swing(at(4, 5), { face: 'back' })
+  assert.deepEqual([first.grade, first.wrong, first.combo], ['good', true, 1])
+  judge.swing(at(6, -10), { face: 'front' })
+  assert.equal(judge.advance(at(6))[0].grade, 'good')
+  assert.equal(judge.swing(at(6, 30), { face: 'back' }).grade, 'perfect')
+  judge.swing(at(8, -5), { face: 'front' })
+  judge.swing(at(8, -30), { face: 'back' })
+  assert.equal(judge.advance(at(8))[0].grade, 'perfect')
 })
 test('点と評価は、うまいほど上がる', () => {
   assert.equal(gradeOf(-60), 'perfect')
