@@ -112,7 +112,7 @@ export function player() {
         if (kind === 'rubber') rubberHit(0.98, volume, start)
         else {
           if (kind === 'table') tableHit(1, volume, start)
-          this.bell(tone, at, 0.13 * volume)
+          this.bell(tone, at, (kind === 'count' ? 0.34 : 0.13) * volume)
         }
       }
     },
