@@ -1,4 +1,5 @@
 import * as T from './three.module.js'
+import { panel, poster } from './notices.js'
 
 // 夜の渋谷。街並みは撮影位置から描いた1枚を同じ形の建物へ投影し、大型ビジョン、人、車、信号、電車だけをここで動かす。
 // 建物の形とビジョンや信号の位置は tokyo-city.bin。1点が x、y、z（1/64単位）と種類の int16 4つで、4点で1面。
@@ -88,23 +89,34 @@ function city({ shape, who }, uniforms) {
       void main() { gl_FragColor = vec4(seen(spot - eye) * lit * dim, 1.); }`, { side: T.DoubleSide }), 2)
 }
 
-// 3面の絵の並びは art/signs.py の sheet と同じ。x、y、幅、高さ（画素）と、枚数。
+// 3面の絵の並びは art/signs.py の sheet と同じ。x、y、幅、高さ（画素）と、枚数。order の -1 では広告を出す。
 const sheets = [
-  { at: [[0, 0], [1024, 0], [0, 602], [1024, 602]], size: [1024, 602], power: 1.5, order: [0, 2, 1, 3] },
-  { at: [[0, 1204], [682, 1204], [1364, 1204]], size: [682, 438], power: 1.35, order: [0, 1, 2] },
-  { at: [[0, 1642], [628, 1642], [1256, 1642]], size: [628, 406], power: 0.34, order: [1, 0, 2], turned: true },
+  { at: [[0, 0], [1024, 0], [0, 602], [1024, 602]], size: [1024, 602], power: 1.5, order: [-1, 0, 2, -1, 1, 3] },
+  { at: [[0, 1204], [682, 1204], [1364, 1204]], size: [682, 438], power: 1.35, order: [0, -1, 1, 2] },
+  { at: [[0, 1642], [628, 1642], [1256, 1642]], size: [628, 406], power: 0.34, order: [1, 0, -1, 2], turned: true },
 ]
 function vision(quads, picture, { time, dim }) {
   const group = new T.Group(), hold = 6.5
+  let last
   quads.forEach((quad, i) => {
     const { at, size, power, order, turned } = sheets[i]
-    const spot = j => { const [x, y] = at[order[j % order.length]]; return new T.Vector4(x / 2048, 1 - (y + size[1]) / 2048, size[0] / 2048, size[1] / 2048) }
-    const uniforms = { time, dim, sheet: { value: picture }, now: { value: spot(0) }, next: { value: spot(1) }, turn: { value: 0 }, age: { value: 0 }, power: { value: power }, grid: { value: new T.Vector2(turned ? 8.6 : size[0] / size[1] * 9, turned ? 13.3 : 9).multiplyScalar(9) } }
+    // 縦長の面には、広告も縦長に描く。
+    const [w, h] = turned ? [406, 628] : size
+    const board = poster(['tokyo-left', 'tokyo-right', 'tokyo-center'][i], w, h, panel)
+    const chosen = j => order[j % order.length]
+    // 幅が0なら広告の画像を使う。
+    const spot = j => {
+      if (chosen(j) < 0) return new T.Vector4()
+      const [x, y] = at[chosen(j)]
+      return new T.Vector4(x / 2048, 1 - (y + size[1]) / 2048, size[0] / 2048, size[1] / 2048)
+    }
+    const uniforms = { time, dim, sheet: { value: picture }, board: { value: board.map }, now: { value: spot(0) }, next: { value: spot(1) }, turn: { value: 0 }, age: { value: 0 }, power: { value: power }, grid: { value: new T.Vector2(turned ? 8.6 : size[0] / size[1] * 9, turned ? 13.3 : 9).multiplyScalar(9) } }
     const mesh = show(faces([quad], [['uv', 2, [0, 0, 1, 0, 1, 1, 0, 1]]]), shader(uniforms,
       `varying vec2 at; ${place} void main() { at = uv; gl_Position = far(position); }`,
-      `varying vec2 at; uniform sampler2D sheet; uniform vec4 now, next; uniform vec2 grid; uniform float turn, age, power, time, dim;
+      `varying vec2 at; uniform sampler2D sheet, board; uniform vec4 now, next; uniform vec2 grid; uniform float turn, age, power, time, dim;
         vec3 slide(vec4 s, vec2 p, float grow) {
           p = (p - .5) * (1. - .05 * grow) + .5;
+          if (s.z == 0.) return texture2D(board, clamp(p, .004, .996)).rgb;
           ${turned ? 'p = vec2(1. - p.y, p.x);' : ''}
           p = clamp(p, .004, .996);
           return texture2D(sheet, s.xy + p * s.zw).rgb;
@@ -122,8 +134,13 @@ function vision(quads, picture, { time, dim }) {
           c *= mix(1., 1.7 * smoothstep(.55, .2, length(fract(dots) - .5)), 1. - smoothstep(.2, .5, max(w.x, w.y)));
           gl_FragColor = vec4(c * power * dim, 1.);
         }`, { side: T.DoubleSide }), 3)
-    mesh.userData.step = seconds => {
-      const s = seconds / hold + i * 0.37, n = Math.floor(s), part = s - n
+    let s = i * 0.37
+    mesh.userData.step = (dt, rest) => {
+      // 絵が替わり始めるのは、点が入ってから次の球が出るまでの間だけ。ラリー中は今の絵で待つ。
+      const turning = Math.floor(s) + 0.88
+      s = rest || s > turning ? s + dt / hold : Math.min(s + dt / hold, turning)
+      const n = Math.floor(s), part = s - n
+      board.refresh(rest)
       uniforms.now.value.copy(spot(n))
       uniforms.next.value.copy(spot(n + 1))
       uniforms.turn.value = Math.max(0, (part - 0.88) / 0.12)
@@ -131,6 +148,11 @@ function vision(quads, picture, { time, dim }) {
     }
     group.add(mesh)
   })
+  group.userData.step = (seconds, rest) => {
+    const dt = Math.min(0.1, Math.max(0, seconds - (last ?? seconds)))
+    last = seconds
+    for (const mesh of group.children) mesh.userData.step(dt, rest)
+  }
   return group
 }
 
@@ -402,10 +424,10 @@ export function shibuya(data, { screens, people }, uniforms) {
   group.add(skyline(uniforms), city(found, uniforms), visions, lights, line, ...walkers.meshes, ...cars.meshes)
   return {
     group,
-    step(seconds) {
+    step(seconds, rest) {
       walkers.step(seconds)
       cars.step(seconds)
-      for (const mesh of visions.children) mesh.userData.step(seconds)
+      visions.userData.step(seconds, rest)
       lights.userData.step(seconds)
       line.userData.step(seconds)
     },

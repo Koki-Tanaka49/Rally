@@ -1,6 +1,7 @@
 import * as T from './three.module.js'
 import { picture, surroundings } from './stage.js'
 import { shibuya } from './tokyo.js'
+import { carriers } from './carriers.js'
 
 // art/nature.json と同じ撮影位置と画角。背景と足元の画像はここから描いている。
 const eye = new T.Vector3(0, 3.3, 11.8), half = 0.92, low = -0.56, high = 0.60, floorTop = -0.165
@@ -745,6 +746,8 @@ export function nature(name, { film, renderer, ready }) {
   if (name === 'tokyo') neonEdge(group)
   if (name === 'sea') mooring(group)
   if (name === 'space') handrail(group)
+  const moving = carriers(name, uniforms.dim)
+  if (moving) group.add(moving.group)
   if (place.leaves) {
     leaves = image('leaves')
     dapple = dappled(place)
@@ -762,12 +765,14 @@ export function nature(name, { film, renderer, ready }) {
     get light() { return light },
     /** 木漏れ日を映す投光器。使う間は太陽の代わりになる。 */
     get lamp() { return dapple?.lamp.map && dapple.lamp },
-    draw(now, dim = 1) {
+    /** rest は、点が入ってから次の球が出るまでの間。広告の絵と飛行機は、その間だけ動く。 */
+    draw(now, dim = 1, rest = true) {
       uniforms.time.value = quiet.matches ? 12 : now / 1000 % 36000
       uniforms.dim.value = dim
       floor.material.uniforms.gain.value.setScalar(dim)
       if (orbit) fly(uniforms, orbit)
-      town?.step(uniforms.time.value)
+      town?.step(uniforms.time.value, rest)
+      moving?.step(uniforms.time.value, rest)
       if (leaves) floor.material.uniforms.stir.value = uniforms.time.value + 1
     },
     dispose() {
@@ -778,6 +783,7 @@ export function nature(name, { film, renderer, ready }) {
         geometry?.dispose()
         for (const one of [material ?? []].flat()) {
           one.map?.dispose()
+          one.uniforms?.board?.value.dispose()
           one.dispose()
         }
       })

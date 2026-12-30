@@ -414,4 +414,9 @@ export const english = {
   '種類': 'Type',
   '見せる場面': 'When to show it',
   '{0}のアバター': '{0}\'s avatar',
+
+  // 会場の広告面
+  '広告募集中！': 'Ad space available',
+  'あなたの広告をここに': 'Your ad here',
+  '広告': 'Ad',
 }
