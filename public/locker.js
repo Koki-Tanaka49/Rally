@@ -106,6 +106,7 @@ export function locker({ styles, remember, change, closed }) {
     held = event.clientX
   }
   view.onpointerup = view.onpointercancel = () => { held = undefined }
+  $('#locker-back').onclick = () => dialog.close()
   dialog.onclose = closed
 
   return {
