@@ -134,6 +134,16 @@
         <span>リズムスマッシュ</span>
         <small>球の音で、曲を打ち鳴らす</small>
       </button>
+      <button hidden id="song-bounce" class="song" type="button" value="bounce">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27h26M5 8c5 0 8 7 9 18 1-9 4-14 8-14"/><circle cx="26" cy="11" r="3.5"/></svg>
+        <span>BOUNCE</span>
+        <small>球の音が打楽器になる曲。150 BPM</small>
+      </button>
+      <button hidden id="song-burst" class="song" type="button" value="burst">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M18 2 6 18h9l-2 12 13-17h-9l1-11Z"/></svg>
+        <span>BURST</span>
+        <small>試合の曲を、旋律ごと打ち抜く。176 BPM</small>
+      </button>
       <button hidden id="gentle" class="tempo" type="button" value="easy">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V7"/><circle cx="8" cy="24" r="4"/></svg>
         <span>かんたん</span>
@@ -410,7 +420,7 @@
     </section>
     <section id="groove-board" hidden data-state="wait" aria-label="リズムスマッシュ">
       <div id="groove-line" aria-hidden="true"><i></i></div>
-      <div id="groove-tally"><output id="groove-score">0</output><small id="groove-level"></small></div>
+      <div id="groove-tally"><output id="groove-score">0</output><small><b id="groove-song"></b> <span id="groove-level"></span></small></div>
       <svg id="bat" aria-hidden="true" width="0" height="0">
         <symbol id="bat-icon" viewBox="-50 -50 100 100" overflow="visible">
           <g transform="rotate(-42)">

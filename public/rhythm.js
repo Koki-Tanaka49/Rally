@@ -3,70 +3,46 @@ import { handZ, radius } from './physics.js'
 // リズムスマッシュの譜面、判定、球の道のり。時刻はすべて拍で数え、音と画は同じ数字から作る。
 // 球が弾む瞬間と打つ瞬間を必ず拍の上に置くので、球の音がそのまま曲の打楽器になる。
 
-export const song = {
-  bpm: 150, beats: 192,
-  // 区切りの拍。art/beat.py も同じ値から曲を作る。
-  parts: { count: 0, intro: 8, verse: 24, rise: 56, drop: 72, rest: 104, climb: 120, peak: 136, end: 184 },
-  // 1小節に1つずつ、4小節で一巡りする和音。値はMIDIの音の高さ。
-  chords: [[48, 55, 64, 67], [50, 57, 62, 66], [47, 54, 62, 66], [52, 59, 64, 67]],
-  // 盛り上がりの主旋律。[16分音符の位置, 音の高さ] を小節ごとに並べる。
-  hook: [
-    [[0, 76], [3, 79], [6, 81], [8, 83], [11, 81], [14, 79]],
-    [[0, 81], [3, 81], [6, 79], [8, 78], [11, 79], [14, 81]],
-    [[0, 83], [3, 86], [6, 83], [8, 81], [11, 78], [14, 74]],
-    [[0, 76], [4, 79], [6, 81], [8, 83], [12, 86], [14, 88]],
-  ],
-}
-export const beatMs = 60000 / song.bpm
-export const drops = [song.parts.drop, song.parts.peak, song.parts.end]
-/** その拍が曲のどの部分か。 */
-export function partAt(beat) {
-  let found = 'count'
-  for (const [name, from] of Object.entries(song.parts)) if (beat >= from) found = name
-  return found
-}
-export const loud = beat => ['drop', 'peak'].includes(partAt(beat))
-
-// 小節ごとの打つ拍。並びを順に使い、最後まで行ったら先頭に戻る。
-const one = [0], two = [0, 2], trio = [0, 1, 2], tail = [0, 2, 3], skip = [0, 1.5, 3], run = [0, 1, 2, 3]
-const burst = [0, 0.5, 1, 2, 3], chase = [0, 1, 2, 2.5, 3]
-// roll と coda は、落とす拍から逆に数えた連打。最後の2拍だけ、相手が高い球を上げて間が空く。
-// turn は表と裏を替えるのに必要な間(拍)、sides は半小節ごとに打つ面(F が表、B が裏)。
-export const levels = {
-  easy: {
-    name: 'かんたん', turn: 2, sides: 'FFFFBBBB', roll: [8, 6, 5, 4, 3, 2], coda: [4, 2],
-    intro: [one], verse: [one, two], rise: [two], drop: [two], rest: [one, two], climb: [two], peak: [two, two, two, trio],
-  },
-  normal: {
-    name: 'ふつう', turn: 2, sides: 'FFBB', roll: [8, 7, 6, 5, 4, 3.5, 3, 2.5, 2], coda: [4, 3, 2.5, 2],
-    intro: [one], verse: [two, trio], rise: [trio], drop: [trio, two, trio, trio], rest: [two], climb: [trio], peak: [trio, trio, run, trio],
-  },
-  hard: {
-    name: 'むずかしい', turn: 1, sides: 'FBFFBFBB', roll: [8, 7, 6.5, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2], coda: [4, 3.5, 3, 2.5, 2],
-    intro: [two], verse: [tail, skip, run], rise: [run], drop: [run, skip, run, burst], rest: [tail], climb: [run], peak: [burst, run, chase, skip],
-  },
-}
-const side = 0.62
-
-// 最初の2小節は数えるだけなので、和音の一巡りは3小節目から始める。
-const round = beat => (Math.floor(beat / 4) + 2) % 4
-/** 拍に合う和音。最後の一打だけは、落ち着く和音で終える。 */
-export const chordAt = beat => song.chords[beat >= song.parts.end ? 3 : round(beat)]
-/** 打ったときに重ねる音の高さ。主旋律がある所では、その拍で鳴っている音にする。 */
-export function toneAt(beat) {
-  if (beat >= song.parts.end) return 88
-  const bar = song.hook[round(beat)], step = beat % 4 * 4
-  return bar.findLast(([at]) => at <= step + 1e-6)[1]
-}
-
 /**
  * 難しさに応じた譜面。at が打つ拍、from が相手の打つ拍、bounce が自分の台で弾む拍、land が相手の台に落ちる拍。
  * 卓球のルールどおり、球は返すたびに相手の台で1回だけ弾む。細かい所は、弾ませる代わりに打つ回数を増やす。
  * onward は、返した球を相手が打って出す次の球。1拍より細かい連打だけ、2つの球が交互に行き来する。
  * left は左利き。表は利き手の側、裏はその反対側へ球が来る。
  */
-export function chart(level, left = false) {
-  const { turn, sides, roll, coda, ...bars } = levels[level], { parts } = song, names = Object.keys(parts)
+export function chart(song, level, left = false) {
+  const all = song.scores ? written(song, level) : patterned(song, level)
+  const notes = all.map(({ at, face, smash = false, drop = false, roll = false, tone }, i) => {
+    // 1往復を半分に分け、相手が打ってから届くまでと、返してから相手に届くまでを同じ速さにする。
+    const travel = drop ? song.lob[0] : Math.min(2, Math.max(0.5, quarter((at - (all[i - 1]?.at ?? -8)) / 2)))
+    return {
+      index: i, at, face, roll, drop, smash, last: at === song.parts.end, tone: tone ?? song.toneAt(at), beatMs: song.beatMs,
+      x: (face === 'front' ? 1 : -1) * (left ? -1 : 1) * (side + [0, 0.16, -0.08][i % 3]),
+      from: at - travel, bounce: at - (drop ? song.lob[1] : Math.max(0.25, quarter(travel / 2))), land: at + 0.5,
+    }
+  })
+  for (const next of notes) {
+    const source = notes.findLast(note => note.at <= next.from - 0.5 && note.onward === undefined)
+    if (!source || next.from - source.at > 2) continue
+    source.onward = next.index
+    source.land = source.at + Math.max(0.25, quarter((next.from - source.at) / 2))
+  }
+  return notes
+}
+const side = 0.62
+const quarter = beats => Math.floor(beats * 4) / 4
+
+/** 1小節ずつ書いた譜面を読む。 */
+function written({ scores, bar0, drops }, level) {
+  const bars = scores[level].bars.split(/\s+/), found = []
+  for (const [bar, cells] of bars.entries()) for (const [cell, mark] of [...cells].entries()) {
+    const at = bar0 + 4 * bar + cell / 4
+    if (mark !== '-') found.push({ at, face: mark === 'B' ? 'back' : 'front', smash: mark === 'S', drop: drops.includes(at) })
+  }
+  return found
+}
+/** 部分ごとの並びを繰り返して譜面にする。連打は打つたびに音が上がり、最後はいちばん高い音で終わる。 */
+function patterned({ levels, parts, drops, climb, partAt, loudAt }, level) {
+  const { turn, sides, roll, coda, ...bars } = levels[level], names = Object.keys(parts)
   const hits = new Map()
   for (const [i, name] of names.entries()) {
     if (!bars[name]) continue
@@ -76,37 +52,20 @@ export function chart(level, left = false) {
   }
   for (const drop of drops) {
     const leads = drop === parts.end ? coda : roll
-    for (const [i, lead] of leads.entries()) hits.set(drop - lead, { roll: true, step: i - leads.length })
+    for (const [i, lead] of leads.entries()) hits.set(drop - lead, { roll: true, tone: climb.at(i - leads.length) })
     hits.set(drop, { drop: true })
   }
   const all = [...hits].sort(([a], [b]) => a - b)
   let face
-  const notes = all.map(([at, { roll = false, step, drop = false }], i) => {
-    const gap = at - (all[i - 1]?.[0] ?? -8), smash = drop || (loud(at) && at % 16 === 0)
+  return all.map(([at, { roll, tone, drop }], i) => {
+    const smash = drop || (loudAt(at) && at % 16 === 0)
     // 2度目のためだけは裏で連打し、間を使って表のスマッシュに持ち替える。替える間がない所では、同じ面のまま打つ。
     // 構えたときは背面が相手を向いているので、最初の1球は裏から始める。
     const wish = !i ? 'back' : roll ? (partAt(at) === 'climb' ? 'back' : 'front') : smash || sides[at / 2 % sides.length | 0] === 'F' ? 'front' : 'back'
-    if (!face || gap >= turn) face = wish
-    // 1往復を半分に分け、相手が打ってから届くまでと、返してから相手に届くまでを同じ速さにする。
-    const travel = drop ? 1.5 : Math.min(2, Math.max(0.5, gap / 2))
-    return {
-      index: i, at, face, roll, drop, smash, last: at === parts.end,
-      tone: roll ? climb.at(step) : toneAt(at),
-      x: (face === 'front' ? 1 : -1) * (left ? -1 : 1) * (side + [0, 0.16, -0.08][i % 3]),
-      from: at - travel, bounce: at - Math.max(0.25, quarter(travel / 2)), land: at + 0.5,
-    }
+    if (!face || at - all[i - 1][0] >= turn) face = wish
+    return { at, face, smash, drop, roll, tone }
   })
-  for (const next of notes) {
-    const source = notes.findLast(note => note.at < next.from && note.onward === undefined)
-    if (!source || next.from - source.at > 2) continue
-    source.onward = next.index
-    source.land = source.at + Math.max(0.25, quarter((next.from - source.at) / 2))
-  }
-  return notes
 }
-// 連打は打つたびに音が上がり、最後はいちばん高い音で終わる。
-const climb = [64, 67, 69, 71, 74, 76, 79, 81, 83, 86, 88]
-const quarter = beats => Math.floor(beats * 4) / 4
 
 // ---- 判定 ----
 // 判定の広さ(ミリ秒)、点、達成率への重み。スマホの振りは指で押すより散らばるので、広めに取る。
@@ -124,7 +83,7 @@ export const stageOf = combo => Math.min(stageNames.length - 1, Math.floor(combo
 /** 点の倍率。1コンボごとに少しずつ上がり、100コンボで3倍になる。 */
 export const multiplierOf = combo => 1 + Math.min(combo, 100) / 50
 /** 続けて打つたびに上がっていく音。段階が上がる20コンボ目でいちばん高くなり、次の段階でまた下から上る。 */
-export const ladderAt = combo => climb[Math.floor(((combo - 1) % feverAt) / 2)] + (combo % feverAt ? 0 : 2)
+export const ladderAt = (combo, climb) => climb[Math.floor(((combo - 1) % feverAt) / 2)] + (combo % feverAt ? 0 : 2)
 export const gradeOf = error => Object.keys(grades).find(name => Math.abs(error) <= grades[name].within)
 /** 示された面と逆の面で打ったか。 */
 export const wrongFace = (note, shot) => !!note.face && !!shot?.face && shot.face !== note.face
@@ -135,7 +94,7 @@ export function gradeFor(note, error, shot) {
 }
 
 /**
- * 振りを音符に割り当てる。時刻は曲の先頭からのミリ秒。
+ * 振りを音符に割り当てる。now は曲の先頭からのミリ秒。
  * 早い振りは拍まで待ってから当てるので、音は拍に乗る。拍までにもっと近い振りが来たら、そちらを採る。
  * learned は、その人と機器に固有のズレ。振りの癖と通信の遅れを足したもので、遊びながら覚える。
  */
@@ -157,7 +116,7 @@ export function referee(notes, learned = 0) {
   }
   // 振りかぶりを先に拾ったときは、すぐ後に来た本当の振りで評価し直す。音は拍で鳴らし終えている。
   function regrade(now, shot) {
-    const raw = now - early.note.at * beatMs, error = raw - offset, grade = gradeFor(early.note, error, shot)
+    const raw = now - early.note.at * early.note.beatMs, error = raw - offset, grade = gradeFor(early.note, error, shot)
     if (grades[grade].points <= grades[early.grade].points) return
     recent[recent.length - 1] = raw
     counts[early.grade]--
@@ -178,12 +137,12 @@ export function referee(notes, learned = 0) {
     /** 振りを受け取る。拍を過ぎていればその場で決まり、結果を返す。 */
     swing(now, shot) {
       const note = notes[next]
-      if (early && now - early.note.at * beatMs < 120) {
+      if (early && now - early.note.at * early.note.beatMs < Math.min(120, note ? (note.at - early.note.at) * note.beatMs / 2 : 120)) {
         const better = regrade(now, shot)
         if (better) return better
       }
       if (!note) return
-      const raw = now - note.at * beatMs, error = raw - offset
+      const raw = now - note.at * note.beatMs, error = raw - offset
       if (Math.abs(error) > reachMs) return
       if (raw < 0) {
         const off = Math.abs(error) + (wrongFace(note, shot) ? reachMs : 0)
@@ -194,11 +153,18 @@ export function referee(notes, learned = 0) {
       learn(raw)
       return settle(error, shot)
     },
+    /** 速い連打で1つ見送った後の振りを、遅れた打球と取り違えない。GREATより遅く、次の音符のほうが近ければ、手前は見送りとして返す。 */
+    pass(now) {
+      const note = notes[next], after = notes[next + 1]
+      if (!after || held) return
+      const error = now - note.at * note.beatMs - offset, ahead = after.at * after.beatMs + offset - now
+      if (error > grades.great.within && Math.abs(ahead) < error) return settle(Infinity)
+    },
     /** 曲を進める。拍に届いた早めの振りと、見送った音符を返す。 */
     advance(now) {
       const done = []
       for (let note = notes[next]; note; note = notes[next]) {
-        const late = now - note.at * beatMs
+        const late = now - note.at * note.beatMs
         if (held && late >= 0) {
           learn(held.raw)
           done.push(early = settle(held.error, held.shot))
@@ -237,7 +203,7 @@ const mix = (a, b, u) => a + (b - a) * u
 function arc(a, b, u, lift) {
   return { x: mix(a.x, b.x, u), y: mix(a.y, b.y, u) + 4 * lift * u * (1 - u), z: mix(a.z, b.z, u) }
 }
-const fall = beats => gravity * (beats * beatMs / 1000) ** 2 / 8
+const fall = (beats, { beatMs }) => gravity * (beats * beatMs / 1000) ** 2 / 8
 
 /** 来る球の位置。台で1回だけ弾み、打たれなければ、そのまま後ろへ抜けて落ちる。 */
 export function incomingAt(note, beat) {
@@ -245,10 +211,10 @@ export function incomingAt(note, beat) {
   const z = lead < 0.5 ? 1.15 : 1.05
   const touch = { x: mix(from.x, note.x, (z - cpuZ) / (handZ - cpuZ)), y: table, z }
   // ネットを越える高さは、速い球でも残す。落とす前の一球は高く上げ、振りかぶる間を作る。
-  if (beat <= note.bounce) return arc(from, touch, (beat - note.from) / (note.bounce - note.from), Math.max(note.drop ? 1.5 : 0.36, fall(note.bounce - note.from)))
+  if (beat <= note.bounce) return arc(from, touch, (beat - note.from) / (note.bounce - note.from), Math.max(note.drop ? 0.005 * (note.bounce - note.from) * note.beatMs : 0.36, fall(note.bounce - note.from, note)))
   const u = (beat - note.bounce) / lead
-  if (u <= 1) return arc(touch, hand, u, Math.max(note.drop ? 0.55 : 0.1, fall(lead)))
-  const past = (beat - note.at) * beatMs / 1000, speed = Math.min(5, (hand.z - z) / (lead * beatMs / 1000))
+  if (u <= 1) return arc(touch, hand, u, Math.max(note.drop ? 0.55 : 0.1, fall(lead, note)))
+  const past = (beat - note.at) * note.beatMs / 1000, speed = Math.min(5, (hand.z - z) / (lead * note.beatMs / 1000))
   return { x: hand.x, y: Math.max(radius, hand.y + 0.4 * past - gravity * past * past / 2), z: hand.z + speed * past }
 }
 
@@ -256,13 +222,13 @@ export function incomingAt(note, beat) {
 export function returnAt(note, contact, landing, beat, onward) {
   const spot = { x: landing, y: table, z: note.smash ? -1.9 : -1.45 }
   const u = (beat - contact.beat) / (note.land - contact.beat)
-  if (u <= 1) return arc(contact, spot, Math.max(0, u), Math.max(note.smash ? 0.1 : 0.3, fall(note.land - contact.beat)))
+  if (u <= 1) return arc(contact, spot, Math.max(0, u), Math.max(note.smash ? 0.1 : 0.3, fall(note.land - contact.beat, note)))
   if (onward) {
     const span = onward.from - note.land
     if (beat >= onward.from) return
-    return arc(spot, feedFrom(onward), (beat - note.land) / span, Math.max(0.08, fall(span)))
+    return arc(spot, feedFrom(onward), (beat - note.land) / span, Math.max(0.08, fall(span, note)))
   }
-  const past = (beat - note.land) * beatMs / 1000
+  const past = (beat - note.land) * note.beatMs / 1000
   if (past > 0.7) return
   const speed = note.smash ? 9 : 5
   return { x: landing * (1 + 0.5 * past), y: Math.max(radius, table + 3.4 * past - gravity * past * past / 2), z: spot.z - speed * past }
@@ -272,10 +238,10 @@ export function returnAt(note, contact, landing, beat, onward) {
 export const landingOf = shot => (shot?.direction < 0 ? -1 : 1) * (0.35 + 0.65 * Math.min(1, shot?.power ?? 0.5))
 
 /** 曲の音に重ねる、台と相手の打球の音の一覧。打てたときだけ鳴る音は含めない。 */
-export function drumline(notes) {
+export function drumline(notes, { count, ticks, chordAt }) {
   const sounds = []
-  // 最初の4拍は、拍子木のような音で速さを伝える。
-  for (let beat = 0; beat < 4; beat++) sounds.push({ beat, kind: 'count', tone: [76, 76, 76, 83][beat], volume: 0.9 })
+  // 始まる前の4拍は、拍子木のような音で速さを伝える。
+  for (const [i, beat] of count.entries()) sounds.push({ beat, kind: 'count', tone: ticks[i < 3 ? 0 : 1], volume: 0.9 })
   for (const [i, note] of notes.entries()) {
     // 自分が打つ拍と重なる相手の打球音は、控えめにする。
     const covered = notes.some(({ at }) => at === note.from), chord = chordAt(note.at - 0.01)

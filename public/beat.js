@@ -1,31 +1,38 @@
 import { sound, airSound, loadSound, rubberHit, tableHit } from './sound.js'
-import { beatMs } from './rhythm.js'
 
 // リズムスマッシュの曲と、曲に重ねる球の音。
 // 音は早めに予約して拍ちょうどに鳴らし、画と判定は「いま耳に届いている位置」に合わせる。
 
-// 曲の頭は、音声ファイルの先頭に置いた目印の音から数える（art/beat.py と同じ値）。
+// 曲の頭は、音声ファイルの先頭に置いた目印の音から数える（art/beat.py と同じ値）。符号化で前に入る無音の長さは再生側で変わるため。
 const markToSong = 0.3
 const lookahead = 0.14
+// 曲の途中をつなぐときは、拍の音が立ち上がる seam 秒前までに、join 秒かけて前後を入れ替える。
+const join = 0.004, seam = 0.008
 const toneHz = note => 440 * 2 ** ((note - 69) / 12)
 // 打音の山は、音声の始まりから約3ミリ秒後に来る。
 const onset = 0.003
 
-function songStart(buffer) {
-  const wave = buffer.getChannelData(0), until = Math.min(wave.length, Math.round(0.3 * buffer.sampleRate))
+function songStart(buffer, head) {
+  const wave = buffer.getChannelData(0)
+  // 目印のない曲は、決めた音が立ち上がる所から逆算する。
+  if (head) {
+    for (let i = Math.round(head.after * buffer.sampleRate); i < wave.length; i++) if (Math.abs(wave[i]) > head.over) return i / buffer.sampleRate - head.at
+    throw new Error('曲の始まりが見つかりません')
+  }
+  const until = Math.min(wave.length, Math.round(0.3 * buffer.sampleRate))
   let at = 0
   for (let i = 0; i < until; i++) if (Math.abs(wave[i]) > Math.abs(wave[at])) at = i
   if (Math.abs(wave[at]) < 0.2) throw new Error('曲の目印が見つかりません')
   return at / buffer.sampleRate + markToSong
 }
 
-let loading
-function load() {
-  return loading ??= Promise.all(['/beat.mp3', '/beat-hype.mp3'].map(async url => {
+const loading = {}
+function load({ id, files, head }) {
+  return loading[id] ??= Promise.all(files.map(async url => {
     const buffer = await loadSound(url)
-    return { buffer, head: songStart(buffer) }
+    return { buffer, head: songStart(buffer, head) }
   })).catch(error => {
-    loading = undefined
+    delete loading[id]
     throw error
   })
 }
@@ -50,12 +57,18 @@ function voice(type, note, when, length, volume, to, bright) {
 
 export function player() {
   const music = sound.createGain(), hush = sound.createBiquadFilter(), layer = sound.createGain()
+  const thump = sound.createBiquadFilter(), shine = sound.createBiquadFilter()
   hush.type = 'lowpass'
   hush.frequency.value = 18000
   layer.gain.value = 0
   layer.connect(hush)
-  hush.connect(music).connect(sound.destination)
-  let tracks, sources = [], origin, drift, level = 0.5
+  // 重ねる音がない曲では、コンボが続くほど低音と金物を持ち上げる。
+  thump.type = 'lowshelf'
+  thump.frequency.value = 130
+  shine.type = 'highshelf'
+  shine.frequency.value = 5200
+  hush.connect(thump).connect(shine).connect(music).connect(sound.destination)
+  let song, beatMs, tracks, sources = [], origin, drift, level = 0.5
   let queue = [], queued = 0, crowd = 0, clapped = 0
 
   function stop() {
@@ -63,10 +76,24 @@ export function player() {
     sources = []
     origin = undefined
   }
+  /** 続くほど上がる熱(0〜1)を、曲の鳴り方に移す。 */
+  function warm(heat, now, slow) {
+    layer.gain.setTargetAtTime(heat, now, slow)
+    for (const [shelf, from, to] of [[thump, -1.5, 2.5], [shine, -3, 2.5]])
+      shelf.gain.setTargetAtTime(tracks.length > 1 ? 0 : from + (to - from) * heat, now, slow)
+  }
   /** 拍を、音を鳴らす時計の時刻に直す。 */
   const when = beat => origin + beat * beatMs / 1000
   return {
-    load: async () => { tracks = await load() },
+    /** 曲を用意する。続けて選び直したときは、最後に選んだ曲だけを使う。 */
+    async load(next) {
+      if (song === next && tracks) return
+      song = next
+      beatMs = next.beatMs
+      tracks = undefined
+      const ready = await load(next)
+      if (song === next) tracks = ready
+    },
     get ready() { return !!tracks },
     get playing() { return origin !== undefined },
     set volume(value) {
@@ -82,15 +109,25 @@ export function player() {
       queue = sounds
       queued = sounds.findIndex(each => each.beat >= beat - 1e-6)
       if (queued < 0) queued = sounds.length
-      sources = tracks.map(({ buffer, head }, i) => {
-        const source = sound.createBufferSource()
+      const seconds = beatMs / 1000, now = sound.currentTime
+      sources = tracks.flatMap(({ buffer, head }, i) => song.cuts.filter(({ at, from, to }) => at + to - from > beat).map(cut => {
+        const { at, from, to } = cut, last = cut === song.cuts.at(-1), fade = last ? 0.2 : join
+        const source = sound.createBufferSource(), edge = sound.createGain()
+        const skipped = Math.max(0, beat - at), early = at && !skipped ? seam + join : 0
+        const begins = when(Math.max(at, beat)) - early, ends = when(at + to - from) - (last ? 0 : seam)
         source.buffer = buffer
-        source.connect(i ? layer : hush)
-        source.start(sound.currentTime + lead, head + beat * beatMs / 1000)
+        source.connect(edge).connect(i ? layer : hush)
+        edge.gain.setValueAtTime(early ? 0 : 1, begins)
+        if (early) edge.gain.linearRampToValueAtTime(1, begins + join)
+        edge.gain.setValueAtTime(1, ends - fade)
+        edge.gain.linearRampToValueAtTime(0, ends)
+        source.start(begins, head + (from + skipped) * seconds - early)
+        source.stop(ends)
         return source
-      })
-      layer.gain.cancelScheduledValues(0)
-      layer.gain.value = 0
+      }))
+      for (const { gain } of [layer, thump, shine]) gain.cancelScheduledValues(0)
+      layer.gain.value = thump.gain.value = shine.gain.value = 0
+      warm(0, now, 0.001)
       hush.frequency.cancelScheduledValues(0)
       hush.frequency.value = 18000
       music.gain.value = level
@@ -151,7 +188,7 @@ export function player() {
       ring(note + 12, 0.13 + 0.014 * stage)
       if (stage >= 1) ring(note + 24, 0.035 + 0.01 * stage)
       for (let i = 1; i <= Math.min(3, stage - 1); i++) ring(note + 12 + (i % 2 ? 12 : 0), 0.075 * 0.62 ** i, i * step)
-      if (stage >= 4) voice('sine', 33, start, 0.24, 0.3, sound.destination)
+      if (stage >= 4) voice('sine', song.low, start, 0.24, 0.3, sound.destination)
     },
     /** 段階が上がった合図。和音を16分音符で駆け上がる。 */
     fanfare(chord, stage, at) {
@@ -172,7 +209,7 @@ export function player() {
     /** 続いているほど上の層を重ね、見送ると曲がこもる。打てばすぐに開く。 */
     mood(heat, missed) {
       const now = sound.currentTime
-      layer.gain.setTargetAtTime(missed ? 0 : heat, now, missed ? 0.03 : 0.12)
+      warm(missed ? 0 : heat, now, missed ? 0.03 : 0.12)
       hush.frequency.setTargetAtTime(missed ? 650 : 18000, now, missed ? 0.03 : 0.06)
     },
   }

@@ -2191,6 +2191,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 }
 .solo-pairing:not(.offline):has(#qr[src]:not([hidden])) #groove-board,
 .court:has(#result:not([hidden])) #groove-board { display: none }
+/* 遊んでいる間は、右のコンボの数字に重なる接続の案内をしまう。 */
+.court:has(#groove-board[data-state="play"]:not([hidden])) #solo-card { display: none }
 #groove-line { position: absolute; inset: 0 0 auto; height: 6px; background: #0716305c }
 #groove-line i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(var(--at, 0)); background: linear-gradient(90deg, #29c8ff, #ff3d9a) }
 #groove-tally {
@@ -2206,7 +2208,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   text-align: right;
 }
 #groove-score { display: block; font: 800 clamp(24px, 4.6vmin, 54px)/1.1 var(--display); font-variant-numeric: tabular-nums }
-#groove-level { color: var(--mute); font-size: inherit }
+#groove-tally small { color: var(--mute); font-size: inherit }
+#groove-song { margin-right: .3em; color: white; font-family: var(--display) }
 /* 縦のバー。奥の相手から手前の自分へ、球と同じ向きに丸が降りてくる。 */
 #lane {
   --size: clamp(46px, 9.4vmin, 104px);

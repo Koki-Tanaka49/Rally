@@ -294,6 +294,9 @@ export const english = {
   '続いた時間': 'Time',
 
   // リズムスマッシュ
+  '曲': 'Song',
+  '球の音が打楽器になる曲。150 BPM': 'The ball is the drum. 150 BPM',
+  '試合の曲を、旋律ごと打ち抜く。176 BPM': 'Smash the match theme. 176 BPM',
   'かんたん': 'Easy',
   'ふつう': 'Normal',
   'むずかしい': 'Hard',

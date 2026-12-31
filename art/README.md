@@ -16,7 +16,7 @@
 | `space-*.webp` / `space-stars.bin` | 宇宙のステージ。天の川、地表と雲、街明かり、足元、日陰の濃さ、全天球、星の一覧 | `space.py`（足元は `nature_sets.py`） |
 | `tokyo-*.webp` / `tokyo-city.bin` | 東京のステージ。街の正面と広角、大型ビジョンの絵、歩く人、足元、日陰の濃さ、全天球、建物の形 | `tokyo.py`（看板とビジョンの絵は `signs.py`、足元は `nature_sets.py`） |
 | `welcome.mp4` / `welcome.webp` | スマホだけで開いた人への案内。試合画面と、同じ動きのスマホを重ねた10秒の繰り返しと、その最初のコマ | 試合画面をコマ送りで撮影し、Three.js製のスマホとモニターに合成。ゲーム名は会場とスマホの面に写るだけで、文字は入れていない。撮影の道具はここにはない |
-| `beat.mp3` / `beat-hype.mp3` | リズムスマッシュの曲と、連続で決めている間だけ重ねる音 | `beat.py`。拍と和音は `public/rhythm.js` から読む |
+| `beat.mp3` / `beat-hype.mp3` | リズムスマッシュの曲と、連続で決めている間だけ重ねる音 | `beat.py`。拍と和音は `public/songs.js` から読む |
 | `venue-*.webp` | ステージ選択の見本 | 試合画面のスクリーンショット |
 | `ui.woff2` / `display.woff2` | 見出しと得点の書体 | `fonts.py` で使う文字だけを抜き出す |
 | `apple-touch-icon.png` / `icon-192.png` | スマホのホーム画面のアイコン | `icon.svg` を `icon.mjs` で書き出す。タブ用の `favicon.svg` は、小さくても見えるように溝を省いて別に描いている |
