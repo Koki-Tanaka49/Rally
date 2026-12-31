@@ -16,7 +16,7 @@ from scipy.signal import butter, sosfilt
 here = Path(__file__).resolve().parent
 rate = 44100
 song = json.loads(subprocess.check_output(
-    ['node', '--input-type=module', '-e', "import { song, chordAt } from './public/rhythm.js'; console.log(JSON.stringify({ ...song, bars: Array.from({ length: song.beats / 4 }, (_, i) => chordAt(i * 4)) }))"],
+    ['node', '--input-type=module', '-e', "import { songs } from './public/songs.js'; const song = songs.bounce; console.log(JSON.stringify({ ...song, bars: Array.from({ length: song.beats / 4 }, (_, i) => song.chordAt(i * 4)) }))"],
     cwd=here.parent))
 beat = 60 / song['bpm']
 parts, total = song['parts'], song['beats']

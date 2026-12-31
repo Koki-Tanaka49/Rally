@@ -6,7 +6,9 @@
 
 試合用の `public/rally.mp3` は「BURST — Playful Mix」（176 BPM、135拍で繰り返し）です。元の音源に、調から外れた低音とラッパ風の音の音程、フレーズだけのイントロ、曲が頭に戻るつなぎ目の修正を加えています。
 
-リズムスマッシュの `public/beat.mp3` と `public/beat-hype.mp3` は、このゲーム用に作ったオリジナル曲（150 BPM）です。[art/beat.py](../art/beat.py) がすべての音を計算で合成していて、録音や既存の曲は使っていません。前者がいつも鳴る土台、後者がコンボに応じて重なる主旋律と金物です。速さ、和音、主旋律は [rhythm.js](../public/rhythm.js) の `song` にまとめてあり、球の弾む拍も同じ値から決まります。曲を変えたら `beat.py` を実行し直します。
+リズムスマッシュの `public/beat.mp3` と `public/beat-hype.mp3` は、このゲーム用に作ったオリジナル曲（150 BPM）です。[art/beat.py](../art/beat.py) がすべての音を計算で合成していて、録音や既存の曲は使っていません。前者がいつも鳴る土台、後者がコンボに応じて重なる主旋律と金物です。速さ、和音、主旋律は [songs.js](../public/songs.js) の `bounce` にまとめてあり、球の弾む拍も同じ値から決まります。曲を変えたら `beat.py` を実行し直します。
+
+リズムスマッシュの「BURST」は `rally.mp3` をそのまま使います。131拍目で67拍目に戻し、静かな所と盛り上がりをもう一度通してから終えます。譜面は [songs.js](../public/songs.js) の `scores` に、1小節を16に分けて書いてあります。`rally.mp3` を差し替えて拍の位置や構成が変わったら、`head`、`cuts`、`parts`、`scores` を直してください。
 
 通常打球は Freesound の el_boss による[ラバー付きラケットの録音](https://freesound.org/people/el_boss/sounds/628635/)（[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）です。0.249、1.186、2.268秒付近の3打を加工した既存の音を `public/contacts.wav` の先頭0.6秒にそのまま収録しています。
 
