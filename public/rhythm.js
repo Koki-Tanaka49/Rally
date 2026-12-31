@@ -13,11 +13,11 @@ export function chart(song, level, left = false) {
   const all = song.scores ? written(song, level) : patterned(song, level)
   const notes = all.map(({ at, face, smash = false, drop = false, roll = false, tone }, i) => {
     // 1往復を半分に分け、相手が打ってから届くまでと、返してから相手に届くまでを同じ速さにする。
-    const travel = drop ? 1.5 : Math.min(2, Math.max(0.5, quarter((at - (all[i - 1]?.at ?? -8)) / 2)))
+    const travel = drop ? song.lob[0] : Math.min(2, Math.max(0.5, quarter((at - (all[i - 1]?.at ?? -8)) / 2)))
     return {
       index: i, at, face, roll, drop, smash, last: at === song.parts.end, tone: tone ?? song.toneAt(at), beatMs: song.beatMs,
       x: (face === 'front' ? 1 : -1) * (left ? -1 : 1) * (side + [0, 0.16, -0.08][i % 3]),
-      from: at - travel, bounce: at - (drop ? song.tee : Math.max(0.25, quarter(travel / 2))), land: at + 0.5,
+      from: at - travel, bounce: at - (drop ? song.lob[1] : Math.max(0.25, quarter(travel / 2))), land: at + 0.5,
     }
   })
   for (const next of notes) {

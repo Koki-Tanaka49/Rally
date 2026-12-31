@@ -35,7 +35,8 @@ test('落とす前は連打で盛り上げ、2拍空けてから高い球を表�
     const i = notes.findIndex(({ at }) => at === drop), note = notes[i]
     assert.ok(note.drop && note.smash, level)
     assert.equal(note.face, 'front')
-    assert.equal(note.at - notes[i - 1].at, 2)
+    // 相手が高い球を上げるのは、前の球を返して相手の台に落ちた後。
+    assert.ok(note.at - notes[i - 1].at >= 2 && notes[i - 1].land < note.from)
     if (song !== bounce) continue
     const roll = notes.slice(0, i).filter(({ at, roll }) => roll && at >= drop - 8)
     assert.ok(roll.length >= 2 && roll.every(({ tone }, k) => !k || tone > roll[k - 1].tone))
