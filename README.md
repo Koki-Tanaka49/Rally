@@ -33,7 +33,7 @@ Web試用版ではPCとスマホをインターネットにつなぎます。ス
 | 対人戦・1回勝負 | 2台 | 1人1台を持ち、11点以上で2点差をつけたら勝ち |
 | 対人戦・トーナメント | 2台 | 2〜8人の名前と利き手を登録。1台のPCで試合ごとにスマホを渡し、各自のラケットを選択。大会の結果はトップに戻るか再読み込みすると消えます |
 | ラリーチャレンジ | 1台または2台 | CPUまたは友達と、ラリーが何回続くかに挑戦 |
-| リズムスマッシュ | 1台 | 球が弾む音と打つ音で曲を鳴らす、約80秒の音ゲー。ラケットの両面を打ち分ける。3段階の難しさから選ぶ |
+| リズムスマッシュ | 1台 | 球が弾む音と打つ音で曲を鳴らす、約70〜80秒の音ゲー。ラケットの両面を打ち分ける。2曲と3段階の難しさから選ぶ |
 | 打ち方の練習 | 1台 | 点数なしで同じ球を何度も打ち、タイミングと振り方を1球ごとに確かめる |
 
 ## 遠くの人と対戦する（Web版）
@@ -103,7 +103,7 @@ npm run build
 | 試合の進行、対人戦、ボールの軌道 | [game.js](public/game.js) · [duel.js](public/duel.js) · [physics.js](public/physics.js) |
 | 決着の1球のスローリプレイ | [replay.js](public/replay.js) |
 | 練習の球出しと評価 | [practice.js](public/practice.js) |
-| リズムスマッシュの譜面と判定、曲の再生、光の演出 | [rhythm.js](public/rhythm.js) · [beat.js](public/beat.js) · [lights.js](public/lights.js) |
+| リズムスマッシュの譜面と判定、曲の再生、光の演出 | [songs.js](public/songs.js) · [rhythm.js](public/rhythm.js) · [beat.js](public/beat.js) · [lights.js](public/lights.js) |
 | 勝者の決めポーズと結果画面の演出 | [finale.js](public/finale.js) |
 | スマホだけで開いた人への案内 | [welcome.js](public/welcome.js) · [動画の部分取得](web/partial.js) |
 | 会場、映り込み、仕上げの描画 | [stage.js](public/stage.js) · [picture.js](public/picture.js) · [models.js](public/models.js) |
