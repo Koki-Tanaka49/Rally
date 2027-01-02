@@ -87,12 +87,12 @@ export function withinReach(shot, z, switchedFace, scoopFar, cutFar = cutLimit, 
 }
 
 // CPUが反応するまでの秒数、横移動速度、返球が手元に届く秒数、狙う幅、サーブの最低出力。
-// steady は、打点での苦しさ（cpuFault）がこれを超えると返球を外す境目。強と最強は外さない。
+// steady は、打点での苦しさ（cpuFault）がこれを超えると返球を外す境目。最強は外さない。
 export const cpuLevels = {
   easy:   { reaction: 0.075, speed: 1.93, duration: 0.89, width: 1.34, power: 0.68, lobRate: 0.45, steady: 0.75 },
   normal: { reaction: 0.037, speed: 2.94, duration: 0.67, width: 1.53, power: 0.87, lobRate: 0.35, steady: 0.85 },
   hard:   { reaction: 0.021, speed: 3.72, duration: 0.56, width: 1.86, power: 0.95, lobRate: 0.30,
-    cornerRate: 0.68, fast: 0.50, slow: 0.79, diveReach: 1.85 },
+    cornerRate: 0.68, fast: 0.50, slow: 0.79, diveReach: 1.85, steady: 1.25 },
   expert: { reaction: 0.018, speed: 3.90, duration: 0.54, width: 1.98, power: 0.99, lobRate: 0.25,
     cornerRate: 0.85, fast: 0.46, slow: 0.76, diveReach: 2.05, smashDrive: 0.90, rollSmashDrive: 0.75 },
 }
@@ -177,7 +177,7 @@ export function drivePath(from, to, startZ, startY, duration) {
   }
 }
 
-// 弱・中が返球を外す場面。乱数は使わず、走らされた距離、スマッシュの威力、切れたカット、横回転を足した苦しさで決める。
+// 弱・中・強が返球を外す場面。乱数は使わず、走らされた距離、スマッシュの威力、切れたカット、横回転を足した苦しさで決める。
 // 守備範囲の6割までに来た普通の球は、どれだけ続いても外さない。
 export function cpuFault(level, path, dx, reach) {
   if (!level.steady || path.smashAt !== undefined) return
