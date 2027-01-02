@@ -765,14 +765,14 @@ export function nature(name, { film, renderer, ready }) {
     get light() { return light },
     /** 木漏れ日を映す投光器。使う間は太陽の代わりになる。 */
     get lamp() { return dapple?.lamp.map && dapple.lamp },
-    /** rest は、点が入ってから次の球が出るまでの間。広告の絵と飛行機は、その間だけ動く。 */
-    draw(now, dim = 1, rest = true) {
+    /** rest は、点が入ってから次の球が出るまでの間。広告の絵は、その間だけ替わる。aspect は画面の縦横比。 */
+    draw(now, dim = 1, rest = true, aspect = 16 / 9) {
       uniforms.time.value = quiet.matches ? 12 : now / 1000 % 36000
       uniforms.dim.value = dim
       floor.material.uniforms.gain.value.setScalar(dim)
       if (orbit) fly(uniforms, orbit)
       town?.step(uniforms.time.value, rest)
-      moving?.step(uniforms.time.value, rest)
+      moving?.step(uniforms.time.value, rest, aspect)
       if (leaves) floor.material.uniforms.stir.value = uniforms.time.value + 1
     },
     dispose() {

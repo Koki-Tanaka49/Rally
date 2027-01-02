@@ -1241,26 +1241,30 @@ const plain = flight(center, 0, shot)
 const attack = flight({ ...center, y: 2.4 }, 0, shot, 0, 'smash')
 const slice = twist => flight(center, 0, { ...shot, brush: -0.95, twist })
 
-test('弱・中は守備範囲の6割までの普通の球と、正面のスマッシュやカットを外さない', () => {
-  for (const level of [weak, medium]) {
+test('弱・中・強は守備範囲の6割までの普通の球と、正面のスマッシュやカットを外さない', () => {
+  for (const level of [weak, medium, strong]) {
     for (const ratio of [0, 0.3, 0.6]) assert.equal(chase(level, plain, ratio).fault, undefined)
     for (const path of [attack, slice(0)]) assert.equal(chase(level, path, 0).fault, undefined)
   }
 })
 
-test('弱・中は走らされるほど外しやすく、同じ球なら弱が先に崩れる', () => {
+test('走らされるほど外しやすく、同じ球なら弱・中・強の順に崩れる', () => {
   const limit = (level, path) => {
     for (let ratio = 0; ratio < 1; ratio += 0.01) if (chase(level, path, ratio).fault) return ratio
     return 1
   }
   for (const path of [plain, attack, slice(0), slice(1)]) assert.ok(limit(weak, path) < limit(medium, path))
+  for (const path of [plain, attack, slice(0), slice(1)]) assert.ok(limit(medium, path) < limit(strong, path))
+  // 強が外すのは、走らされたスマッシュと、切れて曲がるカットだけ。
+  assert.equal(limit(strong, plain), 1)
+  for (const path of [attack, slice(1)]) assert.ok(limit(strong, path) < 1)
   for (const level of [weak, medium]) {
     assert.ok(limit(level, attack) < limit(level, plain))
     assert.ok(limit(level, slice(1)) < limit(level, plain))
   }
 })
 
-test('苦しい返球は乱数によらず同じ外れ方をし、強・最強とラリーチャレンジでは外さない', () => {
+test('苦しい返球は乱数によらず同じ外れ方をし、最強とラリーチャレンジでは外さない', () => {
   for (const path of [plain, attack, slice(1)]) for (const d of [-1, 1]) {
     for (const level of [weak, medium]) {
       const receive = chase(level, path, 0.97, d)
@@ -1271,7 +1275,9 @@ test('苦しい返球は乱数によらず同じ外れ方をし、強・最強�
       assert.notEqual(results[0], 'イン')
       assert.equal(chase(level, path, 0.97, d, true).fault, undefined)
     }
-    for (const level of [strong, best]) assert.equal(chase(level, path, 0.97, d).fault, undefined)
+    assert.equal(!!chase(strong, path, 0.97, d).fault, path !== plain)
+    assert.equal(chase(strong, path, 0.97, d, true).fault, undefined)
+    assert.equal(chase(best, path, 0.97, d).fault, undefined)
   }
 })
 

@@ -122,9 +122,9 @@ function glow(ctx, x, y, size, color) {
 }
 const crowd = stage(stadium, film.surface)
 function drawCrowd(now, elapsed, loud, dim, soft) {
-  // 点が入ってから次の球が出るまでの間。広告の入れ替えと飛行機は、球を追っていないこの間だけ動かす。
+  // 点が入ってから次の球が出るまでの間。広告の絵は、球を追っていないこの間だけ入れ替える。
   const rest = !['toss', 'flight', 'out', 'in', 'bounce'].includes(mode === 'duel' ? duel.phase : phase)
-  if (outdoors) outdoors.draw(now, dim, rest)
+  if (outdoors) outdoors.draw(now, dim, rest, camera.aspect)
   else crowd(now, elapsed, loud, dim, soft, rest)
 }
 const tableParts = tableFrame(scene)

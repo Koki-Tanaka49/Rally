@@ -108,7 +108,7 @@ npm run build
 | 勝者の決めポーズと結果画面の演出 | [finale.js](public/finale.js) |
 | スマホだけで開いた人への案内 | [welcome.js](public/welcome.js) · [動画の部分取得](web/partial.js) |
 | 会場、映り込み、仕上げの描画 | [stage.js](public/stage.js) · [picture.js](public/picture.js) · [models.js](public/models.js) |
-| 会場の広告面と、それを運ぶ乗り物 | [slots.js](public/slots.js) · [notices.js](public/notices.js) · [carriers.js](public/carriers.js) · [flyby.js](public/flyby.js) |
+| 会場の広告面と、それを運ぶ乗り物 | [slots.js](public/slots.js) · [notices.js](public/notices.js) · [carriers.js](public/carriers.js) · [circuit.js](public/circuit.js) |
 
 会場の画像と3Dモデルは [art/](art/README.md) のスクリプトとBlenderで作っています。描画が重い端末では、解像度と映り込みを自動で下げます。
 
