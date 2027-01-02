@@ -90,14 +90,15 @@ function city({ shape, who }, uniforms) {
 }
 
 // 3面の絵の並びは art/signs.py の sheet と同じ。x、y、幅、高さ（画素）と、枚数。order の -1 では広告を出す。
+// 左と、右・中央とで広告の番を互い違いにし、いつもどれかの面に広告が出ているようにする。
 const sheets = [
-  { at: [[0, 0], [1024, 0], [0, 602], [1024, 602]], size: [1024, 602], power: 1.5, order: [-1, 0, 2, -1, 1, 3] },
-  { at: [[0, 1204], [682, 1204], [1364, 1204]], size: [682, 438], power: 1.35, order: [0, -1, 1, 2] },
-  { at: [[0, 1642], [628, 1642], [1256, 1642]], size: [628, 406], power: 0.34, order: [1, 0, -1, 2], turned: true },
+  { at: [[0, 0], [1024, 0], [0, 602], [1024, 602]], size: [1024, 602], power: 1.5, order: [-1, 0, -1, 2, -1, 1, -1, 3] },
+  { at: [[0, 1204], [682, 1204], [1364, 1204]], size: [682, 438], power: 1.35, order: [0, -1, 1, -1, 2, -1] },
+  { at: [[0, 1642], [628, 1642], [1256, 1642]], size: [628, 406], power: 0.34, order: [1, -1, 0, -1, 2, -1], turned: true },
 ]
 function vision(quads, picture, { time, dim }) {
   const group = new T.Group(), hold = 6.5
-  let last
+  let last, s = 0
   quads.forEach((quad, i) => {
     const { at, size, power, order, turned } = sheets[i]
     // 縦長の面には、広告も縦長に描く。
@@ -134,11 +135,7 @@ function vision(quads, picture, { time, dim }) {
           c *= mix(1., 1.7 * smoothstep(.55, .2, length(fract(dots) - .5)), 1. - smoothstep(.2, .5, max(w.x, w.y)));
           gl_FragColor = vec4(c * power * dim, 1.);
         }`, { side: T.DoubleSide }), 3)
-    let s = i * 0.37
-    mesh.userData.step = (dt, rest) => {
-      // 絵が替わり始めるのは、点が入ってから次の球が出るまでの間だけ。ラリー中は今の絵で待つ。
-      const turning = Math.floor(s) + 0.88
-      s = rest || s > turning ? s + dt / hold : Math.min(s + dt / hold, turning)
+    mesh.userData.step = (s, rest) => {
       const n = Math.floor(s), part = s - n
       board.refresh(rest)
       uniforms.now.value.copy(spot(n))
@@ -151,7 +148,10 @@ function vision(quads, picture, { time, dim }) {
   group.userData.step = (seconds, rest) => {
     const dt = Math.min(0.1, Math.max(0, seconds - (last ?? seconds)))
     last = seconds
-    for (const mesh of group.children) mesh.userData.step(dt, rest)
+    // 絵が替わり始めるのは、点が入ってから次の球が出るまでの間だけ。ラリー中は今の絵で待つ。
+    const turning = Math.floor(s) + 0.88
+    s = rest || s > turning ? s + dt / hold : Math.min(s + dt / hold, turning)
+    for (const mesh of group.children) mesh.userData.step(s, rest)
   }
   return group
 }

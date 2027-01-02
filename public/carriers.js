@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import { flyby } from './flyby.js'
+import { circuit, span } from './circuit.js'
 import { artwork, letter, panel, poster } from './notices.js'
 import { unreflected } from './picture.js'
 import { t } from './i18n.js'
@@ -217,15 +217,35 @@ function tow(time) {
     letter(c, t(notice.title), w * 0.33, h * 0.53, h * 0.5, w * 0.56, '#f6f3ea')
     letter(c, t(notice.line), w * 0.8, h * 0.53, h * 0.34, w * 0.34, notice.mark)
   })
-  const flag = cloth(long, high, board.map, 0.3, 0.1)
-  flag.rotation.y = -Math.PI / 2
-  flag.position.set(0, -0.5, 11.5)
-  rod(group, V(0, 0.1, 4), V(0, -0.5, 9.6), 0.022, line)
-  for (const y of [0.75, -1.75]) rod(group, V(0, -0.5, 9.6), V(0, y, 11.5), 0.02, line)
-  rod(group, V(0, 0.78, 11.48), V(0, -1.78, 11.48), 0.06, line)
-  fuse(group)
-  group.add(airplane(time), flag)
-  return { group, board, wind: flag.userData.wind }
+  const plane = airplane(time), flag = cloth(long, high, board.map, 0.3, 0.1), rig = new T.Group(), rope = new T.Group()
+  flag.position.x = 1.9
+  for (const y of [1.25, -1.25]) rod(rig, V(0, 0, 0), V(1.9, y, 0), 0.02, line)
+  rod(rig, V(1.88, 1.28, 0), V(1.88, -1.28, 0), 0.06, line)
+  fuse(rig).add(flag)
+  rod(rope, V(0, 0, 0), V(0, 0, 1), 0.01, line)
+  for (const part of [plane, rig]) part.scale.setScalar(0.44)
+  group.add(plane, rig, rope)
+  const tail = V(0, 0, 0), hook = V(0, 0, 0)
+  return {
+    group, board, wind: flag.userData.wind,
+    /** 道のり travel の所を飛ぶ。旗は通った跡をたどって付いていくので、曲がるときも遅れて回る。 */
+    fly(way, travel, height, now) {
+      const level = lag => height + 0.09 * Math.sin(now * 0.9 - lag * 0.3)
+      const here = way(travel), yaw = Math.atan2(-here.dx, -here.dz)
+      // 曲がり始めと終わりは、機体をゆっくり傾ける。
+      const before = way(travel - 1.2), after = way(travel + 1.2), bend = before.dx * after.dz - before.dz * after.dx
+      plane.position.set(here.x, level(0), here.z)
+      plane.rotation.set(0.03 * Math.cos(now * 0.9), yaw, -0.75 * bend + 0.03 * Math.sin(now * 1.1), 'YXZ')
+      const head = way(travel - 4.2), end = way(travel - 11.2)
+      rig.position.set(head.x, level(4.2) - 0.2, head.z)
+      rig.rotation.y = Math.atan2(head.z - end.z, end.x - head.x)
+      plane.updateMatrix()
+      tail.set(0, 0.1, 4).applyMatrix4(plane.matrix)
+      rope.position.copy(tail)
+      rope.scale.z = tail.distanceTo(rig.position)
+      rope.lookAt(hook.copy(rig.position))
+    },
+  }
 }
 
 /** 飛行船。機首は -x、長さは22。 */
@@ -285,33 +305,28 @@ function airship() {
 
 function sky(group, dim) {
   const time = { value: 0 }, plane = tow(time), ship = airship()
-  plane.group.scale.setScalar(0.44)
   ship.group.scale.setScalar(0.38)
   group.add(plane.group, ship.group)
   const air = new T.Color(0.62, 0.52, 0.42)
   weather(plane.group, { air, thick: 0.06, dim })
   weather(ship.group, { air, thick: 0.1, dim })
-  const route = flyby(), at = V(0, 0, 0), ahead = V(0, 0, 0)
-  function fly(now, dt, rest) {
-    plane.board.refresh(!route.shown)
-    route.step(now, dt, rest)
-    const { x, lift, climb } = route
-    plane.group.visible = route.shown
-    plane.group.position.copy(at.set(x, 0.45 + 0.012 * x + 0.09 * Math.sin(now * 0.9) + lift, -25 - 0.06 * x))
-    // 機首は -z なので、進む向きの反対を見させる。旗が相手の後ろへ垂れないよう、機首は少しだけ上げる。
-    plane.group.lookAt(ahead.set(-5, -climb, 0.3).add(at))
-    plane.group.rotateZ(-0.1 + 0.03 * Math.sin(now * 1.1))
-  }
   return {
-    boards: [ship.board],
-    step(now, dt, rest) {
+    boards: [plane.board, ship.board],
+    arrange(edges, lift) {
+      plane.height = lift - 1.1
+      ship.height = lift - 0.9
+      const [left, right] = edges(-27), [from, to] = edges(-33)
+      plane.way = circuit(left + 1.5, right - 1.5, -27, 3.5)
+      ship.way = circuit(from + 2, to - 2, -33, 2)
+    },
+    step(now) {
       time.value = plane.wind.value = now
-      fly(now, dt, rest)
-      // 右から左へゆっくり渡り、画面の外で折り返しを待つ。中央では高く上がり、ラリー中の画面から外れる。
-      const far = 15 - (now * 0.76) % 60
-      const { group } = ship
-      group.position.set(far < -26 ? far + 60 : far, 0.95 + 0.16 * Math.sin(now * 0.7) + 1.7 * Math.exp(-((far / 6) ** 2)), -32)
-      group.rotation.set(0.03 * Math.sin(now * 0.8), 0.16 + 0.03 * Math.sin(now * 0.5), 0.025 * Math.sin(now * 0.7 + 1))
+      // 2つが重なって文字を隠さないよう、同じ周期で、いつも半周ずらして回る。
+      const travel = 2 * now
+      plane.fly(plane.way, travel, plane.height, now)
+      const { group } = ship, { x, z, dx, dz } = ship.way((travel / plane.way.whole + 0.5) * ship.way.whole)
+      group.position.set(x, ship.height + 0.16 * Math.sin(now * 0.7), z)
+      group.rotation.set(0.03 * Math.sin(now * 0.8), Math.atan2(dz, -dx), 0.025 * Math.sin(now * 0.7 + 1))
       ship.spin(now)
     },
   }
@@ -439,7 +454,6 @@ function buoy(time) {
     }`), [0, 0.05, 0])
   ring.renderOrder = 6
   group.scale.setScalar(0.5)
-  group.position.set(9.6, water, -15)
   return {
     group, board,
     bob(now) {
@@ -457,10 +471,18 @@ function sea(group, dim) {
   weather(group, { air: new T.Color(0.62, 0.7, 0.74), thick: 0.05, floor: water + 0.05, dim })
   return {
     boards: [red.board, blue.board, mark.board],
+    arrange(edges) {
+      // 船体の長さの半分を空けて、画面の左右の端に寄せる。
+      const [left, other] = edges(-18.5), right = edges(-22)[1], wide = Math.min(3, (other - left) * 0.11)
+      red.course = [left + 2.7 + wide, -18.5, wide, 0.9]
+      blue.course = [right - 2.7 - wide, -22, wide, 0.9]
+      mark.group.position.set(Math.min(9.6, edges(-15)[1] - 1.1), water, -15)
+    },
     step(now) {
       time.value = now
-      red.sail(now, [-10.9, -21.5, 3, 0.9], 3.9, 1)
-      blue.sail(now, [12.6, -27, 4.6, 1.2], 5, -1)
+      // 2艇が同時に向きを変えて、両方の文字が見えなくならないよう、時期をずらす。
+      red.sail(now, red.course, 3.9, 1)
+      blue.sail(now, blue.course, 3.4, -1)
       mark.bob(now)
     },
   }
@@ -532,12 +554,12 @@ function ufo(time) {
   group.add(craft.group, hang)
   group.scale.setScalar(0.5)
   return {
-    group, board,
+    group, board, home: -7,
     step(now) {
       craft.step(now)
       flag.userData.wind.value = now * 0.35
       hang.rotation.set(0.04 * Math.sin(now * 0.8), 0, 0.055 * Math.sin(now * 1.15 + 0.6))
-      group.position.set(-7 + 0.5 * Math.sin(now * 0.45), 1.75 + 0.14 * Math.sin(now * 0.9), -16 + 0.4 * Math.sin(now * 0.3))
+      group.position.set(this.home + 0.5 * Math.sin(now * 0.45), 1.75 + 0.14 * Math.sin(now * 0.9), -16 + 0.4 * Math.sin(now * 0.3))
       group.rotation.set(0.1, 0.25, 0.05 * Math.sin(now * 0.7))
     },
   }
@@ -601,13 +623,19 @@ function space(group, dim) {
   weather(group, { dim })
   return {
     boards: [visitor.board, cargo.board],
+    arrange(edges, lift) {
+      cargo.height = lift - 0.5
+      const [left, right] = edges(-26)
+      cargo.way = circuit(left + 2, right - 2, -26, 2.5)
+      visitor.home = Math.max(-7, edges(-16)[0] + 2.5)
+    },
     step(now) {
       time.value = now
       visitor.step(now)
-      // 地球の丸みに沿って右から左へ渡る。中央では高く、ラリー中の画面から外れる。
-      const along = 13.5 - (now * 0.42) % 54, x = along < -27 ? along + 54 : along
-      cargo.group.position.set(x, 2.6 - 3.3 * Math.min(1, (x / 12) ** 2), -24)
-      cargo.group.rotation.set(0.35 + 0.03 * Math.sin(now * 0.2), 0.35, 0.1 - 0.012 * (13.5 - x))
+      const { x, z, dx, dz } = cargo.way(0.8 * now)
+      cargo.group.position.set(x, cargo.height + 0.1 * Math.sin(now * 0.3), z)
+      // 文字のある横腹を、少し上へ向けて飛ぶ。
+      cargo.group.rotation.set(0.35 * -dx + 0.03 * Math.sin(now * 0.2), Math.atan2(dz, -dx), 0, 'YXZ')
     },
   }
 }
@@ -647,32 +675,40 @@ function signpost(name, wide, high) {
 
 function forest(group, dim) {
   const left = signpost('forest-left', 1.75, 0.82), right = signpost('forest-right', 1.5, 0.72)
-  left.group.position.set(-4.5, 0, -6.2)
   left.group.rotation.y = 0.3
-  right.group.position.set(4.7, 0, -6.6)
   right.group.rotation.y = -0.26
   group.add(left.group, right.group)
   weather(group, { dim })
-  return { boards: [left.board, right.board], step() {} }
+  return {
+    boards: [left.board, right.board],
+    arrange(edges) {
+      left.group.position.set(Math.max(-4.5, edges(-6.2)[0] + 1), 0, -6.2)
+      right.group.position.set(Math.min(4.7, edges(-6.6)[1] - 0.9), 0, -6.6)
+    },
+    step() {},
+  }
 }
+
+/** 縦長の画面では空が広く見えるので、選手の後ろに隠れないよう高く飛ばす。 */
+const lift = aspect => Math.min(3, Math.max(0, 4 * (1.3 - aspect)))
 
 const builders = { sky, sea, space, forest }
 /** 広告を運ぶ物がないステージでは undefined。 */
 export function carriers(name, dim) {
   if (!builders[name]) return
-  const group = new T.Group(), { boards, step } = builders[name](group, dim)
+  const group = new T.Group(), { boards, arrange, step } = builders[name](group, dim)
   group.traverse(part => {
     if (part.isMesh) unreflected(part)
   })
-  let last
+  let shape
   return {
     group,
-    /** seconds は時刻。rest は、点が入ってから次の球が出るまでの間。 */
-    step(seconds, rest) {
-      const dt = Math.min(0.1, Math.max(0, seconds - (last ?? seconds)))
-      last = seconds
+    /** seconds は時刻。rest は、点が入ってから次の球が出るまでの間。aspect は画面の縦横比で、広告がいつも画面に収まる場所を選ぶ。 */
+    step(seconds, rest, aspect) {
+      if (aspect !== shape) arrange(z => span(z, aspect), lift(aspect))
+      shape = aspect
       for (const board of boards) board.refresh(rest)
-      step(seconds, dt, rest)
+      step(seconds)
     },
   }
 }
