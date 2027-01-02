@@ -307,6 +307,7 @@ export const english = {
   '赤い面': 'Red side',
   '黒い面': 'Black side',
   '面が逆': 'Wrong side',
+  'スマホの接続が切れました。つなぎ直すと、少し手前から続きます。': 'Phone disconnected. Reconnect to pick up from a few beats back.',
   'スコア': 'Score',
   '自己ベスト更新！': 'New best!',
   '難しさ': 'Difficulty',
