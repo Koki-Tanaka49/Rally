@@ -71,11 +71,13 @@ function patterned({ levels, parts, drops, climb, partAt, loudAt }, level) {
 // 判定の広さ(ミリ秒)、点、達成率への重み。スマホの振りは指で押すより散らばるので、広めに取る。
 export const grades = {
   perfect: { within: 60, points: 1000, worth: 1 },
-  great: { within: 110, points: 600, worth: 0.75 },
+  great: { within: 90, points: 600, worth: 0.75 },
   good: { within: 170, points: 300, worth: 0.4 },
   miss: { within: Infinity, points: 0, worth: 0 },
 }
 export const reachMs = grades.good.within
+// 連打で手前を見送ったとみなす遅れ。
+const slipMs = 110
 export const feverAt = 20
 /** コンボの段階。20コンボごとに1つ上がり、音、球、光、揺れ、点の倍率が増す。100コンボで最後の段階になる。 */
 export const stageNames = ['', 'FEVER!', 'SUPER FEVER!', 'HYPER FEVER!', 'ULTRA FEVER!', 'LEGEND!!']
@@ -87,11 +89,8 @@ export const ladderAt = (combo, climb) => climb[Math.floor(((combo - 1) % feverA
 export const gradeOf = error => Object.keys(grades).find(name => Math.abs(error) <= grades[name].within)
 /** 示された面と逆の面で打ったか。 */
 export const wrongFace = (note, shot) => !!note.face && !!shot?.face && shot.face !== note.face
-/** 面が逆でも球は返り、コンボも続く。そのかわりGOODより上にはならない。 */
-export function gradeFor(note, error, shot) {
-  const grade = gradeOf(error)
-  return wrongFace(note, shot) && grade !== 'miss' ? 'good' : grade
-}
+/** 面が逆なら、タイミングが合っていても空振りになる。 */
+export const gradeFor = (note, error, shot) => wrongFace(note, shot) ? 'miss' : gradeOf(error)
 
 /**
  * 振りを音符に割り当てる。now は曲の先頭からのミリ秒。
@@ -114,6 +113,9 @@ export function referee(notes, learned = 0) {
     held = undefined
     return { note, grade, error, shot, combo, wrong: wrongFace(note, shot), index: next - 1 }
   }
+  // スマホは、振りかぶりを逆の面の振りとして拾うことがある。MISSにする前に、本当の振りが続くのを少しだけ待つ。
+  const settling = note => notes[next + 1] ? Math.min(120, (notes[next + 1].at - note.at) * note.beatMs / 2) : 120
+  const patience = (note, shot) => shot?.slot !== undefined && wrongFace(note, shot) ? settling(note) : 0
   // 振りかぶりを先に拾ったときは、すぐ後に来た本当の振りで評価し直す。音は拍で鳴らし終えている。
   function regrade(now, shot) {
     const raw = now - early.note.at * early.note.beatMs, error = raw - offset, grade = gradeFor(early.note, error, shot)
@@ -144,13 +146,14 @@ export function referee(notes, learned = 0) {
       if (!note) return
       const raw = now - note.at * note.beatMs, error = raw - offset
       if (Math.abs(error) > reachMs) return
-      if (raw < 0) {
+      if (raw < patience(note, shot)) {
+        if (raw >= 0 && held) return
         const off = Math.abs(error) + (wrongFace(note, shot) ? reachMs : 0)
         if (!held || off < held.off) held = { raw, error, off, shot }
         return
       }
-      if (held) return
-      learn(raw)
+      if (held && !wrongFace(note, held.shot)) return
+      if (!wrongFace(note, shot)) learn(raw)
       return settle(error, shot)
     },
     /** 速い連打で1つ見送った後の振りを、遅れた打球と取り違えない。GREATより遅く、次の音符のほうが近ければ、手前は見送りとして返す。 */
@@ -158,16 +161,19 @@ export function referee(notes, learned = 0) {
       const note = notes[next], after = notes[next + 1]
       if (!after || held) return
       const error = now - note.at * note.beatMs - offset, ahead = after.at * after.beatMs + offset - now
-      if (error > grades.great.within && Math.abs(ahead) < error) return settle(Infinity)
+      if (error > slipMs && Math.abs(ahead) < error) return settle(Infinity)
     },
     /** 曲を進める。拍に届いた早めの振りと、見送った音符を返す。 */
     advance(now) {
       const done = []
       for (let note = notes[next]; note; note = notes[next]) {
         const late = now - note.at * note.beatMs
-        if (held && late >= 0) {
-          learn(held.raw)
-          done.push(early = settle(held.error, held.shot))
+        if (held && late >= patience(note, held.shot)) {
+          if (wrongFace(note, held.shot)) done.push(settle(held.error, held.shot))
+          else {
+            learn(held.raw)
+            done.push(early = settle(held.error, held.shot))
+          }
         } else if (late - offset > reachMs && late > 0) done.push(settle(Infinity))
         else break
       }

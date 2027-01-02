@@ -50,6 +50,10 @@ export function camera(renderer, scene) {
     #define saturate(a) clamp(a, 0., 1.)
     #include <tonemapping_pars_fragment>
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    #ifdef RUSH
+      uniform float beat; uniform vec3 hue;
+      vec3 look(vec2 p) { return texture2D(map, 1. - abs(1. - mod(p, 2.))).rgb; }
+    #endif
     #ifdef RIOT
       uniform float flip, wave, glitch, beat, dark, flash, lamp, reach, halt, haltAge, heat, storm, vortex;
       uniform vec2 shake, spot; uniform vec3 hue, tint; uniform vec4 blots[6]; uniform vec3 dyes[6];
@@ -150,6 +154,14 @@ export function camera(renderer, scene) {
             color += abs(storm) * vec3(.42, .55, .72) * step(.70, hash(vec2(lane, n + 2.))) * smoothstep(.72, .98, run) * .55;
           }
         }
+      #elif defined(RUSH)
+        // リズムスマッシュで続けて使う、中心へ流れる残像と色だけの軽い版。上の beat と同じ見た目にする。
+        vec2 split = vec2(.004 * beat, 0.);
+        vec3 color = vec3(look(at + split).r, look(at).g, look(at - split).b), rush = color;
+        float grain = hash(gl_FragCoord.xy);
+        for (int i = 0; i < 4; i++) rush += look(mix(at, vec2(.5), .045 * (float(i) + grain) * beat));
+        rush = rush / 5. + texture2D(bloom, at).rgb * .085;
+        color = mix(rush, rush * hue * 2.4, .72 * beat);
       #else
         vec3 color = texture2D(map, at).rgb + texture2D(bloom, at).rgb * .085 * (1. - studio);
       #endif
@@ -199,6 +211,7 @@ export function camera(renderer, scene) {
     }`
   const base = { map: null, bloom: null, toneMappingExposure: 1, time: 0, studio: 0, aspect: 1, texel: new T.Vector2() }
   const plain = pass(base, finish), wild = pass({ ...base, ...riot }, finish, { defines: { RIOT: '' } })
+  const swift = pass({ ...base, beat: 0, hue: riot.hue }, finish, { defines: { RUSH: '' } })
   let unruly = false
 
   function run(material, target, clear) {
@@ -451,9 +464,9 @@ export function camera(renderer, scene) {
       spread.uniforms.texel.value.set(1 / glow[i].width, 1 / glow[i].height)
       run(spread, glow[i - 1], false)
     }
-    const develop = unruly ? wild : plain, { uniforms } = develop
+    const develop = unruly === 'rush' ? swift : unruly ? wild : plain, { uniforms } = develop
     // 数値はそのつど写す。ベクトルと色は同じ実体を共有している。
-    if (unruly) for (const key in riot) uniforms[key].value = riot[key]
+    if (unruly) for (const key in riot) if (uniforms[key]) uniforms[key].value = riot[key]
     uniforms.map.value = film.texture
     uniforms.bloom.value = glow[0].texture
     uniforms.time.value = now / 1000 % 60
@@ -474,6 +487,12 @@ export function camera(renderer, scene) {
   }
   return {
     surface, discard, shoot, pace, warm, riot,
+    /** 残像だけの仕上げを、曲の途中で初めて使って引っかからないよう、先に用意する。 */
+    warmRush() {
+      quad.material = swift
+      renderer.compileAsync(sheet, flat).catch(() => {})
+    },
+    /** 'rush' は残像と色だけ、true はギミックも含めた仕上げ。 */
     set unruly(value) { unruly = value },
     set studio(value) { bright = value },
   }

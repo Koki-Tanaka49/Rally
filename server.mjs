@@ -81,7 +81,7 @@ const mac = http.createServer(
     ...['back', 'wide', 'floor', 'shade', 'env', 'screens', 'people'].map(part => `tokyo-${part}.webp`), 'tokyo-city.bin', 'tokyo.js',
     'win.mp3', 'lose.mp3', 'p1.mp3', 'p2.mp3',
     'cheer.mp3',
-    'catalog.js', 'looks.js', 'emotes.js', 'poses.js', 'streamer.js', 'settle.js', 'skeleton.js', 'locker.js', 'trail.js',
+    'catalog.js', 'looks.js', 'confetti.js', 'emotes.js', 'poses.js', 'streamer.js', 'settle.js', 'skeleton.js', 'locker.js', 'trail.js',
     ...readdirSync('public/avatars').map(file => 'avatars/' + file),
     'stage.js', 'finale.js', 'practice.js', 'rhythm.js', 'songs.js', 'beat.js', 'lights.js', 'replay.js', 'gimmicks.js', 'mayhem.js', 'picture.js', 'models.js', 'models.bin',
     'stands.webp', 'stands-up.webp', 'stands-down.webp', 'surroundings.webp', 'light-court.webp', 'light-table.webp',

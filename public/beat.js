@@ -37,22 +37,28 @@ function load({ id, files, head }) {
   })
 }
 
+/** note には、同じ鳴り方で重ねる音を配列でも渡せる。音の形と明るさの変化は1組で済ませる。 */
 function voice(type, note, when, length, volume, to, bright) {
-  const tone = sound.createOscillator(), gain = sound.createGain()
-  tone.type = type
-  tone.frequency.value = toneHz(note)
+  const gain = sound.createGain()
+  let into = gain
   gain.gain.setValueAtTime(0, when)
   gain.gain.linearRampToValueAtTime(volume, when + 0.003)
   gain.gain.exponentialRampToValueAtTime(0.0005, when + length)
   if (bright) {
-    const filter = sound.createBiquadFilter()
-    filter.frequency.setValueAtTime(bright, when)
-    filter.frequency.exponentialRampToValueAtTime(700, when + length)
-    tone.connect(filter).connect(gain)
-  } else tone.connect(gain)
+    into = sound.createBiquadFilter()
+    into.frequency.setValueAtTime(bright, when)
+    into.frequency.exponentialRampToValueAtTime(700, when + length)
+    into.connect(gain)
+  }
   gain.connect(to)
-  tone.start(when)
-  tone.stop(when + length)
+  for (const pitch of [note].flat()) {
+    const tone = sound.createOscillator()
+    tone.type = type
+    tone.frequency.value = toneHz(pitch)
+    tone.connect(into)
+    tone.start(when)
+    tone.stop(when + length)
+  }
 }
 
 export function player() {
@@ -170,7 +176,7 @@ export function player() {
     /** 打てたときに重ねる、旋律の一音。 */
     stab(notes, at, volume) {
       const start = Math.max(sound.currentTime, at)
-      for (const note of notes) for (const detune of [-0.07, 0.07]) voice('sawtooth', note + detune, start, 0.26, volume / notes.length, sound.destination, 6500)
+      voice('sawtooth', notes.flatMap(note => [note - 0.07, note + 0.07]), start, 0.26, volume / notes.length, sound.destination, 6500)
       // 打音を前に出すため、曲を一瞬だけ下げる。
       music.gain.cancelScheduledValues(start)
       music.gain.setTargetAtTime(level * 0.72, start, 0.004)

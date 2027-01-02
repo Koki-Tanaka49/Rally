@@ -218,7 +218,7 @@ export function mayhem({ court, film, sounds, calm }) {
     rush(value, hue) {
       riot.beat = calm ? 0 : value
       riot.hue.copy(hues[hue % hues.length])
-      film.unruly = riot.beat > 0.02
+      film.unruly = riot.beat > 0.02 && 'rush'
     },
     get rolling() { return turn },
     /** 球を隠す、止めて見せるといった表示だけの変更。判定の球は動かさない。 */

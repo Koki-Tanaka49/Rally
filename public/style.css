@@ -50,7 +50,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
-.court > canvas {
+.court > #court {
   display: block;
   width: 100%;
   height: 100dvh;
@@ -119,7 +119,7 @@ body {
 
 /* ---- トップと対戦の選択 ---- */
 .court[data-mode="menu"] { min-height: 100dvh }
-[data-mode="menu"] canvas { display: none }
+[data-mode="menu"] #court { display: none }
 #menu {
   position: absolute;
   top: 50%;
@@ -730,8 +730,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 [data-rank="2"] { --rank: #b566ff }
 [data-rank="3"] { --rank: #ffb021 }
 /* 後ろの画面では選手だけを映す。 */
-[data-mode="menu"]:has(#locker[open]) canvas { display: block }
-.court:has(#locker[open]) > :not(canvas, dialog), .court.entering > :not(canvas, dialog, #entrance) { visibility: hidden }
+[data-mode="menu"]:has(#locker[open]) #court { display: block }
+.court:has(#locker[open]) > :not(#court, dialog), .court.entering > :not(#court, dialog, #entrance) { visibility: hidden }
 .court:has(#locker[open]) .scene, .court.entering .scene { display: none }
 #locker {
   position: fixed;
@@ -1495,7 +1495,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 
 /* ---- 結果 ----
    勝者を3Dの会場に立たせ、右の段に名前、順位、試合の記録を並べる。 */
-.court:has(#result:not([hidden])) > canvas {
+.court:has(#result:not([hidden])) > #court {
   position: relative;
   z-index: 2;
 }
@@ -1718,21 +1718,9 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   position: absolute;
   inset: 0;
   z-index: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-}
-#beat-confetti i, #confetti i {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  font: normal clamp(16px, 3.8vmin, 42px)/1 "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
-  translate: -50% 50%;
-}
-#confetti i { font-size: clamp(24px, 5.8vmin, 76px) }
-#beat-confetti i:empty, #confetti i:empty {
-  width: .16em;
-  height: .28em;
-  border-radius: .05em;
 }
 #after { display: flex; gap: 12px; margin-top: clamp(2px, .8vmin, 8px) }
 #restart { display: flex; align-items: center; gap: .6em }
@@ -2182,7 +2170,6 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   white-space: pre;
 }
 #groove-board {
-  --pulse: 0;
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -2194,7 +2181,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 /* 遊んでいる間は、右のコンボの数字に重なる接続の案内をしまう。 */
 .court:has(#groove-board[data-state="play"]:not([hidden])) #solo-card { display: none }
 #groove-line { position: absolute; inset: 0 0 auto; height: 6px; background: #0716305c }
-#groove-line i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(var(--at, 0)); background: linear-gradient(90deg, #29c8ff, #ff3d9a) }
+#groove-line i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; background: linear-gradient(90deg, #29c8ff, #ff3d9a) }
 #groove-tally {
   position: absolute;
   top: calc(var(--edge) + 4px);
@@ -2211,8 +2198,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #groove-tally small { color: var(--mute); font-size: inherit }
 #groove-song { margin-right: .3em; color: white; font-family: var(--display) }
 /* 縦のバー。奥の相手から手前の自分へ、球と同じ向きに丸が降りてくる。 */
+#lane, #lane + .glow { --size: clamp(46px, 9.4vmin, 104px) }
 #lane {
-  --size: clamp(46px, 9.4vmin, 104px);
   --run: calc(100dvh - 2 * var(--edge) - 76px - var(--size) * 1.35);
   --red: #ff4438;
   --blue: #29c8ff;
@@ -2225,9 +2212,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   border-radius: 10px;
   background: linear-gradient(180deg, #07163000, #071630d9 22%, #071630e6);
   box-shadow: inset 0 0 0 1px #ffffff1f;
-  mask: linear-gradient(180deg, transparent, #000 12%);
 }
-[data-fever] #lane { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hot) calc(45% + 55% * var(--pulse)), transparent) }
 #lane > * {
   position: absolute;
   left: 50%;
@@ -2244,13 +2229,13 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   box-shadow: 0 0 0 5px #f5f8ff33, inset 0 0 0 calc(var(--size) * .13) #07163080;
   z-index: 0;
 }
+#lane s { position: absolute; inset: 0; border-radius: inherit; background: var(--tone); opacity: 0 }
 #lane u[data-face="front"] { --tone: var(--red) }
 #lane u[data-face="back"] { --tone: var(--blue) }
 #lane u[data-face="gold"] { --tone: #ffc21f }
-#lane i { height: 2px; width: 100%; margin: 0; left: 0; border-radius: 0; background: #ffffff4d; bottom: calc(var(--size) * .68); transform: translateY(calc(var(--at) * var(--run) * -1)) }
+#lane i { height: 2px; width: 100%; margin: 0; left: 0; border-radius: 0; background: #ffffff4d; bottom: calc(var(--size) * .68); will-change: transform }
 #bat { position: absolute }
-#lane b { transform: translate(-5%, calc(var(--at) * var(--run) * -1)); will-change: transform }
-#lane b[hidden], #lane i[hidden] { display: none }
+#lane b { will-change: transform }
 #lane svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px #000a) }
 #groove-board svg { --rim: #f5f8ff; --rubber: #ff3a2e; --wood: #e9b872; --shine: #ffffff8c }
 #groove-board :is([data-face="back"] svg, svg[data-face="back"]) { --rim: var(--blue); --rubber: #10141c; --shine: #ffffff4d }
@@ -2260,8 +2245,8 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #bat-icon .rubber { fill: var(--rubber) }
 #bat-icon .shine { fill: none; stroke: var(--shine); stroke-width: 6; stroke-linecap: round }
 #lane b[data-smash] { width: calc(var(--size) * 1.32); height: calc(var(--size) * 1.32); margin-left: calc(var(--size) * -.66); bottom: calc(var(--size) * .02) }
-#lane b[data-missed] { opacity: .3; filter: grayscale(1) }
-#groove-how {
+#lane b[data-missed] svg { filter: grayscale(1) }
+#groove-how, #groove-hold {
   --size: 34px;
   --red: #ff4438;
   --blue: #29c8ff;
@@ -2284,6 +2269,7 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
 #groove-how .faces kbd + svg { margin-left: 1em }
 #groove-how kbd { padding: .1em .5em; border-radius: 4px; background: #ffffff1f; font: inherit }
 [data-state="play"] #groove-how { opacity: 0 }
+[data-state="hold"] #groove-how, #groove-board:not([data-state="hold"]) #groove-hold { display: none }
 #judge { position: absolute; top: 12%; left: 0; right: 0 }
 #judge strong {
   --tone: #dfe8f8;
@@ -2302,11 +2288,12 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   position: absolute;
   top: 30%;
   right: 8vw;
-  transform: scale(calc(var(--grow) + .06 * var(--pulse))) rotate(-4deg);
+  transform: rotate(-4deg);
   transform-origin: 100% 40%;
+  will-change: transform;
   text-shadow: 0 .05em 0 #000a, 0 0 .3em #0009;
 }
-#chain b { display: block; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums }
+#chain b { position: relative; display: block; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums }
 #chain span { font: 800 clamp(16px, 3.4vmin, 40px)/1 var(--display); letter-spacing: .16em; color: var(--ice) }
 #chain em { margin-left: .5em; font-style: normal; color: white }
 #chain u { z-index: -1; position: absolute; inset: 0 0 auto; font: 800 clamp(64px, 19vmin, 230px)/1.14 var(--display); font-variant-numeric: tabular-nums; text-decoration: none; color: var(--hot); opacity: 0 }
@@ -2322,28 +2309,34 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
 }
 /* コンボの段階が上がるほど、数字が大きく熱い色になり、画面の縁の光が内側へ広がる。 */
-#groove-board { --hot: #6fdcff; --hotter: #ffffff; --grow: 1; --reach: 0vmin }
-#groove-board[data-stage="1"] { --hot: #ff3d9a; --hotter: #ffc21f; --grow: 1.04; --reach: 10vmin }
-#groove-board[data-stage="2"] { --hot: #ffb300; --hotter: #fff6b8; --grow: 1.06; --reach: 13vmin }
-#groove-board[data-stage="3"] { --hot: #ff3a12; --hotter: #ffd23d; --grow: 1.09; --reach: 16vmin }
-#groove-board[data-stage="4"] { --hot: #a13dff; --hotter: #7df3ff; --grow: 1.12; --reach: 19vmin }
-#groove-board[data-stage="5"] { --hot: #ff2f7d; --hotter: #ffe14a; --grow: 1.15; --reach: 23vmin }
-[data-fever] #chain b {
+#groove-board { --hot: #6fdcff; --hotter: #ffffff; --reach: 0vmin }
+#groove-board[data-stage="1"] { --hot: #ff3d9a; --hotter: #ffc21f; --reach: 10vmin }
+#groove-board[data-stage="2"] { --hot: #ffb300; --hotter: #fff6b8; --reach: 13vmin }
+#groove-board[data-stage="3"] { --hot: #ff3a12; --hotter: #ffd23d; --reach: 16vmin }
+#groove-board[data-stage="4"] { --hot: #a13dff; --hotter: #7df3ff; --reach: 19vmin }
+#groove-board[data-stage="5"] { --hot: #ff2f7d; --hotter: #ffe14a; --reach: 23vmin }
+/* 影と光は下の文字に付け、塗り分けた同じ文字を上に重ねる。文字にfilterをかけると、拍のたびに描き直しになって重い。 */
+[data-fever] #chain b { color: var(--hot); text-shadow: 0 .03em 0 #000a, 0 0 .12em var(--hot) }
+[data-fever] #chain b::after, #shout[data-size="grand"]::after {
+  content: attr(data-copy);
+  position: absolute;
+  inset: 0;
   background: linear-gradient(180deg, white, var(--hotter) 38%, var(--hot) 82%);
   background-clip: text;
   color: transparent;
   text-shadow: none;
-  filter: drop-shadow(0 .03em 0 #000a) drop-shadow(0 0 .12em var(--hot));
 }
 [data-fever] #chain span { color: var(--hotter) }
-[data-fever] #groove-board::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 var(--reach) color-mix(in srgb, var(--hot) 55%, transparent);
-  opacity: calc(.4 + .6 * var(--pulse));
+/* 光は一度だけ描き、濃さだけを拍に合わせて変える。2枚目は、最後の段階で入れ替わる色。 */
+.glow { --light: var(--hot); position: absolute; inset: 0; box-shadow: inset 0 0 var(--reach) color-mix(in srgb, var(--light) 55%, transparent); opacity: 0; will-change: opacity }
+.glow + .glow { --light: #2f8dff }
+#lane + .glow {
+  inset: auto auto var(--edge) calc(var(--edge) + 5vw);
+  width: calc(var(--size) * 1.7);
+  height: calc(100dvh - 2 * var(--edge) - 76px);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px var(--light);
 }
-[data-fever] #groove-board[data-stage="5"]::before, [data-fever] [data-stage="5"] #chain { filter: hue-rotate(var(--turn, 0deg)) }
 #shout {
   position: absolute;
   top: 62%;
@@ -2358,13 +2351,11 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   top: 58%;
   right: 3vw;
   font-size: clamp(48px, 14vmin, 172px);
-  background: linear-gradient(180deg, white, #ffe27a 40%, #ff9a00 70%, #ff3d9a);
-  background-clip: text;
-  color: transparent;
-  text-shadow: none;
-  filter: drop-shadow(0 .04em 0 #7a1240) drop-shadow(0 0 .2em #ffc21f);
+  color: #ff9a00;
+  text-shadow: 0 .04em 0 #7a1240, 0 0 .2em #ffc21f;
   animation-duration: 1.8s;
 }
+#shout[data-size="grand"]::after { background-image: linear-gradient(180deg, white, #ffe27a 40%, #ff9a00 70%, #ff3d9a) }
 @keyframes shout { 0%, 99% { opacity: 1 } 100% { opacity: 0 } }
 @media (prefers-reduced-motion: no-preference) {
   #judge { animation: judge-out .7s both }
@@ -2378,5 +2369,5 @@ body:not([data-mode="menu"]) #match-total, body:has(#navigation:not([hidden])) #
   }
 }
 @media (width < 940px) {
-  #lane { left: var(--edge) }
+  #lane, #lane + .glow { left: var(--edge) }
 }

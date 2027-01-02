@@ -146,16 +146,36 @@ test('いつも同じだけ遅れる人のズレを覚え、PERFECTに近づけ�
     assert.equal(judge.tally.miss, 0)
   }
 })
-test('逆の面で打つと、拍ちょうどでもGOODになる。すぐ後に正しい面で振れば直る', () => {
+test('逆の面で打つと、拍ちょうどでもMISSになり、コンボが切れる', () => {
   const judge = referee([{ at: 4, index: 0, face: 'front' }, { at: 6, index: 1, face: 'back' }, { at: 8, index: 2, face: 'back' }].map(note => ({ ...note, beatMs })))
-  const first = judge.swing(at(4, 5), { face: 'back' })
-  assert.deepEqual([first.grade, first.wrong, first.combo], ['good', true, 1])
-  judge.swing(at(6, -10), { face: 'front' })
-  assert.equal(judge.advance(at(6))[0].grade, 'good')
-  assert.equal(judge.swing(at(6, 30), { face: 'back' }).grade, 'perfect')
+  assert.equal(judge.swing(at(4, 5), { face: 'front' }).combo, 1)
+  const late = judge.swing(at(6, 5), { face: 'front' })
+  assert.deepEqual([late.grade, late.wrong, late.combo], ['miss', true, 0])
   judge.swing(at(8, -5), { face: 'front' })
   judge.swing(at(8, -30), { face: 'back' })
   assert.equal(judge.advance(at(8))[0].grade, 'perfect')
+  const early = referee([{ at: 4, index: 0, face: 'front', beatMs }])
+  early.swing(at(4, -10), { face: 'back' })
+  const [missed] = early.advance(at(4))
+  assert.deepEqual([missed.grade, missed.wrong], ['miss', true])
+  assert.equal(early.swing(at(4, 30), { face: 'front' }), undefined)
+})
+test('スマホでは、逆の面に見えた振りかぶりのすぐ後に正しい面で振れば、その振りで決まる', () => {
+  const notes = [{ at: 4, index: 0, face: 'front' }, { at: 6, index: 1, face: 'front' }].map(note => ({ ...note, beatMs }))
+  const judge = referee(notes)
+  judge.swing(at(4, -40), { slot: 0, face: 'back' })
+  assert.deepEqual(judge.advance(at(4, 20)), [])
+  assert.deepEqual((({ grade, combo }) => [grade, combo])(judge.swing(at(4, 40), { slot: 0, face: 'front' })), ['perfect', 1])
+  // 正しい面で振り直さなければ、待った後にMISSで決まる。
+  assert.equal(judge.swing(at(6, 10), { slot: 0, face: 'back' }), undefined)
+  assert.deepEqual(judge.advance(at(6, 100)), [])
+  assert.deepEqual(judge.advance(at(6, 121)).map(({ grade, wrong }) => [grade, wrong]), [['miss', true]])
+})
+test('面が合っていれば、少しのずれでもGOODで返り、コンボが続く', () => {
+  const judge = referee([4, 6].map((at, index) => ({ at, index, face: 'front', beatMs })))
+  assert.equal(judge.swing(at(4, 100), { face: 'front' }).grade, 'good')
+  judge.swing(at(6, -165), { face: 'front' })
+  assert.deepEqual(judge.advance(at(6)).map(({ grade, combo }) => [grade, combo]), [['good', 2]])
 })
 test('点と評価は、うまいほど上がる', () => {
   assert.equal(gradeOf(-60), 'perfect')

@@ -14,11 +14,12 @@ import { findEmote } from './emotes.js'
 import { settled } from './poses.js'
 import { locker } from './locker.js'
 import { outfit } from './looks.js'
+import { confetti } from './confetti.js'
 import { athlete, palmHeight, shadeAround } from './athlete.js'
 import { player } from './beat.js'
 import { lights } from './lights.js'
 import {
-  chart, drumline, feedFrom, feverAt, gradeFor, incomingAt, ladderAt, landingOf, multiplierOf, referee, returnAt, spotOf, stageNames, stageOf,
+  chart, drumline, feedFrom, feverAt, gradeFor, incomingAt, ladderAt, landingOf, multiplierOf, referee, returnAt, spotOf, stageNames, stageOf, wrongFace,
 } from './rhythm.js'
 import { songs, levelNames as tempos } from './songs.js'
 import { fault, howTo, judge, lessonBall, lessons, missed } from './practice.js'
@@ -1073,7 +1074,7 @@ function setTrial(next) {
   if (!next && !trial) return
   trial = duel.trial = next
   beatStart = lastBeat = undefined
-  beatConfetti.replaceChildren()
+  beatConfetti.clear()
   chaos.versus = mode === 'duel'
   chaos.set(next)
   trialBanner.hidden = true
@@ -1200,43 +1201,18 @@ function readyForServe(now) {
   cpuPoint.set(mine ? 0 : cpuFront ? -0.55 : 0.55, mine ? 1.23 : 1.55, -toss.z)
   ball.position.set(0, toss.height(0), mine ? toss.z : -toss.z)
 }
-const confetti = $('#confetti')
-const beatConfetti = $('#beat-confetti')
+const between = (low, size, high) => Math.min(high, Math.max(low, size * Math.min(innerWidth, innerHeight) / 100))
+const winConfetti = confetti($('#confetti'), () => between(24, 5.8, 76)), beatConfetti = confetti($('#beat-confetti'), () => between(16, 3.8, 42))
 // kind は true がビートズームの小さな紙吹雪、'combo' と 'grand' がリズムスマッシュのコンボの区切り。省くと勝利の紙吹雪。
 function throwConfetti(kind = false) {
-  const beat = kind === true, grand = kind === 'grand'
-  const layer = kind ? beatConfetti : confetti
-  const stamps = ['🏓', '🏆', '🥇', '🔥', '👏']
-  const colors = grand ? ['#ffd75e', '#fff3b0', '#ffb300', '#ff5278', '#3fbdff'] : ['#ff5278', '#3fbdff', '#ffbd25', '#945cff', '#12d5ae']
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < (beat ? 22 : grand ? 110 : 160); i++) {
-      const piece = document.createElement('i')
-      const stamp = i % 5 === 0
-      if (stamp) piece.textContent = stamps[(i / 5) % stamps.length]
-      else piece.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)]
-      layer.append(piece)
-      // 結果画面では両脇に収め、中央の勝者と名前にかけない。
-      const travel = beat ? 14 + Math.random() * 29 : Math.random() * (grand ? 60 : 24)
-      const drift = Math.random()
-      const height = 48 + Math.random() * (grand ? 80 : 57)
-      const spin = (Math.random() - 0.5) * (stamp ? 180 : 1080)
-      const size = 0.68 + Math.random() * 0.64
-      // 左右の下隅から上がり、頂点で減速して内側に落ちる。
-      const frames = Array.from({ length: 17 }, (_, step) => {
-        const t = step / 16
-        // 真上に近い軌道と、最初から中央へ飛ぶ軌道の間に散らす。
-        const progress = T.MathUtils.lerp(t ** 3, 1 - (1 - t) ** 3, drift)
-        const x = 50 + side * (48 - travel * progress)
-        const y = 8 - 4 * height * t * (1 - t)
-        return { transform: `translate(${x}vw, ${y}dvh) rotate(${spin * (t - 0.25)}deg) scale(${size})` }
-      })
-      const flight = piece.animate(frames, {
-        delay: Math.random() * (beat ? 45 : grand ? 160 : 420),
-        duration: beat ? 560 + Math.random() * 240 : 1350 + Math.random() * 600, fill: 'backwards',
-      })
-      flight.onfinish = () => piece.remove()
-    }
-  }
+  const { layer = beatConfetti, ...flight } = {
+    true: { count: 22, wide: [14, 43], tall: [48, 105], late: 45, life: [560, 800] },
+    combo: { count: 160, wide: [0, 24], tall: [48, 105], late: 420, life: [1350, 1950] },
+    grand: { count: 110, wide: [0, 60], tall: [48, 128], late: 160, life: [1350, 1950], gold: true },
+    // 結果画面では両脇に収め、中央の勝者と名前にかけない。
+    false: { layer: winConfetti, count: 160, wide: [0, 24], tall: [48, 105], late: 420, life: [1350, 1950] },
+  }[kind]
+  layer.throw(flight)
 }
 
 function reactToPoint(left) {
@@ -2594,7 +2570,7 @@ const stageKey = () => document.body.dataset.venue + !!outdoors
 function prepareFinale() {
   if (practice || rehearsedAt === stageKey()) return
   stageShow ??= finale(finalists, reducedMotion.matches)
-  const mine = rehearsal = { ready: false }
+  const mine = rehearsal = { ready: false, until: performance.now() + 6000 }
   film.warm(stageShow.camera).then(() => { mine.ready = true })
 }
 /** 直後に試合の画を描くので、ここで描いた画は表に出ない。 */
@@ -2625,7 +2601,7 @@ function startFinale(a, b) {
     left: [home.side.scale.x < 0, vs && players[1].side.scale.x < 0],
     voice: rally ? undefined : vs ? (winner ? 'p2' : 'p1') : (winner ? 'lose' : 'win'),
     // 得点板が消えるのに合わせて切り替える。ラリーチャレンジには得点板がない。
-    cutAt: rally || reducedMotion.matches ? previousFrame + (rally ? 450 : 950) + wipeFor : Infinity,
+    cutAt: rally || reducedMotion.matches ? previousFrame + (groove ? 0 : rally ? 450 : 950) + wipeFor : Infinity,
     replayAt: rally || reducedMotion.matches ? Infinity : previousFrame + 950 + swishFor,
   }
   stageShow ??= finale(finalists, reducedMotion.matches)
@@ -2866,7 +2842,7 @@ function stopFinale() {
   show = undefined
   delete result.dataset.act
   wipe.hidden = true
-  confetti.replaceChildren()
+  winConfetti.clear()
   showStage(false)
 }
 function showStage(on, side = result.dataset.side) {
@@ -3002,6 +2978,7 @@ function openGroove() {
     menu()
     ask({ title: '曲を読み込めませんでした', text: '通信を確かめて、もう一度選んでください。' })
   })
+  film.warmRush()
   stageLights ??= lights({ court, ball, shadow, calm: reducedMotion.matches })
   stageLights.show(true)
   updateBallMarkers(false, false)
@@ -3012,6 +2989,7 @@ function stopGroove() {
   session = undefined
   grooveBoard.dataset.state = 'wait'
   if (tune) setStage(0)
+  dressBoard(0, 0)
   delete document.body.dataset.fever
   for (const part of [judgeWord, chain, shout]) part.hidden = true
   drawLane(0)
@@ -3034,9 +3012,26 @@ function startGroove(device) {
 }
 // 画面を離れたり、スマホが切れたりしたら曲を止め、戻ったら1小節手前から続ける。
 function holdGroove(now = performance.now()) {
-  if (!grooving() || !tune.playing) return
+  // 最後の一打まで決まっていれば、もう止めない。打ち終えてスマホを下ろしても、結果まで進む。
+  if (!grooving() || !tune.playing || played()) return
   session.heldAt = tune.position(now) / song.beatMs
   tune.stop()
+  grooveBoard.dataset.state = 'hold'
+}
+const played = () => session.referee.next >= session.notes.length
+/** 最後の一打が決まったら、終わりを知らせて結果へ移る。曲が途中で鳴りやんでも、結果は必ず出す。 */
+function closeGroove(beat, now) {
+  if (session.over || !played()) return
+  session.playedAt ??= now
+  const since = now - session.playedAt
+  if (since >= 350 && !session.told) {
+    session.told = true
+    if (shout.hidden) announce(session.referee.tally.full ? 'FULL COMBO!' : 'FINISH!')
+  }
+  if (beat < song.beats - 3 && since < 2400) return
+  session.over = true
+  startFinale(0, 0)
+  result.hidden = false
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) holdGroove() })
 function grooveByKey() {
@@ -3058,8 +3053,8 @@ function grooveSwing(shot) {
     return
   }
   // 早い振りは、音だけ先に予約して拍ちょうどに鳴らす。
-  if (!before) {
-    session.heldFrom = now
+  if (!before) session.heldFrom = now
+  if (session.sounded !== referee.next && !wrongFace(notes[referee.next], shot)) {
     soundHit(notes[referee.next], shot, gradeFor(notes[referee.next], held.error, shot))
   }
 }
@@ -3083,6 +3078,8 @@ function grooveHit({ note, grade, error, shot, combo, wrong, index, again }, now
   if (!again) {
     if (grade === 'miss') {
       done[index] = { missed: true }
+      // 逆の面で打ったときは、空振りにする。
+      if (shot) missSwing(home, shot, now)
       setStage(0)
     } else {
       if (session.sounded !== index) soundHit(note, shot, grade)
@@ -3105,16 +3102,17 @@ function grooveHit({ note, grade, error, shot, combo, wrong, index, again }, now
     }
     tune.mood(Math.min(1, combo / feverAt), grade === 'miss')
   }
-  judgeWord.hidden = true
-  void judgeWord.offsetWidth // 同じ言葉が続いても、毎回出し直す。
   judgeWord.dataset.grade = grade
   judgeWord.children[0].textContent = grade.toUpperCase()
   say(judgeWord.children[1], wrong ? '面が逆' : grade === 'miss' || grade === 'perfect' ? '' : error < 0 ? '早い' : '遅い')
-  judgeWord.hidden = false
+  replayMotion(judgeWord)
   chain.hidden = combo < 2
   if (!again) {
     const [number, ghost, , gauge] = chain.children, stage = stageOf(combo)
-    number.textContent = ghost.textContent = combo
+    number.textContent = ghost.textContent = number.dataset.copy = combo
+    // 最後の段階では、打つたびに色が虹のように移る。
+    for (const [name, light] of [['--hot', 62], ['--hotter', 84]])
+      chain.style.setProperty(name, stage === 5 ? `hsl(${combo * 24 % 360} 100% ${light}%)` : '')
     chain.querySelector('em').textContent = '×' + multiplierOf(combo).toFixed(1)
     // 次の段階までの残り。20コンボ目でいっぱいになる。
     gauge.style.setProperty('--fill', combo ? (combo - 1) % feverAt / feverAt + 1 / feverAt : 0)
@@ -3131,7 +3129,7 @@ function setStage(combo) {
   const stage = stageOf(combo)
   stageLights.stage = tune.crowd = stage
   stageLights.wear(!stage && combo >= feverAt / 2 ? 'neon' : stageTrails[stage])
-  grooveBoard.dataset.stage = stage
+  if (grooveBoard.dataset.stage !== String(stage)) grooveBoard.dataset.stage = stage
   document.body.toggleAttribute('data-fever', stage > 0)
   return stage
 }
@@ -3153,10 +3151,16 @@ function milestone(combo, now) {
 }
 function announce(word, grand = false) {
   shout.dataset.size = grand ? 'grand' : ''
-  shout.hidden = true
-  void shout.offsetWidth
-  shout.textContent = word
-  shout.hidden = false
+  shout.textContent = shout.dataset.copy = word
+  replayMotion(shout)
+}
+/** 出したままの文字でも、現れる動きを最初から見せる。 */
+function replayMotion(part) {
+  if (part.hidden) part.hidden = false
+  else for (const motion of part.getAnimations({ subtree: true })) {
+    motion.cancel()
+    motion.play()
+  }
 }
 shout.onanimationend = () => { shout.hidden = true }
 function grooveTally() {
@@ -3194,10 +3198,13 @@ function drawGroove(now, dt) {
       session.bounced = session.bounces.findIndex(({ beat }) => beat >= session.heldAt)
       session.fed = -1
       session.heldAt = undefined
+      grooveBoard.dataset.state = 'play'
       selectMusic()
     }
   } else if (session && session.device === 'phone' && !home.stance) holdGroove(now)
-  if (!session && tune.ready && sound.state === 'running' && result.hidden && (home.stance ? now >= goAt : byKey)) startGroove(home.stance ? 'phone' : 'key')
+  // 結果の舞台を描く用意まで済ませてから始め、曲が終わった後に待たせない。
+  const staged = !rehearsal || now > rehearsal.until
+  if (!session && staged && tune.ready && sound.state === 'running' && result.hidden && (home.stance ? now >= goAt : byKey)) startGroove(home.stance ? 'phone' : 'key')
   if (tune.playing) grooveBeat = tune.position(now) / song.beatMs
   else if (!session) grooveBeat = 0
   const beat = grooveBeat
@@ -3210,17 +3217,13 @@ function drawGroove(now, dt) {
     held = session.referee.held
     next = session.notes[session.referee.next]
     runBounces(beat, now)
-    if (beat >= song.beats - 3 && !session.over) {
-      session.over = true
-      startFinale(0, 0)
-      result.hidden = false
-    }
+    closeGroove(beat, now)
     drawLane(beat)
     if (beat >= session.volleys?.[0]) {
       session.volleys.shift()
       throwConfetti('grand')
     }
-    $('#groove-line').style.setProperty('--at', Math.max(0, Math.min(1, beat / song.parts.end)))
+    grooveLine.style.transform = `scaleX(${Math.max(0, Math.min(1, beat / song.parts.end)).toFixed(4)})`
   }
   if (drawFinale(now)) return chaos.clear()
   // キーボードでは、次に打つ面を選手に先に構えさせる。
@@ -3266,7 +3269,14 @@ function grooveSway(beat) {
   return (turn % 2 ? 1 : -1) * size * (0.68 * pulse + 0.32 * shake)
 }
 // 縦のバー。奥から手前へ来る球と同じ向きに、上から下へ流す。いちばん下の輪が打つ瞬間。
-const lane = $('#lane'), laneBeats = 4
+// 毎コマ動かす所は、その要素の位置と濃さだけを書き換える。CSSの変数を介すと、中の要素まで毎回計算し直しになる。
+const lane = $('#lane'), laneBeats = 4, grooveLine = $('#groove-line i')
+const descend = (mark, part, aside = 0) => {
+  mark.style.transform = `translate(${aside}%, calc(${-part.toFixed(4)} * var(--run)))`
+  // 上の端では、薄く現れる。
+  mark.style.opacity = Math.min('missed' in mark.dataset ? 0.3 : 1, Math.max(0, (1.02 - part) * 8)).toFixed(2)
+}
+const display = (mark, on) => { if ((mark.style.display !== 'none') !== on) mark.style.display = on ? '' : 'none' }
 // 丸の代わりにラケットを流す。色は、球に当てる面の色。表なら赤、裏なら黒。
 const laneNotes = Array.from({ length: 24 }, () => {
   const mark = lane.appendChild(document.createElement('b'))
@@ -3277,8 +3287,8 @@ const laneBars = Array.from({ length: 2 }, () => lane.insertBefore(document.crea
 function drawLane(beat) {
   laneBars.forEach((bar, i) => {
     const at = (Math.floor((beat - song.bar0) / 4) + i + 1) * 4 + song.bar0 - beat
-    bar.style.setProperty('--at', at / laneBeats)
-    bar.hidden = !session || at > laneBeats
+    display(bar, !!session && at <= laneBeats)
+    descend(bar, at / laneBeats)
   })
   const { notes = [], done = [], referee } = session ?? {}
   let used = 0
@@ -3286,24 +3296,23 @@ function drawLane(beat) {
     const { at, face, smash } = notes[i], missed = done[i]?.missed
     if (i < referee.next && !missed || at - beat < -0.5 || used >= laneNotes.length) continue
     const mark = laneNotes[used++]
-    if (mark.dataset.note !== String(i) || mark.hidden) {
-      mark.dataset.note = i
-      mark.dataset.face = face
-      mark.toggleAttribute('data-smash', smash)
-      mark.hidden = false
-    }
+    display(mark, true)
+    if (mark.dataset.face !== face) mark.dataset.face = face
+    mark.toggleAttribute('data-smash', smash)
     mark.toggleAttribute('data-missed', !!missed)
-    mark.style.setProperty('--at', ((at - beat) / laneBeats).toFixed(4))
+    descend(mark, (at - beat) / laneBeats, -5)
     mark.style.zIndex = 100 - used
   }
-  for (const mark of laneNotes.slice(used)) mark.hidden = true
+  for (let i = used; i < laneNotes.length; i++) display(laneNotes[i], false)
 }
 function laneHit(note, grade) {
   const goal = lane.querySelector('u')
   goal.dataset.face = note.smash ? 'gold' : note.face
-  goal.getAnimations().forEach(each => each.cancel())
+  goal.getAnimations({ subtree: true }).forEach(each => each.cancel())
   if (reducedMotion.matches) return
-  goal.animate([{ scale: grade === 'perfect' ? 1.55 : 1.25, filter: 'brightness(2.2)', background: 'var(--tone)' }, { scale: 1, filter: 'none', background: '#0000' }], { duration: note.smash ? 420 : 200, easing: 'ease-out' })
+  const timing = { duration: note.smash ? 420 : 200, easing: 'ease-out' }
+  goal.animate([{ scale: grade === 'perfect' ? 1.55 : 1.25 }, { scale: 1 }], timing)
+  goal.firstChild.animate([{ opacity: 1 }, { opacity: 0 }], timing)
 }
 /** frameCourt がカメラを決めた後に呼ぶ。拍とヒットで画を弾ませ、球と光を描く。 */
 function dressGroove() {
@@ -3317,9 +3326,16 @@ function dressGroove() {
     camera.zoom *= 1 + 0.035 * session.punch + (song.loudAt(beat) ? 0.012 : 0.004) * pulse
     camera.updateProjectionMatrix()
   }
-  grooveBoard.style.setProperty('--pulse', reducedMotion.matches ? 0 : pulse.toFixed(3))
-  if (grooveBoard.dataset.stage === '5') grooveBoard.style.setProperty('--turn', (beat * 45 % 360).toFixed(0) + 'deg')
+  dressBoard(reducedMotion.matches ? 0 : pulse, beat)
   stageLights.draw(previousFrame, dt, { flying: airborne, aims, pulse, fever, beat }, z => depthSize(1, z))
+}
+const glows = [...grooveBoard.querySelectorAll('.glow')], grows = [1, 1.04, 1.06, 1.09, 1.12, 1.15]
+/** 拍に合わせて、画面の縁の光とコンボの数字を弾ませる。最後の段階では、2色の光が入れ替わる。 */
+function dressBoard(pulse, beat) {
+  const stage = session ? stageOf(session.referee.combo) : 0, lit = 0.4 + 0.6 * pulse
+  const other = stage === 5 && !reducedMotion.matches ? 0.5 - 0.5 * Math.cos(beat * Math.PI / 4) : 0
+  for (const [i, glow] of glows.entries()) glow.style.opacity = stage ? (lit * [1 - other, other, 1][i]).toFixed(3) : 0
+  chain.style.transform = `scale(${(grows[stage] + 0.06 * pulse).toFixed(4)}) rotate(-4deg)`
 }
 function runBounces(beat, now) {
   const { bounces, notes } = session

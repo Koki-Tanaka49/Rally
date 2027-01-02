@@ -75,7 +75,7 @@
       </div>
       <p>スマホの飛び出し・落下によるけがや破損<br>について、当ゲームは責任を負いません。</p>
     </dialog>
-    <canvas aria-label="卓球コート"></canvas>
+    <canvas id="court" aria-label="卓球コート"></canvas>
     <div class="scene" aria-hidden="true">
       <img data-scene="title" src="/title.webp" alt="" />
       <img data-scene="versus" data-src="/versus.webp" alt="" />
@@ -347,11 +347,11 @@
         <button id="invite" hidden>招待URLをコピー</button>
       </aside>
     </section>
-    <div id="beat-confetti" aria-hidden="true"></div>
+    <canvas id="beat-confetti" aria-hidden="true"></canvas>
     <div id="gimmick" hidden role="status"><strong></strong><small></small></div>
     <section id="result" hidden aria-label="試合結果">
       <div id="burst" aria-hidden="true"></div>
-      <div id="confetti" aria-hidden="true"></div>
+      <canvas id="confetti" aria-hidden="true"></canvas>
       <div id="sheet">
         <div id="headline" role="status">
           <span id="kicker"></span>
@@ -419,6 +419,7 @@
       </div>
     </section>
     <section id="groove-board" hidden data-state="wait" aria-label="リズムスマッシュ">
+      <b class="glow"></b><b class="glow"></b>
       <div id="groove-line" aria-hidden="true"><i></i></div>
       <div id="groove-tally"><output id="groove-score">0</output><small><b id="groove-song"></b> <span id="groove-level"></span></small></div>
       <svg id="bat" aria-hidden="true" width="0" height="0">
@@ -433,8 +434,10 @@
           </g>
         </symbol>
       </svg>
-      <div id="lane" aria-hidden="true"><u></u></div>
+      <div id="lane" aria-hidden="true"><u><s></s></u></div>
+      <b class="glow"></b>
       <p id="groove-how"><span>アイコンと同じ色の面で、下の輪に重なる瞬間に打つ</span><span class="faces"><svg data-face="front" role="img" aria-label="赤い面"><use href="#bat-icon"/></svg><kbd>F</kbd><kbd>J</kbd><svg data-face="back" role="img" aria-label="黒い面"><use href="#bat-icon"/></svg><kbd>D</kbd><kbd>K</kbd></span></p>
+      <p id="groove-hold">スマホの接続が切れました。つなぎ直すと、少し手前から続きます。</p>
       <div id="judge" hidden><strong></strong><small></small></div>
       <div id="chain" hidden><b></b><u aria-hidden="true"></u><span>COMBO<em></em></span><i aria-hidden="true"></i></div>
       <div id="shout" aria-hidden="true" hidden></div>
